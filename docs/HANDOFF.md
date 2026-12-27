@@ -15,11 +15,11 @@
 > - 截图分析走 ModelScope 子代理；**截图串行铁律**：同一时刻只允许一个子代理碰屏幕/截图（单屏设备 adb 并发抢屏）。
 > - **视觉管线已验证（2026-12-27 11:50）**：ModelScope `Qwen/Qwen4-35B-A3B` 可读图（read_image 成功+结构化审查输出）——视觉审查工作流可用：adb screencap（免授权）→ 派 ModelScope 子代理读图 → 只回文字结论。额度受限：复用结果、合并分析、不重复消耗。基线审查已产出（docs/research/shots/baseline-main.png + 会话列表页 7 点审查，含 null 标题 bug——已修）。
 > - **子代理规则（实测结论）**：只读研究/复查可靠（glm-5.3-flash/qwen4-35b-a3b 存活）；**实现类任务不可靠**（kimi 三连 TRANSPORT 死、上下文溢出两次、静默零产出一次）——实现全部主代理做。**kimi-k3.1-pro 列入黑名单**。子代理作业可能随运行时重载整体消失（unknown job），发现即重启。
-> - adb `screencap`/`input` 不需要授权；vivo 安装需人工授权（adb install 挂起等用户点，别当失败）。
+> - adb `screencap`/`input` 不需要授权；OriginOS 安装需人工授权（adb install 挂起等用户点，别当失败）。真机=iQOO 15 Ultra / Android 17(API 37) / OriginOS 7 / arm64-v8a（详见 ENVIRONMENT §7）。
 
 ## 项目
 RoleplayAI（`ai.roleplay`）——Android Kotlin + Jetpack Compose + Room + OkHttp。根目录 `/root/Qwen4`（**非 git 仓库**，改动以文件为准）。
-proot Ubuntu 24.04；adb 连 vivo 真机（emulator-5554）。
+proot Ubuntu 24.04 aarch64；adb 连 iQOO 15 Ultra 真机（Android 17/API 37，adb 序列号显示 emulator-5554 为 proot 映射，实为 USB 真机）。
 构建：`./gradlew :app:testDebugUnitTest :app:assembleDebug`（约 40-70s）。aarch64：compileSdk=34、Debian aapt2、jvmargs 1536m。
 **当前数据库 schema v12**（迁移链 1→12 全注册 AppContainer；v10 工具生态三表、v11 开场白、v12 消息锁定）。
 **单测基线：123 全过**（90 旧 + FoldParser 15 + ParamResolver 6 + SearchTemplate 6 + PromptEngineLock 3 等）。
@@ -74,8 +74,8 @@ proot Ubuntu 24.04；adb 连 vivo 真机（emulator-5554）。
 | 1800 | **用户三项需求**：①手动折叠任意代码块（代码卡「折叠/展开」按钮，FoldCollapseCache 跨滚动持久）+ 设置页折叠阈值步进器（5-400 行，AppSettings.foldCodeLines→FoldParser.codeMaxLines 启动接线）②就地重新生成（原消息气泡显示「正在重新生成中……」+流式，抑制独立流式气泡，重生成中隐藏动作行）③版本页码 ‹ 上一页/当前/下一页 ›（端点省略，ensureVersionPos 预缓存）。单测 135 |
 
 ## 待办（优先级见 docs/MASTER_TASKS.md）
-- **P0-4 上下文 bug**：真机复现（编辑→发消息→`adb logcat -s CtxDebug`）。
-- **真机验证积压**（用户醒后装 1030 版）：锚定菜单位置/去气泡化视觉/折叠卡/搜索注入/分页/锁定/开场白/作者注释/工具服务。
+- **P0-4**：✅ 已修复并经用户确认（CtxDebug 日志证实上下文跟随编辑；日志已按 W0-06 减敏为元数据）。
+- **真机验证积压**（最新基线 0600 版）：画布 v0.1/图表卡片/表格样式设置/就地重生成/版本页码/折叠阈值/手动折叠——用户实测中，问题随报随修；W0-10 tool_runs 冒烟待真机。
 - **视觉审查**：ModelScope 视觉模型验证→ADB screencap→子代理结构化审查（串行铁律）。T-VIS2 剩余：玻璃材质顶栏/输入坞（前置：内容需延伸到栏后，布局改造）。
 - **延后项**：P2-22 语义重构（已提示）；流式「稳定头+不稳定尾」深度增量（现有 100ms 节流已够日常）；MCP/代码执行（二期，远程连接器）；世界书 activationConditions 高级条件 UI（引擎已支持，UI 未暴露）+增强字段（v13+：selectiveLogic/depth/probability/计时）；消息上下文排除（branch_messages.hidden，v13）；检查点（可用命名分支降级实现）；内容块专属操作（表格 CSV 等）；玻璃材质（前置：内容延伸到栏后）。
 - **渲染库级边界**（09 报告 S8/S13/S14/S15）：依赖 mikepenz/intellij-markdown 行为，需 instrumented 测试或真机验证。
