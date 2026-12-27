@@ -107,6 +107,10 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     private val _title = MutableStateFlow("会话"); val title = _title.asStateFlow()
     private val _streamingContent = MutableStateFlow<String?>(null); val streamingContent = _streamingContent.asStateFlow()
     private val _streamingReasoning = MutableStateFlow<String?>(null); val streamingReasoning = _streamingReasoning.asStateFlow()
+    // A1-P1-3：推理耗时计量（仅本次生成实测；历史消息不编造）
+    private var reasoningStartAt = 0L
+    private val _reasoningDurationMs = MutableStateFlow<Long?>(null)
+    val reasoningDurationMs = _reasoningDurationMs.asStateFlow()
     private val _isGenerating = MutableStateFlow(false); val isGenerating = _isGenerating.asStateFlow()
     private val _error = MutableStateFlow<String?>(null); val error = _error.asStateFlow()
     private val _modelOptions = MutableStateFlow<List<ModelOption>>(emptyList()); val modelOptions = _modelOptions.asStateFlow()
@@ -157,8 +161,17 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         }
     }
     private fun streamAccept(c: String, r: String) {
-        if (c.isNotEmpty()) synchronized(streamBufC) { streamBufC.append(c) }
-        if (r.isNotEmpty()) synchronized(streamBufR) { streamBufR.append(r) }
+        if (r.isNotEmpty()) {
+            if (reasoningStartAt == 0L) reasoningStartAt = System.currentTimeMillis() // A1-P1-3：推理起点
+            synchronized(streamBufR) { streamBufR.append(r) }
+        }
+        if (c.isNotEmpty()) {
+            // A1-P1-3：正文流到达 = 推理结束，定格耗时
+            if (reasoningStartAt > 0 && _reasoningDurationMs.value == null) {
+                _reasoningDurationMs.value = System.currentTimeMillis() - reasoningStartAt
+            }
+            synchronized(streamBufC) { streamBufC.append(c) }
+        }
     }
     private fun streamSnapshot(): Pair<String, String> =
         synchronized(streamBufC) { streamBufC.toString() } to synchronized(streamBufR) { streamBufR.toString() }
@@ -316,7 +329,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         if (targets.isEmpty()) { _error.value = "模型配置不可用（供应商已停用或密钥缺失）"; return@launch }
 
         _isGenerating.value = true; _error.value = null
-        _streamingContent.value = ""; _streamingReasoning.value = ""
+        _streamingContent.value = ""; _streamingReasoning.value = ""; reasoningStartAt = 0L; _reasoningDurationMs.value = null // A1-P1-3
         var history: List<ChatMessage> = emptyList()
         try {
             history = withContext(Dispatchers.IO) { container.contextBuilder.buildRequestMessages(conversationId) }
@@ -381,7 +394,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                         characterGenParams = charGenParams,
                     )
                 )
-                _streamingContent.value = ""; _streamingReasoning.value = ""
+                _streamingContent.value = ""; _streamingReasoning.value = ""; reasoningStartAt = 0L; _reasoningDurationMs.value = null // A1-P1-3
                 val provider = container.providerRouter.newProvider(resolved); currentProvider = provider
                 startStreamFlush() // T-PERF
                 val t0 = System.nanoTime(); var firstDelta: Long? = null
@@ -417,6 +430,10 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     stopStreamFlush() // T-PERF：最终刷新
                     val content = result.content.ifEmpty { _streamingContent.value.orEmpty() }
                     val reasoning = result.reasoning.ifEmpty { _streamingReasoning.value.orEmpty() }
+                    // A1-P1-3：仅推理完成（无正文）兜底定格耗时
+                    if (reasoning.isNotEmpty() && _reasoningDurationMs.value == null && reasoningStartAt > 0) {
+                        _reasoningDurationMs.value = System.currentTimeMillis() - reasoningStartAt
+                    }
                     if (content.isNotEmpty() || reasoning.isNotEmpty()) {
                         val durationMs = (System.nanoTime() - t0) / 1_000_000
                         val ttft = firstDelta?.let { (it - t0) / 1_000_000 }
@@ -668,7 +685,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             )
         )
         _isGenerating.value = true; _error.value = null
-        _streamingContent.value = ""; _streamingReasoning.value = ""
+        _streamingContent.value = ""; _streamingReasoning.value = ""; reasoningStartAt = 0L; _reasoningDurationMs.value = null // A1-P1-3
         _streamingSpeaker.value = characterId?.let { cid ->
             withContext(Dispatchers.IO) { _characterNames.value[cid] ?: container.characterDao.get(cid)?.name }
         }
@@ -799,7 +816,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         val prepared = (prepare?.invoke(baseHistory) ?: baseHistory) +
             ChatMessage("user", "（接着你上一条消息的末尾继续往下写。不要重复已有内容、不要总结、不要从头开始，直接从续写处输出正文。）")
         _isGenerating.value = true; _error.value = null
-        _streamingContent.value = ""; _streamingReasoning.value = ""
+        _streamingContent.value = ""; _streamingReasoning.value = ""; reasoningStartAt = 0L; _reasoningDurationMs.value = null // A1-P1-3
         _streamingSpeakerId.value = target.speakerId
         _streamingSpeaker.value = target.speakerId?.let { sid ->
             withContext(Dispatchers.IO) { _characterNames.value[sid] ?: container.characterDao.get(sid)?.name }
@@ -1100,6 +1117,7 @@ fun ChatScreen(
     val title by vm.title.collectAsStateWithLifecycle()
     val streamingContent by vm.streamingContent.collectAsStateWithLifecycle()
     val streamingReasoning by vm.streamingReasoning.collectAsStateWithLifecycle()
+    val reasoningDurMs by vm.reasoningDurationMs.collectAsStateWithLifecycle() // A1-P1-3
     val isGenerating by vm.isGenerating.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val modelOptions by vm.modelOptions.collectAsStateWithLifecycle()
@@ -1396,7 +1414,7 @@ fun ChatScreen(
                 // P1-2：TTFT 期间（内容为空字符串）也立即显示「生成中…」气泡。
                 if (streamingVisible) {
                     // 批次1：流式气泡带真实说话人身份（消除「智能体」→角色名跳变）。
-                    item(key = "streaming") { Bubble(ChatUiMessage("streaming", streamingContent ?: "", false, SpeakerType.AGENT, speakerName = streamingSpeaker, partial = true, reasoning = streamingReasoning?.ifEmpty { null }), avatarUri = streamingSpeakerId?.let { characterAvatars[it] }) {} }
+                    item(key = "streaming") { Bubble(ChatUiMessage("streaming", streamingContent ?: "", false, SpeakerType.AGENT, speakerName = streamingSpeaker, partial = true, reasoning = streamingReasoning?.ifEmpty { null }), reasoningDurationMs = reasoningDurMs, avatarUri = streamingSpeakerId?.let { characterAvatars[it] }) {} }
                 }
                 // P1-10：群聊/对抗回合进度占位。
                 if (runningAgents && speaking != null) {
@@ -1751,6 +1769,7 @@ private fun Bubble(
     versionLabel: String? = null,
     regenerating: Boolean = false,
     onOpenCanvas: (() -> Unit)? = null,
+    reasoningDurationMs: Long? = null, // A1-P1-3：推理耗时实测（仅本次生成）
     modifier: Modifier = Modifier,
     onLongPress: () -> Unit,
 ) {
@@ -1784,7 +1803,7 @@ private fun Bubble(
             @Composable
             fun MsgContent() {
                 Column {
-                    if (!msg.reasoning.isNullOrEmpty()) { ReasoningBlock(msg.reasoning, msg.partial && msg.content.isEmpty()); Spacer(Modifier.height(6.dp)) }
+                    if (!msg.reasoning.isNullOrEmpty()) { ReasoningBlock(msg.reasoning, msg.partial && msg.content.isEmpty(), reasoningDurationMs); Spacer(Modifier.height(6.dp)) }
                     // 批次1：用户消息可选中复制（与 AI 侧对齐）。
                     if (msg.content.isNotEmpty()) { if (msg.isUser) SelectionContainer { Text(msg.content, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) } else SelectionContainer { ai.roleplay.ui.components.rendering.FoldableMarkdown(msg.content, seed = msg.id) } } // T-RENDER+T-FOLDSYS：mikepenz 渲染+层级折叠
                     if (msg.partial && msg.content.isEmpty() && msg.reasoning.isNullOrEmpty()) { Text(if (regenerating) "正在重新生成中……" else "生成中…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -1886,11 +1905,33 @@ private fun ActionIconButton(icon: androidx.compose.ui.graphics.vector.ImageVect
 }
 
 @Composable
-private fun ReasoningBlock(reasoning: String, startExpanded: Boolean) {
-    var expanded by remember { mutableStateOf(startExpanded) }
+private fun ReasoningBlock(reasoning: String, startExpanded: Boolean, durationMs: Long? = null) {
+    // A1-P1-3：推理结束自动折叠（startExpanded true→false 时 remember 重初始化；手动展开态不受扰动）
+    var expanded by remember(startExpanded) { mutableStateOf(startExpanded) }
+    val secs = durationMs?.let { (it + 999) / 1000 }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)).padding(RSpacing.x2)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) { Box(Modifier.width(3.dp).height(14.dp).background(MaterialTheme.colorScheme.primary)); Spacer(Modifier.width(6.dp)); Text((if (expanded) "▾ " else "▸ ") + "思考过程", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (expanded) { Text(reasoning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = RSpacing.x2, top = RSpacing.x1)) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
+            Box(Modifier.width(3.dp).height(14.dp).background(MaterialTheme.colorScheme.primary))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                (if (expanded) "▾ " else "▸ ") + "思考过程" + when {
+                    secs != null -> " · ${secs}s"      // 耗时仅 VM 实测；历史消息不编造
+                    startExpanded -> " · 思考中…"       // 推理流进行中
+                    else -> ""
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (expanded) {
+            // A1-P1-3：展开限高+卡内滚动（与折叠 UX 先例一致），长推理不撑爆列表项
+            Text(
+                reasoning,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = RSpacing.x2, top = RSpacing.x1).heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+            )
+        }
     }
 }
 

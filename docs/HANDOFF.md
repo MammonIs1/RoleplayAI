@@ -4,7 +4,7 @@
 > **⏱ 时间戳纪律**：版本/时间标注一律取执行时 `date`/文件 mtime，严禁编造（06:53 用户发现造假已纠正，规则详见 PROJECT_STATE「时间戳纪律」）。
 > **Git**：github.com/MammonIs1/RoleplayAI（main，**sha256 格式勿改**，凭据 ~/.git-credentials 仓库外）；自主推送生效中。
 > **基线**：179 单测全绿；**W0 台账 14/14 全部完成并验证**；A1 P0×4 + P1-1 落地。
-> **下一步**：A1-P1-2 工具状态条 / P1-3 推理折叠收尾 → A-4 ChatScreen 拆分 → W0-03。
+> **下一步**：A-4 ChatScreen 拆分（W1 前置）→ W0-03 → P1-5/P1-6。P1-2 工具状态条排 W2（无自动工具循环，做了是空壳）。
 > **红线**：D7（REPLACE+CASCADE）/D8（mikepenz 边界）。
 
 
