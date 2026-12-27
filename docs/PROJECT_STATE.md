@@ -26,8 +26,8 @@
 
 ## W0 台账现状（详见 MASTER_TASKS §3.8-A）
 
-✅ **W0 台账 14/14 全部完成并验证**：01 分支竞态 / 02 PostTurn 输入 / 04 预算 / 05b 产生侧减敏 / 06 日志 / 07 SSRF / 08 超时+取消桥接（onCleared→cancel）/ 09 REPLACE 审计 / 10 生命周期单测×8 / 11 parallel 诚实化 / **12 取消单测×4（ProviderCancelTest：真实 OkHttp Call 取消语义+引用清空+幂等+连接池共享 assertSame）** / 13 UriGuard 安全门 / 14 单一状态源
-未开始：W0-03（Agent memoryScope/ownerOnly，P1）
+✅ **W0 台账全部完成并验证（14 项+05b 拆分项）**：01 分支竞态 / 02 PostTurn / 03 **Agent 记忆隔离（2026-12-28 07:22：接线死配置+ownerOnly 实现+隔离测试×3；写侧归属=W2 前置）** / 04 预算 / 05b 产生侧减敏 / 06 日志 / 07 SSRF / 08 超时+取消桥接 / 09 REPLACE 审计 / 10 生命周期单测×8 / 11 parallel 诚实化 / 12 取消单测×4 / 13 UriGuard 安全门 / 14 单一状态源
+（纠正：上轮「14/14」计数有误——当时 03 未开始，实为 13 项；本轮 03 闭环后方为全清）
 
 ## 已完成（历史轮次汇总，真实时刻以 git log 为准）
 
@@ -48,6 +48,7 @@
 - ✅ **时间戳完整性纠正**（06:53 用户发现造假）：今日 10 个 APK 按真实 mtime+秒重命名；立时间戳纪律；本文档/HANDOFF 编造时刻全部修正
 - ✅ **A1-P1-3 推理折叠收尾**（2026-12-28 07:10）：①推理结束自动折叠（remember(startExpanded) 重初始化，手动展开态不扰动）②耗时标签「思考过程 · Ns」——VM 实测计量（streamAccept 首 chunk 起点/正文到达定格/仅推理兜底），**历史消息不编造耗时**（无实测就不显示）③展开限高 360dp+卡内滚动（折叠 UX 先例一致）
 - ⏸ **A1-P1-2 工具状态条排 W2**（诚实排期）：当前搜索=手动注入对话框（已有「搜索中…」在途态），**无生成中自动工具调用循环**——ChatGPT 式工具状态条属 W2 Agent Runtime（真 tool-calling）交付物，提前做是空壳
+- ✅ **W0-03 Agent 记忆隔离**（2026-12-28 07:22）：buildFor+agentId 参数；ownerOnly 语义裁决记录在码（严格=无主+自己；默认=无主+角色+自己，agent 间互隔离）；runAgentRound 接线 memoryScopeJson（死配置修复）；RoleplayPromptBuilderTest 隔离测试 ×3——187 测全绿
 - ✅ **A-4 第一步**（2026-12-28 07:16）：`domain/generation/GenerationContext` 快照类型落地——capture 冻结会话行（branchId/modelConfigId/reasoningLevel/isGroupRound 派生），autoGenerate/regenerate/continue 三路径绑定（`val conv = ctx.conversation` 最小差分，语义中性）；GenerationContextTest ×5（切分支/改配置不漂移=W0-01 类型级保证）。后续步：GenerationSupervisor 抽取（流式机制+落库编排）→ ChatViewModel 瘦身
 
 ## 下一批任务（按优先级）

@@ -175,7 +175,70 @@ class RoleplayPromptBuilderTest {
 
     // ---------------- fakes ----------------
 
-    private class FakeCharacterDao(
+        // ---- W0-03（E-02）：Agent 记忆隔离 ----
+
+    private fun mem(id: String, content: String, scope: String, owner: String?) =
+        MemoryEntity(
+            id = id, scope = scope, ownerId = owner, conversationId = "conv1", worldId = null,
+            factClass = "confirmed", content = content, weight = 1.0, pinned = false, source = "manual",
+            createdAt = 1, updatedAt = 1,
+        )
+
+    private fun isolationBuilder(memDao: MemoryDao) = RoleplayPromptBuilder(
+        FakeCharacterDao(mutableMapOf(), emptyList()),
+        FakeWorldDao(emptyList(), emptyList(), emptyList()),
+        memDao,
+        FakeRelationshipDao(emptyList()),
+        FakeKnowledgeDao(emptyList()),
+        FakePromptDao(emptyList()),
+        clock = { now },
+    )
+
+    @Test
+    fun agentMemoryScope_filtersByScopes() {
+        val builder = isolationBuilder(FakeMemoryDao(listOf(
+            mem("mL", "长期记忆甲", "long", null),
+            mem("mS", "短期记忆乙", "short", null),
+        )))
+        val built = builder.buildFor("conv1", "c1", emptyList(), budgetTokens = 5000, memoryScopeJson = """{"scopes":["long"]}""")
+        val system = built.messages.first().content
+        assertTrue(system.contains("长期记忆甲"))
+        assertFalse(system.contains("短期记忆乙"))
+    }
+
+    @Test
+    fun ownerOnlyStrictIsolation() {
+        val builder = isolationBuilder(FakeMemoryDao(listOf(
+            mem("mOwn", "甲自己的记忆", "long", "ag1"),
+            mem("mOther", "乙的记忆", "long", "ag2"),
+            mem("mChar", "角色的记忆", "long", "c1"),
+            mem("mPub", "无主公共记忆", "long", null),
+        )))
+        val built = builder.buildFor("conv1", "c1", emptyList(), budgetTokens = 5000,
+            memoryScopeJson = """{"ownerOnly":true}""", agentId = "ag1")
+        val system = built.messages.first().content
+        assertTrue(system.contains("甲自己的记忆"))
+        assertTrue(system.contains("无主公共记忆"))
+        assertFalse(system.contains("乙的记忆"))     // 其他 agent 隔离
+        assertFalse(system.contains("角色的记忆"))   // 严格态：角色记忆也不给
+    }
+
+    @Test
+    fun defaultAgentIsolation() {
+        val builder = isolationBuilder(FakeMemoryDao(listOf(
+            mem("mOwn", "甲自己的记忆", "long", "ag1"),
+            mem("mOther", "乙的记忆", "long", "ag2"),
+            mem("mChar", "角色的记忆", "long", "c1"),
+        )))
+        val built = builder.buildFor("conv1", "c1", emptyList(), budgetTokens = 5000,
+            memoryScopeJson = "{}", agentId = "ag1")
+        val system = built.messages.first().content
+        assertTrue(system.contains("甲自己的记忆"))
+        assertTrue(system.contains("角色的记忆"))
+        assertFalse(system.contains("乙的记忆")) // 默认隔离：其他 agent 仍不可见
+    }
+
+private class FakeCharacterDao(
         val characters: MutableMap<String, CharacterEntity> = mutableMapOf(),
         val fields: List<CharacterFieldEntity> = emptyList(),
     ) : CharacterDao {

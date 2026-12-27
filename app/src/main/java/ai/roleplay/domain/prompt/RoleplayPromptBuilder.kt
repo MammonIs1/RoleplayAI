@@ -50,6 +50,7 @@ class RoleplayPromptBuilder(
         useGlobalModules: Boolean = true,
         presetId: String? = null,
         memoryScopeJson: String? = null,
+        agentId: String? = null, // W0-03： Acting agent（群聊轮次）——记忆隔离与 ownerOnly 过滤主体
     ): PromptEngine.BuildResult {
         val ch = characterId?.let { characterDao.get(it) }
         val fields = characterId?.let { characterDao.fieldsOf(it) } ?: emptyList()
@@ -67,8 +68,13 @@ class RoleplayPromptBuilder(
         } ?: emptyList()
         val stateLines = activeStates.map { s -> "${s.stateKey} = ${s.valueJson}" }
         val now = clock()
+        // W0-03（E-02 修复）：记忆隔离——ownerOnly 严格态（仅无主+自己）或默认态（无主+角色+自己，隔离其他 agent 记忆）
+        val ownerOnly = memoryScopeOwnerOnly(memoryScopeJson)
         val memories = memoryDao.forConversation(conversationId).filter { m ->
-            val ownerOk = m.ownerId == null || m.ownerId == characterId
+            val ownerOk = when {
+                ownerOnly && agentId != null -> m.ownerId == null || m.ownerId == agentId
+                else -> m.ownerId == null || m.ownerId == characterId || (agentId != null && m.ownerId == agentId)
+            }
             val scopeOk = memoryScopeMatches(m.scope, memoryScopeJson)
             ownerOk && scopeOk &&
                 m.factClass != "expired" &&
@@ -125,13 +131,24 @@ class RoleplayPromptBuilder(
         } else buildResult
     }
 
-    /** 记忆范围匹配：memoryScopeJson 为空时全部允许；否则按 scopes（若给出）与 ownerOnly 过滤。 */
+    /** 记忆范围匹配：memoryScopeJson 为空时全部允许；否则按 scopes（若给出）过滤。ownerOnly 由 memoryScopeOwnerOnly 单独解析（调用方过滤）。 */
     private fun memoryScopeMatches(scope: String, memoryScopeJson: String?): Boolean {
         if (memoryScopeJson.isNullOrBlank()) return true
         val obj = runCatching { JSONObject(memoryScopeJson) }.getOrNull() ?: return true
         val scopes = obj.optJSONArray("scopes")?.let { a -> (0 until a.length()).map { a.optString(it) } }
         if (scopes != null && scopes.isNotEmpty() && scope !in scopes) return false
         return true
+    }
+
+    /**
+     * W0-03：ownerOnly 语义（主代理裁决，记录在案）——
+     * true = agent 只见「无主 + 自己」的记忆（严格隔离，角色记忆也不给）；
+     * false/未设 = 默认隔离（无主 + 角色 + 自己；其他 agent 的记忆互不可见）。
+     */
+    private fun memoryScopeOwnerOnly(memoryScopeJson: String?): Boolean {
+        if (memoryScopeJson.isNullOrBlank()) return false
+        val obj = runCatching { JSONObject(memoryScopeJson) }.getOrNull() ?: return false
+        return obj.optBoolean("ownerOnly", false)
     }
 
     /** 旧格式全局模块（无 position/type 字段）：只取启用的 content。 */

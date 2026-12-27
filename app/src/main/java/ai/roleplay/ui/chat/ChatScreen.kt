@@ -1037,6 +1037,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                         systemBase = base,
                         budgetTokens = 2400,
                         presetId = conv.promptPresetId,
+                        memoryScopeJson = turn.agent.memoryScopeJson, // W0-03（E-02）：接线 agent 记忆配置（此前死配置）
+                        agentId = turn.agent.id,
                     )
                     container.roleplayPromptBuilder.recordBuild(conversationId, turn.agent.id, b, keepFullBody = container.appSettings.diagKeepFullPrompts)
                     b
