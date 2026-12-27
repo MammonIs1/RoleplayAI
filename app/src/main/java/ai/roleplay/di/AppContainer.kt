@@ -51,6 +51,9 @@ class AppContainer(val context: Context) {
 
     val contextBuilder: ContextBuilder by lazy { ContextBuilder(messageStore) }
 
+    /** A1-P0-4：按会话草稿缓存（跨导航/切会话保留；进程内有效——进程级持久由 UI 层 rememberSaveable 兜底）。 */
+    val draftCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     init {
         // T-FOLDSYS：折叠阈值设置落地（手动折叠见代码卡「折叠」按钮/折叠卡）
         runCatching { ai.roleplay.ui.components.rendering.FoldParser.codeMaxLines = appSettings.foldCodeLines }

@@ -255,7 +255,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         _contextStatsLine.value = if (rows.isEmpty()) null else "本会话 ${rows.size} 轮 · $tokens tok"
     }
 
-    fun sendUserMessage(text: String) { if (text.isBlank()) return
+    fun sendUserMessage(text: String) { if (text.isBlank()) return; container.draftCache.remove(conversationId) // A1-P0-4：发送即清草稿
         viewModelScope.launch {
             withContext(Dispatchers.IO) { container.insertDelete.appendMessage(conversationId, text, SpeakerType.USER) }
             refresh()
@@ -543,6 +543,13 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         super.onCleared()
     }
     fun clearError() { _error.value = null }
+
+    /** A1-P0-4：草稿按会话保留（AppContainer 级缓存，跨导航/切会话）。 */
+    fun getDraft(): String = container.draftCache[conversationId] ?: ""
+    fun saveDraft(text: String) {
+        if (text.isEmpty()) container.draftCache.remove(conversationId)
+        else container.draftCache[conversationId] = text
+    }
     /** T-LOCK：切换消息锁定（裁剪最高保留）。 */
     fun toggleLock(messageId: String) { viewModelScope.launch { withContext(Dispatchers.IO) {
         val branchId = container.messageStore.getConversation(conversationId)?.activeBranchId ?: return@withContext
@@ -1094,7 +1101,8 @@ fun ChatScreen(
     var viewSearchContext by remember { mutableStateOf(false) }
     val characterAvatars by vm.characterAvatars.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
-    var input by rememberSaveable { mutableStateOf("") } // P1-13：草稿随进程死亡保存
+    // A1-P0-4：草稿按会话保留（缓存初始化+键入即存）；rememberSaveable 兜底进程死亡
+    var input by rememberSaveable { mutableStateOf(vm.getDraft()) }
     var showModelPicker by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) } // T-CONFARCH UI：右侧滑出对话设置
     // T-FOLDSYS F2：消息内搜索
@@ -1371,9 +1379,9 @@ fun ChatScreen(
                     IconButton(onClick = { showSearchDialog = true }) {
                         Icon(Icons.Filled.Search, contentDescription = "联网搜索", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    // P1-13：回车（IME 发送键）直接发送。
-                    OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("输入消息…", color = MaterialTheme.colorScheme.onSurfaceVariant) }, maxLines = 4,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    // A1-P0-4【主代理裁决，依据 A1 报告 K-C/D】：Enter=换行（RP 长文创作；误发送耗配额代价高，发送键显著）。原 P1-13 Enter=发送决策被取代，理由记录在案。
+                    OutlinedTextField(value = input, onValueChange = { input = it; vm.saveDraft(it) }, modifier = Modifier.weight(1f), placeholder = { Text("输入消息…", color = MaterialTheme.colorScheme.onSurfaceVariant) }, maxLines = 4,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.None),
                         keyboardActions = KeyboardActions(onSend = { if (input.isNotBlank() && !isGenerating) { vm.sendUserMessage(input); input = "" } }),
                         shape = RoundedCornerShape(RRadii.input), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outline, focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), unfocusedContainerColor = MaterialTheme.colorScheme.background, focusedContainerColor = MaterialTheme.colorScheme.background))
                     if (isGenerating) { FilledIconButton(onClick = { vm.stopGeneration() }, modifier = Modifier.size(44.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = Color.White)) { Icon(Icons.Filled.Stop, contentDescription = "停止") } }
