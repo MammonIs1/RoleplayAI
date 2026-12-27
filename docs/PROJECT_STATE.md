@@ -1,7 +1,12 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-28 05:42（第 2 轮，**单一主代理接管**——并行主代理已由用户关闭，其成果经主代理逐项核验后继承）
+> 最后更新：2026-12-28 06:05（第 3 轮：W0-10 单测/W0-08 取消桥接/W0-05b 减敏 + **GitHub 仓库建立**）
+>
+> **Git 仓库**：https://github.com/MammonIs1/RoleplayAI.git（main 分支，664 文件，HEAD=2f2dd7f 已推送验证）。
+> ⚠️ **仓库为 SHA-256 对象格式**（远程初始提交即 sha256）——切勿用 sha1 重新 init，否则算法不匹配无法推送。
+> 🔑 **凭据**：~/.git-credentials（600 权限，仓库外，git credential.helper=store 全局配置）——推送自动认证，**token 不在仓库/配置/提交/日志任何位置**（已核查）。
+> 📤 **自主推送政策（用户常驻指令）**：每完成一个验证批次（构建+单测绿）即 commit+push，无需等待指示；红状态不推；提交信息不含敏感信息。
 
 ## 当前阶段
 
@@ -19,15 +24,21 @@
 🔶 部分：W0-05（删除侧✅/产生侧减敏=W0-05b 未做）/W0-08（超时+2MB✅，**取消桥接残留**）/W0-10（生命周期✅编译+逻辑验证，**专属单测与真机待补**）/W0-12（取消+池在位，缺专门取消单测）/W0-13（头像/知识 SAF✅，RichImage file:// 直读残留）
 未开始：W0-03（Agent memoryScope/ownerOnly，P1）
 
+## 本轮完成（第 3 轮，0600-0605）
+
+- ✅ **W0-10 专属单测 ×8**（状态机全路径/容错/runCatching/failStaleRuns 语义/并发独立）——164 测全绿
+- ✅ **W0-08 残留**：ChatViewModel.onCleared → provider.cancel() 桥接（VM 清除即断在途 HTTP，止住配额空耗；四 Provider SSE 均已跟踪 activeCall，核验确认）
+- ✅ **W0-05b**：prompt_builds 产生侧减敏——默认存脱敏摘要（redacted/count/roles/totalChars，Inspector 可解析），「诊断完整正文」开关在数据管理页（AppSettings.diagKeepFullPrompts，含备份导出导入）；测试更新双模式断言
+- ✅ **GitHub 仓库建立**：检查（密钥扫描干净）→ init（sha256）→ 首传 664 文件 → 远程验证（HEAD 一致/工作区干净/token 零落盘）
+- ✅ APK：roleplayai-debug-20261228-0600.apk（164 测绿基线）
+
 ## 下一批任务（按优先级）
 
-1. **W0-10 专属单测**（状态机全路径+failStaleRuns）
-2. **W0-08 残留**：协程取消→OkHttp call.cancel() 桥接
-3. **W0-05b**：prompt_builds 产生侧减敏（默认摘要+sourceId，正文保存改用户可控诊断选项）
-4. **孤儿消息修复工具**（主代理自主决策，宪章§17）：数据管理页「修复孤儿消息」维护动作（扫描有版本无分支行的 AGENT 消息→按 createdAt 接回主分支，确认框+可撤销）
-5. **W0-13 残留**：RichImage/MarkdownText file:// 直读收口
-6. 研究整合：A1/A2 审查→蓝图整合（A1 实机证据逐条核）
-7. W1 前置 A-4：ChatScreen god screen 拆分（W0-01 快照模式已打基础）
+1. **孤儿消息修复工具**（自主决策已立）：数据管理页「修复孤儿消息」（扫描有版本无分支行 AGENT 消息→按 createdAt 接回主分支，确认框+可撤销）
+2. **W0-13 残留**：RichImage/MarkdownText file:// 直读收口（SAF/资产引用）
+3. 研究整合：A1/A2 审查→蓝图整合（A1 实机证据逐条核）；四份并行方报告缺口已登记（用户确认自行重建）
+4. W1 前置 A-4：ChatScreen god screen 拆分（W0-01 快照模式已打基础）
+5. W0-03（Agent memoryScope/ownerOnly，P1）
 
 ## ⚠️ 缺口登记（宪章 §11.8）
 
