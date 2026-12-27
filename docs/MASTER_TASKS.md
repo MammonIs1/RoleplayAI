@@ -217,7 +217,7 @@
 ### D. Agent 平台演进（agent-platform 报告）
 | ID | 任务 | 期 | 量 |
 |---|---|---|---|
-| A-1 | W1 Runtime Contracts：domain/runtime/ 纯数据契约（ModelEvent/ResolvedModelConfig/ToolDefinition/ToolCallRequest/ToolResult/RunStatus/AgentRun/RunStep/ApprovalRequest/ArtifactRef——报告含完整字段草案）+ModelEventAdapter 包现有 Provider+FakeEventProvider | W1 | M/L |
+| A-1 | W1 Runtime Contracts | ✅ 核心完成（07:50）——契约全类型落地（ModelEvent 五态/Tool 三件/ResolvedModelConfig/RunStatus 六态对齐 tool_runs/AgentRun/RunStep/ApprovalRequest/ArtifactRef）+ModelEventAdapter（Failed 先发后重抛）+FakeEventProvider（脚本化替身）+测试 ×7（含 W2 轮次骨架烟测三件套协同）；细节设计按台账要点重建（原报告未落盘） | W1 | M/L |
 | A-2 | OpenAiCompat parseSseLine 增补 tool_calls 解析（现仅 Codex 私有 parseFunctionCalls）；群聊 generate() 路径 usage 丢失修复（stats 全 null） | W1 | S-M |
 | A-3 | W2 Agent 闭环：tasks/agent_runs/run_steps/approvals/artifacts 表（v13+，**分批建表**：先 runs/steps/invocations 后 artifacts/projects——phase2-gap 建议）+AgentRunUseCase 状态机+循环上限+中断恢复（RUNNING→INTERRUPTED 启动扫描） | W2 | L |
 | A-4 | 分层重构前置：ChatScreen god screen 抽取——✅ 第一步 GenerationContext（快照类型化×5 测）✅ 第二步 StreamSupervisor（流式机制纯化×11 测，VM 机制块→桥接）；🔜 第三步（可选）VM 编排层抽取；AppContainer 按域拆分随 W1 演进 | W1 前置 | M/L |

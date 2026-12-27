@@ -1,7 +1,7 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-28 07:46（A-4 第二步：StreamSupervisor 抽取完成——流式机制纯化+11 语义锚定测试；基线 207 测）
+> 最后更新：2026-12-28 07:50（**W1 启动：A-1 Runtime Contracts 核心落地**——W2 地基三件套齐；基线 214 测）
 >
 > **Git 仓库**：https://github.com/MammonIs1/RoleplayAI.git（main 分支，664 文件，HEAD=2f2dd7f 已推送验证）。
 > ⚠️ **仓库为 SHA-256 对象格式**（远程初始提交即 sha256）——切勿用 sha1 重新 init，否则算法不匹配无法推送。
@@ -48,6 +48,7 @@
 - ✅ **时间戳完整性纠正**（06:53 用户发现造假）：今日 10 个 APK 按真实 mtime+秒重命名；立时间戳纪律；本文档/HANDOFF 编造时刻全部修正
 - ✅ **A1-P1-3 推理折叠收尾**（2026-12-28 07:10）：①推理结束自动折叠（remember(startExpanded) 重初始化，手动展开态不扰动）②耗时标签「思考过程 · Ns」——VM 实测计量（streamAccept 首 chunk 起点/正文到达定格/仅推理兜底），**历史消息不编造耗时**（无实测就不显示）③展开限高 360dp+卡内滚动（折叠 UX 先例一致）
 - ⏸ **A1-P1-2 工具状态条排 W2**（诚实排期）：当前搜索=手动注入对话框（已有「搜索中…」在途态），**无生成中自动工具调用循环**——ChatGPT 式工具状态条属 W2 Agent Runtime（真 tool-calling）交付物，提前做是空壳
+- ✅ **A-1 Runtime Contracts 核心**（2026-12-28 07:50）：`domain/runtime/` 契约落地——ModelEvent 事件流（Delta/ToolCallRequested/UsageEvent/Done/Failed）+ ToolDefinition/ToolCallRequest/ToolResult + ResolvedModelConfig + RunStatus（与 tool_runs 六态对齐，测试锚定）+ AgentRun/RunStep/ApprovalRequest/ArtifactRef；ModelEventAdapter（回调→事件，Failed 先发后重抛）；FakeEventProvider（脚本化替身，W2 测试标配）；RuntimeContractsTest ×7 含 **W2 轮次骨架烟测**（GenerationContext+StreamSupervisor+Adapter 三件套类型级协同验证）。缺失报告细节设计按台账要点重建（缺口登记在案）
 - ✅ **A-4 第二步**（2026-12-28 07:46）：`domain/generation/StreamSupervisor` 抽取——缓冲/脏检查节流/TTFT/推理计时/drain 定格全部纯化（零 Android/协程依赖，内部锁线程安全），VM 三生成路径绑定（机制块 ~40 行→桥接 ~15 行）；**StreamSupervisorTest ×11 语义锚定**（测试过程捕获两真问题：时钟 0 值哨兵缺陷已修；TTFT「推理先至也计」原语义澄清）；行为零变化。W2 Agent Runtime 按轮复用就位
 - ✅ **A1-P1-5 空态 chips**（2026-12-28 07:37）：setCharacterIds 四层（DAO/接口/Room/InMemory）；VM recentCharacters（≤3 按 updatedAt）+ bindCharacter（绑角+空会话补开场白，复刻创建时路径+防重复守卫）；垂直居中 chips UI+新建角色入口（RoleplayRoot 接线，SettingsHome 误插已回滚）；ConversationBindTest ×4——196 测全绿
 - ✅ **A1-P1-6 会话级菜单补全**（2026-12-28 07:32）：ConversationRow+settingsJson 领域暴露（**零迁移**——DB 列已在，v13 仍留 W2）；store flag API（Room 合并写+InMemory）；会话列表置顶区排序；长按菜单+置顶/锁定；聊天内锁定只读（隐藏编辑/删除）+顶栏锁标识；ConversationFlagsTest ×5——192 测全绿
@@ -56,10 +57,10 @@
 
 ## 下一批任务（按优先级）
 
-1. **W1 波次启动：A-1 Runtime Contracts**（domain/runtime/ 纯数据契约 ModelEvent/ToolDefinition/RunStatus/AgentRun 等——四份缺失报告的关键设计按台账要点重建；A-2 OpenAiCompat tool_calls 解析+群聊 usage 修复）
-2. A-4 第三步（可选）：VM 编排层抽取（provider 选择/落库/统计——W2 前按需）
-3. A1-P1-4 代码块头栏核对（≈达标，低优先）
-4. P2 池：单会话分享导出/添加到主屏幕/语音听写
+1. **A-2**：OpenAiCompat parseSseLine 增补 tool_calls 解析（现仅 Codex 私有 parseFunctionCalls）→ 经 ModelEvent.ToolCallRequested 发出；群聊 generate() 路径 usage 丢失修复（stats 全 null）
+2. **A-3 设计先行**：W2 Agent 闭环表设计（tasks/agent_runs/run_steps 分批建表——契约类型已就位，RunStatus/AgentRun/RunStep 即表结构蓝本）
+3. A-4 第三步（可选）：VM 编排层抽取
+4. A1-P1-4 代码块头栏核对（≈达标，低优先）；P2 池
 
 ## ⚠️ 缺口登记（宪章 §11.8）
 
