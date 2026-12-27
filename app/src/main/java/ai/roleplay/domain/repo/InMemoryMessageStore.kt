@@ -76,6 +76,11 @@ class InMemoryMessageStore : MessageStore {
         conversations[conversationId] = c.copy(settingsJson = obj.toString())
     }
 
+    override fun setCharacterIds(conversationId: String, characterIds: List<String>) {
+        val c = conversations[conversationId] ?: return
+        conversations[conversationId] = c.copy(characterIdsJson = org.json.JSONArray(characterIds).toString())
+    }
+
     override fun deleteConversationCascade(conversationId: String) {
         val branchIds = branches.values.filter { it.conversationId == conversationId }.map { it.id }
         branchIds.forEach { branchRows.remove(it) }

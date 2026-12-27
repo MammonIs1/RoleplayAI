@@ -117,6 +117,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     private val _modelOptions = MutableStateFlow<List<ModelOption>>(emptyList()); val modelOptions = _modelOptions.asStateFlow()
     private val _currentModelId = MutableStateFlow<String?>(null); val currentModelId = _currentModelId.asStateFlow()
     private val _convLocked = MutableStateFlow(false); val convLocked = _convLocked.asStateFlow() // P1-6：会话锁定（只读保护）
+    private val _recentCharacters = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    val recentCharacters = _recentCharacters.asStateFlow() // A1-P1-5：最近角色（≤3，空态 chips）
     private val _reasoningLevel = MutableStateFlow<String?>(null); val reasoningLevel = _reasoningLevel.asStateFlow()
     private val _temperature = MutableStateFlow<Double?>(null); val temperature = _temperature.asStateFlow()
     private val _lastStatsLine = MutableStateFlow<String?>(null); val lastStatsLine = _lastStatsLine.asStateFlow()
@@ -206,6 +208,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             _temperature.value = conv?.temperature
             _mode.value = conv?.mode ?: ConversationMode.CHAT
             _convLocked.value = container.messageStore.getConversationFlag(conversationId, "locked") // P1-6
+            _recentCharacters.value = container.characterDao.all().sortedByDescending { it.updatedAt }.take(3).map { it.id to it.name } // A1-P1-5
             _characterIds.value = runCatching { val a = JSONArray(conv?.characterIdsJson ?: "[]"); (0 until a.length()).map { a.getString(it) } }.getOrDefault(emptyList())
             // 批次1：供应商名一次建映射，替代逐配置 getProvider（N+1 修复）。
             val provNames = container.providerDao.allProviders().associate { it.id to it.name }
@@ -575,6 +578,23 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         if (text.isEmpty()) container.draftCache.remove(conversationId)
         else container.draftCache[conversationId] = text
     }
+
+    /** A1-P1-5：空态 chips 绑角色（不直发）——会话为空且角色有开场白时，补开场白为首条 AI 消息（复刻创建时路径语义）。 */
+    fun bindCharacter(characterId: String) { viewModelScope.launch {
+        withContext(Dispatchers.IO) {
+            val conv = container.messageStore.getConversation(conversationId) ?: return@withContext
+            val bid = conv.activeBranchId ?: return@withContext
+            container.messageStore.setCharacterIds(conversationId, listOf(characterId))
+            if (container.messageStore.branchMessages(bid).isEmpty()) {
+                val ch = container.characterDao.get(characterId)
+                val greet = ch?.greeting?.trim().orEmpty()
+                if (greet.isNotEmpty()) {
+                    container.insertDelete.insertAgentMessage(conversationId, 1, greet, speakerId = ch?.id)
+                }
+            }
+        }
+        refresh()
+    } }
 
     // ---- A1-P1-1 会话内搜索（DB 级全分支，不限于已加载窗口）----
     private val _searchHits = MutableStateFlow<List<SearchHit>>(emptyList())
@@ -1116,6 +1136,7 @@ fun ChatScreen(
     onBack: () -> Unit,
     onOpenModelEdit: (String) -> Unit = {},
     onOpenProviders: () -> Unit = {},
+    onOpenCharacters: () -> Unit = {}, // A1-P1-5：空态「新建角色」入口
     onOpenPersona: () -> Unit = {},
     onOpenCanvas: (String) -> Unit = {},
 ) {
@@ -1127,6 +1148,8 @@ fun ChatScreen(
     val streamingReasoning by vm.streamingReasoning.collectAsStateWithLifecycle()
     val reasoningDurMs by vm.reasoningDurationMs.collectAsStateWithLifecycle() // A1-P1-3
     val convLocked by vm.convLocked.collectAsStateWithLifecycle() // P1-6
+    val recentCharacters by vm.recentCharacters.collectAsStateWithLifecycle() // A1-P1-5
+    val characterIds by vm.characterIds.collectAsStateWithLifecycle() // A1-P1-5 空态 chips 判定
     val isGenerating by vm.isGenerating.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val modelOptions by vm.modelOptions.collectAsStateWithLifecycle()
@@ -1361,11 +1384,36 @@ fun ChatScreen(
                                 description = "点右上角芯片选择模型后，发送第一条消息即可开始。",
                             )
                         } else {
-                            ai.roleplay.ui.components.EmptyState(
-                                icon = Icons.Filled.ChatBubbleOutline,
-                                title = "还没有消息",
-                                description = "发送第一条消息，开始这段对话。",
-                            )
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                                ai.roleplay.ui.components.EmptyState(
+                                    icon = Icons.Filled.ChatBubbleOutline,
+                                    title = "还没有消息",
+                                    description = if (characterIds.isEmpty() && recentCharacters.isNotEmpty())
+                                        "发送第一条消息开始对话，或点下方角色直接开局（自动补开场白）。"
+                                    else "发送第一条消息，开始这段对话。",
+                                )
+                                // A1-P1-5【O 实机】：垂直居中角色 chips（≤3）；点击=绑角色+补开场白（预置不直发）
+                                if (characterIds.isEmpty() && recentCharacters.isNotEmpty()) {
+                                    Spacer(Modifier.height(RSpacing.x2))
+                                    recentCharacters.forEach { (cid, cname) ->
+                                        OutlinedButton(
+                                            onClick = { vm.bindCharacter(cid) },
+                                            shape = RoundedCornerShape(50),
+                                            modifier = Modifier.padding(vertical = 3.dp),
+                                        ) {
+                                            Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("和 $cname 开始", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    OutlinedButton(onClick = onOpenCharacters, shape = RoundedCornerShape(50), modifier = Modifier.padding(vertical = 3.dp)) {
+                                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("新建角色", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -45,6 +45,9 @@ interface MessageStore {
     fun getConversationFlag(conversationId: String, key: String): Boolean
 
     fun setConversationFlag(conversationId: String, key: String, value: Boolean)
+
+    /** A1-P1-5：会话绑定角色（覆盖 characterIdsJson；空列表=解绑）。 */
+    fun setCharacterIds(conversationId: String, characterIds: List<String>)
     /**
      * P2-12：级联删除会话——消息版本、分支排列、统计一并清理。
      * 实现方须保证原子性（Room 实现应在事务内执行）。

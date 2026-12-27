@@ -110,6 +110,10 @@ class RoomMessageStore(
         dao.updateSettingsJson(conversationId, obj.toString(), clock())
     }
 
+    override fun setCharacterIds(conversationId: String, characterIds: List<String>) {
+        dao.setCharacterIdsJson(conversationId, org.json.JSONArray(characterIds).toString())
+    }
+
     // P2-12：级联删除在单一事务内完成，避免半删状态。
     override fun deleteConversationCascade(conversationId: String) {
         // 调用方保证在 Dispatchers.IO（阻塞式事务可接受）。

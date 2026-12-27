@@ -143,6 +143,7 @@ fun RoleplayRoot() {
                     onBack = { navController.popBackStack() },
                     onOpenModelEdit = { navController.navigate("model/$it") { launchSingleTop = true } },
                     onOpenProviders = { navController.navigate(Routes.PROVIDERS) { launchSingleTop = true } },
+                    onOpenCharacters = { navController.navigate(Routes.CHARACTERS) { launchSingleTop = true } },
                     onOpenPersona = { navController.navigate(Routes.PERSONA) { launchSingleTop = true } },
                     onOpenCanvas = { mid -> navController.navigate(Routes.canvas(convId, mid)) { launchSingleTop = true } },
                 )

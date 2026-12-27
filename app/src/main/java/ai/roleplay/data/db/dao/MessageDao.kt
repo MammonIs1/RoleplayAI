@@ -50,6 +50,10 @@ interface MessageDao {
     @Query("UPDATE conversations SET settingsJson = :json, updatedAt = :now WHERE id = :id")
     fun updateSettingsJson(id: String, json: String, now: Long)
 
+    // A1-P1-5：会话绑定角色（characterIdsJson 序列化）
+    @Query("UPDATE conversations SET characterIdsJson = :json WHERE id = :id")
+    fun setCharacterIdsJson(id: String, json: String)
+
     // 批次2：会话模式切换（普通/角色扮演/群聊/对抗）。
     @Query("UPDATE conversations SET mode = :mode, updatedAt = :now WHERE id = :id")
     fun setMode(id: String, mode: String, now: Long)
