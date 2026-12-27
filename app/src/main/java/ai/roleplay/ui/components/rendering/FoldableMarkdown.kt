@@ -1,0 +1,240 @@
+package ai.roleplay.ui.components.rendering
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import ai.roleplay.ui.theme.RSpacing
+
+/**
+ * 折叠状态缓存（跨 LazyColumn 回收持久；key=seed:segId 或 code:内容哈希）。
+ * 手动折叠任意代码块（代码卡「折叠」按钮）与折叠卡展开/收起共用。
+ */
+object FoldCollapseCache {
+    val folds = mutableStateMapOf<String, Boolean>()
+}
+
+/**
+ * T-FOLDSYS F1：可折叠消息渲染。
+ *
+ * - 按 [FoldParser] 规则表切块：超长代码/结构化数据/表格/列表/章节自动折叠；
+ * - 折叠态：标题行（类型徽标+标题+行数）+ 首行预览 + 复制本块；
+ * - 展开态：完整渲染（RichMarkdown）+ 收起；
+ * - 状态按 seed（含 versionId）隔离：编辑/重生成/分支不串扰；
+ * - 连续非折叠块合并为一次 RichMarkdown 渲染（避免逐段渲染的间距漂移）。
+ */
+@Composable
+fun FoldableMarkdown(content: String, seed: String, modifier: Modifier = Modifier) {
+    val segments = remember(content, seed) { FoldParser.parse(content, seed) }
+    // 用户显式展开/折叠覆盖（null=跟随自动规则）
+    // 折叠状态存全局缓存（跨滚动回收持久），key 含 seed 隔离消息/版本
+    fun foldKey(segId: String) = "$seed:$segId"
+    val clipboard = LocalClipboardManager.current
+    var copiedId by remember { mutableStateOf<String?>(null) }
+
+    Column(modifier) {
+        var textRun = mutableListOf<FoldParser.Segment>()
+        @Composable
+        fun flushTextRun() {
+            if (textRun.isNotEmpty()) {
+                RichMarkdown(textRun.joinToString("\n\n") { it.rawText }, Modifier.fillMaxWidth())
+                textRun = mutableListOf()
+            }
+        }
+        segments.forEach { seg ->
+            // 表格不走 mikepenz（0.27.0 无表格渲染组件，真机诊断确认逐格纯文本）：自研 MarkdownTable
+            if (seg.kind == FoldParser.Kind.TABLE) {
+                val table = remember(seg.id, seg.rawText) { parseMarkdownTable(seg.rawText) }
+                if (table == null) {
+                    textRun.add(seg) // 非法表格：降级纯文本
+                    return@forEach
+                }
+                flushTextRun()
+                if (!seg.autoCollapse) {
+                    MarkdownTable(table, Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                    return@forEach
+                }
+                val expandedT = FoldCollapseCache.folds[foldKey(seg.id)] ?: false
+                FoldSegmentCard(
+                    segment = seg,
+                    expanded = expandedT,
+                    onToggle = { FoldCollapseCache.folds[foldKey(seg.id)] = !expandedT },
+                    onCopy = {
+                        clipboard.setText(AnnotatedString(seg.rawText))
+                        copiedId = seg.id
+                    },
+                    copied = copiedId == seg.id,
+                    expandedContent = { MarkdownTable(table, Modifier.fillMaxWidth()) },
+                )
+                return@forEach
+            }
+            // 图表/交付文件/链接卡：视觉块，不折叠、不进 textRun
+            if (seg.kind == FoldParser.Kind.CHART) {
+                flushTextRun()
+                ChartBlock(seg.rawText, Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                return@forEach
+            }
+            if (seg.kind == FoldParser.Kind.FILE) {
+                flushTextRun()
+                FileBlock(seg.rawText, Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                return@forEach
+            }
+            if (seg.kind == FoldParser.Kind.LINK) {
+                flushTextRun()
+                LinkPreviewCard(seg.rawText.trim(), Modifier.fillMaxWidth().padding(vertical = 2.dp))
+                return@forEach
+            }
+            if (seg.kind == FoldParser.Kind.TEXT || !seg.autoCollapse) {
+                textRun.add(seg)
+                return@forEach
+            }
+            flushTextRun()
+            val expanded = FoldCollapseCache.folds[foldKey(seg.id)] ?: false
+            FoldSegmentCard(
+                segment = seg,
+                expanded = expanded,
+                onToggle = { FoldCollapseCache.folds[foldKey(seg.id)] = !expanded },
+                onCopy = {
+                    clipboard.setText(AnnotatedString(seg.rawText)) // 复制当前块原始内容（含全部后代）
+                    copiedId = seg.id
+                },
+                copied = copiedId == seg.id,
+            )
+        }
+        flushTextRun()
+    }
+}
+
+@Composable
+private fun FoldSegmentCard(
+    segment: FoldParser.Segment,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onCopy: () -> Unit,
+    copied: Boolean,
+    expandedContent: (@Composable () -> Unit)? = null,
+) {
+    // 用户需求：折叠内容特别长时——展开限高 60% 屏 + 卡内独立滚动 + 一键回顶部
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val maxExpandedHeight = LocalConfiguration.current.screenHeightDp.dp * 0.6f
+    val scrolledDown = scrollState.value > 240
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    ) {
+        Column(Modifier.padding(horizontal = RSpacing.x3, vertical = RSpacing.x2)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Icon(
+                    if (segment.kind == FoldParser.Kind.FENCE) Icons.Filled.Code else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.width(18.dp),
+                )
+                Spacer(Modifier.width(RSpacing.x2))
+                Text(
+                    segment.title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                IconButton(onClick = onCopy) {
+                    Icon(
+                        if (copied) Icons.Filled.ContentCopy else Icons.Filled.ContentCopy,
+                        contentDescription = "复制本块",
+                        tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(18.dp),
+                    )
+                }
+                if (expanded && scrolledDown) {
+                    // 一键回到折叠块顶部（卡内滚动回 0）
+                    IconButton(onClick = { scope.launch { scrollState.animateScrollTo(0) } }) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowUp,
+                            contentDescription = "回到顶部",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.width(18.dp),
+                        )
+                    }
+                }
+                Text(
+                    if (expanded) "收起" else "展开",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clickable(onClick = onToggle)
+                        .padding(horizontal = RSpacing.x2, vertical = 4.dp),
+                )
+            }
+            AnimatedVisibility(visible = !expanded) {
+                segment.previewLines.firstOrNull()?.let { preview ->
+                    Text(
+                        preview,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    )
+                }
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column {
+                    Spacer(Modifier.height(RSpacing.x1))
+                    // 限高 60% 屏：超长内容卡内滚动，卡头（含收起/回顶部）始终可达
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = maxExpandedHeight)
+                            .verticalScroll(scrollState),
+                    ) {
+                        if (expandedContent != null) {
+                            expandedContent()
+                        } else {
+                            RichMarkdown(segment.rawText, Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

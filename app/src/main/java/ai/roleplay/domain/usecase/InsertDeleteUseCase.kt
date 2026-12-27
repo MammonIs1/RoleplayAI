@@ -1,0 +1,119 @@
+package ai.roleplay.domain.usecase
+
+import ai.roleplay.core.model.SpeakerType
+import ai.roleplay.core.model.VersionSource
+import ai.roleplay.domain.repo.MessageRow
+import ai.roleplay.domain.repo.MessageStore
+import ai.roleplay.domain.repo.MessageVersionRow
+import java.util.UUID
+
+/**
+ * 插入 / 删除 / 撤销 / 版本切换（docs/message-system.md 8.5、8.6、8.3）。
+ *
+ * 全部为精确数据操作：只增删改 branch_messages 的行或 pin，
+ * 不触碰其他消息内容，不调用模型。删除为软删，可撤销。
+ */
+class InsertDeleteUseCase(
+    private val store: MessageStore,
+    private val idGen: () -> String = { UUID.randomUUID().toString() },
+) {
+
+    /** 在指定位置插入已存在的 (消息, 版本)。后续 position 整体后移。 */
+    fun insert(conversationId: String, position: Int, messageId: String, versionId: String) {
+        store.insertIntoBranch(activeBranch(conversationId), position, messageId, versionId)
+    }
+
+    /** 新建用户消息实体+版本并插入指定位置。返回 (messageId, versionId)。 */
+    fun insertUserMessage(
+        conversationId: String,
+        position: Int,
+        content: String,
+        speakerId: String? = null,
+        branchId: String? = null, // W0-01：生成任务传启动时快照分支，防切换分支竞态
+    ): Pair<String, String> {
+        val mid = idGen()
+        val vid = idGen()
+        store.createMessage(MessageRow(mid, conversationId, speakerId, SpeakerType.USER))
+        store.createVersion(MessageVersionRow(vid, mid, content, VersionSource.INSERT, null))
+        store.insertIntoBranch(branchId ?: activeBranch(conversationId), position, mid, vid)
+        return mid to vid
+    }
+
+    /**
+     * 批次2「继续生成」：在指定位置插入一条 AI 消息（沿用目标消息的 speakerId，
+     * source=AI_GENERATION）。position 取目标 position+1 即紧跟其后。
+     */
+    fun insertAgentMessage(
+        conversationId: String,
+        position: Int,
+        content: String,
+        speakerId: String? = null,
+        metadataJson: String = "{}",
+        branchId: String? = null, // W0-01：生成任务传启动时快照分支
+    ): Pair<String, String> {
+        val mid = idGen()
+        val vid = idGen()
+        store.createMessage(MessageRow(mid, conversationId, speakerId, SpeakerType.AGENT))
+        store.createVersion(MessageVersionRow(vid, mid, content, VersionSource.AI_GENERATION, null, metadataJson = metadataJson))
+        store.insertIntoBranch(branchId ?: activeBranch(conversationId), position, mid, vid)
+        return mid to vid
+    }
+
+    /** 新建消息并追加到分支末尾（「从此处继续」生成用户续写等场景）。 */
+    fun appendMessage(
+        conversationId: String,
+        content: String,
+        speakerType: SpeakerType,
+        speakerId: String? = null,
+        source: VersionSource = VersionSource.USER_INPUT,
+        metadataJson: String = "{}",
+        branchId: String? = null, // W0-01：生成任务传启动时快照分支（flushPartial/完成/异常保存全路径）
+    ): Pair<String, String> {
+        val mid = idGen()
+        val vid = idGen()
+        store.createMessage(MessageRow(mid, conversationId, speakerId, speakerType))
+        store.createVersion(MessageVersionRow(vid, mid, content, source, null, metadataJson = metadataJson))
+        store.appendToBranch(branchId ?: activeBranch(conversationId), mid, vid)
+        return mid to vid
+    }
+
+    /** 软删：仅标记，行保留，可撤销；不触碰其他消息。 */
+    fun delete(conversationId: String, messageId: String) {
+        store.softDeleteBranchMessage(activeBranch(conversationId), messageId)
+    }
+
+    /** 批次1复查 P3：按显式分支软删（VM 已记录分支用于撤销，避免二次解析活跃分支）。 */
+    fun deleteInBranch(branchId: String, messageId: String) {
+        store.softDeleteBranchMessage(branchId, messageId)
+    }
+
+    /**
+     * 软删指定消息之后的所有消息（ChatGPT「编辑并重发」语义：
+     * 从该消息重新生成，后续旧回复全部作废）。仅标记，行保留。
+     */
+    fun deleteAfter(conversationId: String, messageId: String) {
+        val branchId = activeBranch(conversationId)
+        val target = store.branchMessages(branchId).firstOrNull { it.messageId == messageId } ?: return
+        store.branchMessages(branchId)
+            .filter { it.position > target.position }
+            .forEach { store.softDeleteBranchMessage(branchId, it.messageId) }
+    }
+
+    fun undoDelete(conversationId: String, messageId: String) {
+        store.restoreBranchMessage(activeBranch(conversationId), messageId)
+    }
+
+    /** P1 修复：按显式分支恢复（删除后切换分支再撤销不会恢复到错误分支）。 */
+    fun undoDeleteInBranch(branchId: String, messageId: String) {
+        store.restoreBranchMessage(branchId, messageId)
+    }
+
+    /** 切换该消息在当前分支锁定的版本（历史版本全部保留）。 */
+    fun switchVersion(conversationId: String, messageId: String, versionId: String) {
+        store.pinVersion(activeBranch(conversationId), messageId, versionId)
+    }
+
+    private fun activeBranch(conversationId: String): String =
+        store.getConversation(conversationId)?.activeBranchId
+            ?: error("conversation has no active branch: $conversationId")
+}

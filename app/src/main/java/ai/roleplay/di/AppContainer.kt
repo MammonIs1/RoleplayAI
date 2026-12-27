@@ -1,0 +1,92 @@
+package ai.roleplay.di
+
+import android.content.Context
+import androidx.room.Room
+import ai.roleplay.data.db.AppDatabase
+import ai.roleplay.data.db.RoomMessageStore
+import ai.roleplay.data.provider.ProviderRouter
+import ai.roleplay.data.security.KeystoreSecretCipher
+import ai.roleplay.data.security.SecretCipher
+import ai.roleplay.domain.context.ContextBuilder
+import ai.roleplay.domain.provider.ModelProvider
+import ai.roleplay.domain.repo.MessageStore
+import ai.roleplay.domain.usecase.BranchUseCase
+import ai.roleplay.domain.usecase.EditMessageUseCase
+import ai.roleplay.domain.usecase.InsertDeleteUseCase
+import ai.roleplay.domain.usecase.RegenerateUseCase
+
+/**
+ * 手工 DI 容器（任务书否决 Hilt 后的选型，见 PLAN.md 3.2）。
+ * messageStore 为 Room 实现，所有使用方须在后台线程调用。
+ */
+class AppContainer(val context: Context) {
+
+    val database: AppDatabase by lazy {
+        Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
+            .addMigrations(
+                AppDatabase.MIGRATE_1_2, AppDatabase.MIGRATE_2_3,
+                AppDatabase.MIGRATE_3_4, AppDatabase.MIGRATE_4_5,
+                AppDatabase.MIGRATE_5_6, AppDatabase.MIGRATE_6_7, AppDatabase.MIGRATE_7_8, AppDatabase.MIGRATE_8_9, AppDatabase.MIGRATE_9_10, AppDatabase.MIGRATE_10_11, AppDatabase.MIGRATE_11_12,
+            )
+            .build()
+    }
+
+    val providerDao by lazy { database.providerDao() }
+
+    val secretCipher: SecretCipher by lazy { KeystoreSecretCipher() }
+
+    val providerRouter: ProviderRouter by lazy { ProviderRouter(providerDao, secretCipher) }
+
+    val statsDao by lazy { database.statsDao() }
+    val toolDao by lazy { database.toolDao() }
+    val characterDao by lazy { database.characterDao() }
+    val worldDao by lazy { database.worldDao() }
+    val memoryDao by lazy { database.memoryDao() }
+    val relationshipDao by lazy { database.relationshipDao() }
+    val agentDao by lazy { database.agentDao() }
+    val promptDao by lazy { database.promptDao() }
+    val knowledgeDao by lazy { database.knowledgeDao() }
+
+    val messageStore: MessageStore by lazy { RoomMessageStore(database.messageDao(), database, statsDao, database.promptDao()) }
+
+    val contextBuilder: ContextBuilder by lazy { ContextBuilder(messageStore) }
+
+    init {
+        // T-FOLDSYS：折叠阈值设置落地（手动折叠见代码卡「折叠」按钮/折叠卡）
+        runCatching { ai.roleplay.ui.components.rendering.FoldParser.codeMaxLines = appSettings.foldCodeLines }
+        // 表格默认模板加载（设置页可调）
+        runCatching { ai.roleplay.ui.components.rendering.TableStyleController.load(context) }
+        // W0-10：启动清扫遗留 tool_runs（pending/running → failed，不伪装完成）
+        runCatching { database.toolDao().failStaleRuns() }
+    }
+
+    val appSettings: ai.roleplay.data.settings.AppSettings by lazy {
+        ai.roleplay.data.settings.AppSettings(context)
+    }
+
+    val memoryEngine: ai.roleplay.domain.memory.MemoryEngine by lazy { ai.roleplay.domain.memory.MemoryEngine(memoryDao) }
+
+    val postTurnUpdater: ai.roleplay.domain.memory.PostTurnUpdater by lazy {
+        ai.roleplay.domain.memory.PostTurnUpdater(
+            providerRouter, memoryEngine, memoryDao, relationshipDao, worldDao, characterDao, appSettings,
+        )
+    }
+
+    val roleplayPromptBuilder: ai.roleplay.domain.prompt.RoleplayPromptBuilder by lazy {
+        ai.roleplay.domain.prompt.RoleplayPromptBuilder(
+            characterDao, worldDao, memoryDao, relationshipDao, knowledgeDao, promptDao,
+            personaProvider = { appSettings.persona.takeIf { !it.isEmpty() }?.toPrompt() },
+            authorNoteProvider = { appSettings.authorNote.ifBlank { null } },
+        )
+    }
+
+    val editMessage: EditMessageUseCase by lazy { EditMessageUseCase(messageStore) }
+
+    val insertDelete: InsertDeleteUseCase by lazy { InsertDeleteUseCase(messageStore) }
+
+    val branches: BranchUseCase by lazy { BranchUseCase(messageStore) }
+
+    /** 重新生成需要模型供应商，P0-3 接入后由路由层注入。 */
+    fun regenerateUseCase(provider: ModelProvider): RegenerateUseCase =
+        RegenerateUseCase(messageStore, contextBuilder, provider)
+}

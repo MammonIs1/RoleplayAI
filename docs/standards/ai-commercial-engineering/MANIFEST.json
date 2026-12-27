@@ -1,0 +1,383 @@
+{
+  "package": "AI_Commercial_Product_Engineering_System_Final",
+  "version": "2.0 Final",
+  "language": "zh-CN",
+  "file_count": 77,
+  "files": [
+    {
+      "path": "01_foundations/design_reasoning.md",
+      "bytes": 1476,
+      "sha256": "0f6676e10ddcc09e202060b5b4f124aca154a6babbb651a504ecf4feed8ed011"
+    },
+    {
+      "path": "01_foundations/quality_bar.md",
+      "bytes": 2662,
+      "sha256": "8342b9ea315a13f436247833e531cd70f4385f744ec6410d676cd527917fe155"
+    },
+    {
+      "path": "01_product_strategy/product_discovery.md",
+      "bytes": 1868,
+      "sha256": "8c4019ea45e2f0a3e3bce1bf7f67609c01d4723d2e4582288eb5e80dc390f670"
+    },
+    {
+      "path": "01_product_strategy/requirements_and_scope.md",
+      "bytes": 1025,
+      "sha256": "c0ded9c0d8089e08b5f0d8c88d1d314b3d62e5e1f6b3f0b03ed905b3f6f585e9"
+    },
+    {
+      "path": "02_product_architecture/information_architecture.md",
+      "bytes": 1211,
+      "sha256": "d175123b32bcfe9805156a51506ef215d094c621baa9b2f16c0bca66b36898bc"
+    },
+    {
+      "path": "02_product_architecture/project_audit.md",
+      "bytes": 811,
+      "sha256": "94ae823f488e47ee5f3da606a44ed670ad9263d0ef68e00e9cc07ce1b8f93d64"
+    },
+    {
+      "path": "02_product_architecture/user_flows_and_states.md",
+      "bytes": 1025,
+      "sha256": "f3e85bc185847cecfa249e5023b805d38299d190634eeabe9dd1ae43a28c52c9"
+    },
+    {
+      "path": "02_product_discovery/information_architecture.md",
+      "bytes": 943,
+      "sha256": "a64c925fd63275e4c7a4f814a9eb6db90c7a6cca2fb2ef6418ca2f86084774f0"
+    },
+    {
+      "path": "02_product_discovery/product_understanding.md",
+      "bytes": 791,
+      "sha256": "ce7e264a12e5f4724edd8027d919ae187191fc1d3050449a7f0cd56723124232"
+    },
+    {
+      "path": "02_product_discovery/project_audit.md",
+      "bytes": 1333,
+      "sha256": "e7d7171dc53ef7158fd541491e52196156d8db897d614d559f6728840e900ced"
+    },
+    {
+      "path": "03_reference_research/reference_method.md",
+      "bytes": 1112,
+      "sha256": "1a86d8720cef0cce85811e7a0d41baf7c9c502836f5fe27cd7fdff02f8a0bebd"
+    },
+    {
+      "path": "03_reference_research/screenshot_forensics.md",
+      "bytes": 1126,
+      "sha256": "9de0c15918a3976d16412f8ae19885de390759898bead2370627bdde713c00cf"
+    },
+    {
+      "path": "03_reference_research/six_reference_products.md",
+      "bytes": 1755,
+      "sha256": "a523dc18966132c39b5160413d91fc4985bd7c0c52a7109ea4c4a27970ffa425"
+    },
+    {
+      "path": "04_art_direction/art_direction.md",
+      "bytes": 1322,
+      "sha256": "504e0589379c02e59ea8d123e056ec47d9b7d9f72d1a02b1dbc9af21371b0636"
+    },
+    {
+      "path": "04_art_direction/composition_and_page_rhythm.md",
+      "bytes": 1462,
+      "sha256": "8314fa4ab4e469cbf66951273d9176d921e13ed32819c31ec600db7f57ba1e7f"
+    },
+    {
+      "path": "04_art_direction/critique_method.md",
+      "bytes": 1277,
+      "sha256": "d4bb5adbac7c67958018d066b0297b1cf12c2492a63e203f5e28204368734fc4"
+    },
+    {
+      "path": "04_design_system/components.md",
+      "bytes": 1108,
+      "sha256": "2f4e84baa79a4dcc241e8df6d1e433fbbfad876255c49c5085fb69e6814ad2ec"
+    },
+    {
+      "path": "04_design_system/design_tokens.md",
+      "bytes": 1638,
+      "sha256": "8d7ed22c1fdd6c2abfafcf2b7fbde408486b127d3d18f0c7d765214d2e8753fb"
+    },
+    {
+      "path": "04_design_system/materials_assets.md",
+      "bytes": 949,
+      "sha256": "0353d99f591e658db8da6e49c47c52de9cf7d2154fccd4ce2d22a5f9cc280ab2"
+    },
+    {
+      "path": "04_design_system/typography_color_layout.md",
+      "bytes": 1215,
+      "sha256": "08d6ed125ddb22c067ecbe943e745f8c33897387843fb06caec7b352d99efe4d"
+    },
+    {
+      "path": "05_interaction/accessibility.md",
+      "bytes": 558,
+      "sha256": "ffadbe92a04a486faab27423d5a7aa79a4920407d47dcc682027295b4d59eb65"
+    },
+    {
+      "path": "05_interaction/interaction_spec.md",
+      "bytes": 1327,
+      "sha256": "1ac0237b7312bd7ffa93318c43b52a56af89f3a023cd88e544d7c0d00e852420"
+    },
+    {
+      "path": "05_interaction/motion.md",
+      "bytes": 925,
+      "sha256": "0160c77d7861cfa7b7eef4059cf0aeace6b35c07fc08c1853b309a6c9013b1c9"
+    },
+    {
+      "path": "05_visual_design/components_and_patterns.md",
+      "bytes": 879,
+      "sha256": "ebcd30f146b939a11d96c22f38188c2981fc97e4995203d4f9e6e6c42ee010ca"
+    },
+    {
+      "path": "05_visual_design/design_system.md",
+      "bytes": 1068,
+      "sha256": "4c815eea96f57a6d63e47a92ea226ea78df034569e118e6ea56e284801892541"
+    },
+    {
+      "path": "05_visual_design/typography_color_materials.md",
+      "bytes": 1150,
+      "sha256": "da1a1af6192f0339d4b1c44baf508717ee90cb0401bfd153704b01de933f38d7"
+    },
+    {
+      "path": "06_platforms/android.md",
+      "bytes": 1276,
+      "sha256": "3f8549d151f362e8f7a51daa649516fb301af39accf77e44f1326f738b8583e2"
+    },
+    {
+      "path": "06_platforms/cross_platform.md",
+      "bytes": 491,
+      "sha256": "f94463ccf6075999bd6692d29a8d7e63b3e8c2a177712fbfef7e7da038b60f19"
+    },
+    {
+      "path": "06_platforms/web.md",
+      "bytes": 622,
+      "sha256": "3cd9a45ddb06bf8b5a62c4fb8874ce50f8059b93026aaf7e97637f0e74da983e"
+    },
+    {
+      "path": "06_ux_interaction/gesture_motion_accessibility.md",
+      "bytes": 771,
+      "sha256": "9118684f2097347f50ee235e162543f2bc52b98629943c7aed9dead15bbf9b88"
+    },
+    {
+      "path": "06_ux_interaction/interaction_specification.md",
+      "bytes": 670,
+      "sha256": "8cbc68fcde29e809e7c4dbeddab793f203f005e6b12b1929a14f6c4fc69bb54f"
+    },
+    {
+      "path": "07_implementation/assets_and_media.md",
+      "bytes": 674,
+      "sha256": "6a52a59264cd7d566597f5beca4236f901a915553edbc69a19ed2bd23f5318f7"
+    },
+    {
+      "path": "07_implementation/implementation_workflow.md",
+      "bytes": 1031,
+      "sha256": "18cd807f1cb9070bafac05193b893a993e8f1eb90b55679c4a7d53ce9f7a0e7d"
+    },
+    {
+      "path": "07_platform_engineering/android.md",
+      "bytes": 1007,
+      "sha256": "7d0de6dad894d3e5c5e9265e9a61c662b3d17fbb80fd601c98a5a34ed4ed6a73"
+    },
+    {
+      "path": "07_platform_engineering/web_and_cross_platform.md",
+      "bytes": 578,
+      "sha256": "f2766b979bba2fbf80047e5687b59751a3d1ed8f23264858639d46119a61b358"
+    },
+    {
+      "path": "08_implementation/data_state_api.md",
+      "bytes": 1005,
+      "sha256": "f8d96869d15a435e814aaf775ec5acfe517537dad000b201a485133e5cee0ce3"
+    },
+    {
+      "path": "08_implementation/engineering_workflow.md",
+      "bytes": 845,
+      "sha256": "d43c30710ccbec930489ec6dae3e03b04af165fd1fb08d5d2f12ac48eb6522c0"
+    },
+    {
+      "path": "08_implementation/performance.md",
+      "bytes": 940,
+      "sha256": "2f834f6e46dcc2196ceb43451d74d65a148d16c210f608ee5f1cce155a38f318"
+    },
+    {
+      "path": "08_implementation/security_privacy.md",
+      "bytes": 730,
+      "sha256": "ee1afcd52b4ea701c5b0fdabc6149717032c9390654797dbf3e37c269cbc3760"
+    },
+    {
+      "path": "08_quality/interaction_acceptance.md",
+      "bytes": 808,
+      "sha256": "b699d0a3b9167c0edc2fd29273cc0e3c2a8d5386a744ccc6f52c6ac5799efbb8"
+    },
+    {
+      "path": "08_quality/scoring_rubric.md",
+      "bytes": 1225,
+      "sha256": "309ad997b3db6940ef9ec08d1efe84e645df74836d595ff76b98871cc4381d18"
+    },
+    {
+      "path": "08_quality/visual_acceptance.md",
+      "bytes": 1829,
+      "sha256": "2b562e958763061a03251ae18501dbb61c66f141cd73ef925077d295f191e19a"
+    },
+    {
+      "path": "09_quality/functional_testing.md",
+      "bytes": 716,
+      "sha256": "50789da553ad5ce1df5ea974b0033f3275785b590e1bdcb87a21bafea31cb3c7"
+    },
+    {
+      "path": "09_quality/interaction_acceptance.md",
+      "bytes": 799,
+      "sha256": "aa4a369feb7f6798f96ed332ccee888aed96ee3c9135e45de20ac0f5aeb5cd4c"
+    },
+    {
+      "path": "09_quality/performance_acceptance.md",
+      "bytes": 553,
+      "sha256": "e721cdee32116cd0ac17c4e9f7804022cdccc628511f0ed956ae1a11df63de06"
+    },
+    {
+      "path": "09_quality/regression_testing.md",
+      "bytes": 629,
+      "sha256": "525f3ee45ac0fe3555f9257fc2739645b98408799e10c90a4719a6ba732c7534"
+    },
+    {
+      "path": "09_quality/release_acceptance.md",
+      "bytes": 1031,
+      "sha256": "f4e5cb46d0b094aec4804378a78e3d73d92f8b5bfe0e2b7af0a0cbc2fa8c26e6"
+    },
+    {
+      "path": "09_quality/visual_acceptance.md",
+      "bytes": 1072,
+      "sha256": "3ff1173c33b99429b808611d065e78aead9c1037c63cf5e90cb600b711bc7ae3"
+    },
+    {
+      "path": "09_workflows/agent_prompt.md",
+      "bytes": 1896,
+      "sha256": "d8b0542b91a3962b0b66737e25ef34d50830ba94372535d91f0b6e9bc30dd118"
+    },
+    {
+      "path": "09_workflows/stage_gates.md",
+      "bytes": 947,
+      "sha256": "41f8e44f7c2cd744d4c44dba95853c2699cd82c030f7e931463a4007fb68d5ae"
+    },
+    {
+      "path": "10_agent_orchestration/agent_roles.md",
+      "bytes": 1240,
+      "sha256": "6a4a280411f3f885238e4aa1e73047753ad859e8e445c8ae10577343818e8dd7"
+    },
+    {
+      "path": "10_agent_orchestration/context_and_handoffs.md",
+      "bytes": 708,
+      "sha256": "1648ef0cd4a4f424d61a50a63a23dd3ab5962ba7c7fdb9d2f4085db938887f24"
+    },
+    {
+      "path": "10_agent_orchestration/independent_review.md",
+      "bytes": 835,
+      "sha256": "42133f1677cffc7e5f0f74a69af04a6a7318a3f2e897820eb41c3351ff21c47e"
+    },
+    {
+      "path": "11_workflows/00_project_intake.md",
+      "bytes": 819,
+      "sha256": "769a6190b8cfbc052fe72a1d52f674da9b0d2ff69c0f68db70df858945793195"
+    },
+    {
+      "path": "11_workflows/agent_execution_prompt.md",
+      "bytes": 1406,
+      "sha256": "15a26b3b3361560298669136884ac488c1f313ca42e2782e61c6562350e587d8"
+    },
+    {
+      "path": "11_workflows/stage_gates.md",
+      "bytes": 1527,
+      "sha256": "bbe840a536f36188394dcb6ba15e897c2aee83c52693c905352e1d6ecc907a7c"
+    },
+    {
+      "path": "11_workflows/visual_iteration_loop.md",
+      "bytes": 623,
+      "sha256": "7322b4c3c55d0b2f7df8b2e19b4afd3488ddc0d0d2d6975b8d7edfd64f82f71b"
+    },
+    {
+      "path": "12_templates/ART_DIRECTION.template.md",
+      "bytes": 414,
+      "sha256": "69bacf535d1a4531c16998a907046cfdd8a266b77f8e4b938507dc6cad86354d"
+    },
+    {
+      "path": "12_templates/DELIVERY_REPORT.template.md",
+      "bytes": 359,
+      "sha256": "163d52d34f65a20e0e7ad319d3385052f5529a7cb7c1c4f338feb956ae11acc5"
+    },
+    {
+      "path": "12_templates/PAGE_SPEC.template.md",
+      "bytes": 413,
+      "sha256": "c6ad61395770e07df46656ad2ca89025c0677e22faef5e83e60042b40fe8a724"
+    },
+    {
+      "path": "12_templates/PRODUCT_BRIEF.template.md",
+      "bytes": 290,
+      "sha256": "c9d29470f825be52931fe02b00ad78477fcfa659f42fd0515de5dc2331dc5980"
+    },
+    {
+      "path": "12_templates/REVIEW_REPORT.template.md",
+      "bytes": 366,
+      "sha256": "4fa9b97858324967f4eedaa72959cc9483a199fa45c6371d4e73cc3dddb91a15"
+    },
+    {
+      "path": "12_templates/TEST_PLAN.template.md",
+      "bytes": 308,
+      "sha256": "f12d805d2efee788111cf279d8aaa644513b078af8ca55d455ee036739f19ea7"
+    },
+    {
+      "path": "13_reference_appendix/anti_patterns.md",
+      "bytes": 1011,
+      "sha256": "f71db748afb29173ce632032a157572ee1144b1ed276a7301c03fd5b077350ab"
+    },
+    {
+      "path": "13_reference_appendix/maturity_model.md",
+      "bytes": 811,
+      "sha256": "582159ecb3b7f319ab026f0f6995c03ca164315d8b7d481d8a618b5b11832993"
+    },
+    {
+      "path": "13_reference_appendix/tool_capability_matrix.md",
+      "bytes": 915,
+      "sha256": "0c40acb5e33c7ae5811d74828f4a78b02b7483b7a337df7b7c4bc134532dcbee"
+    },
+    {
+      "path": "AGENTS.md",
+      "bytes": 2385,
+      "sha256": "218ad2057802ac99a039626d1b91989cc9af7cbb75a25ba7dff1c0d4b2834339"
+    },
+    {
+      "path": "MIGRATION_FROM_UIUX_V1.md",
+      "bytes": 951,
+      "sha256": "462c1c80f4e44658c375ee7b63b7a63712aa07d8776ed8a947b7fde7774f2385"
+    },
+    {
+      "path": "README.md",
+      "bytes": 3596,
+      "sha256": "e6628b1556c4fc20074b96baffd678484f996a62cce83cf17c2212bd31e82d5c"
+    },
+    {
+      "path": "SKILL.md",
+      "bytes": 2239,
+      "sha256": "d550d7a45831a47fd7e0a4323a7289b4623d6bee7226e28aefe650ee21c27797"
+    },
+    {
+      "path": "templates/DELIVERY_REPORT.template.md",
+      "bytes": 212,
+      "sha256": "eb7c95d84ac7443bd349b27e98a97ea71306f31e239b19af02974d32e2f23da3"
+    },
+    {
+      "path": "templates/DESIGN_SPEC.template.md",
+      "bytes": 417,
+      "sha256": "54a1b4f5fdd7dad6a19537d824b563f8b1230f01af1cb80fabb06d0687ff8f25"
+    },
+    {
+      "path": "templates/PRODUCT_BRIEF.template.md",
+      "bytes": 248,
+      "sha256": "6c93174d0e6522b0d1ff72ffcd936e240f173c0a3a7f09a19729873a9865edf1"
+    },
+    {
+      "path": "templates/REFERENCE_AUDIT.template.md",
+      "bytes": 384,
+      "sha256": "d45f23ac39ca06b27289fa176e73b8ba6c936e1f396ad5b424d81ea7d80399ce"
+    },
+    {
+      "path": "templates/VISUAL_QA.template.md",
+      "bytes": 383,
+      "sha256": "2bea0971c27287c264bcdf862777c570e2278f952e1cf1399f625f3932d34daf"
+    }
+  ]
+}

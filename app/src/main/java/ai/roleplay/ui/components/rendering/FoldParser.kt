@@ -1,0 +1,194 @@
+package ai.roleplay.ui.components.rendering
+
+/**
+ * T-FOLDSYS F1：消息内容折叠解析器（纯 Kotlin，可单测）。
+ *
+ * 把 Markdown 内容切成顺序块（FENCE/TABLE/LIST/SECTION/TEXT），按规则表判定自动折叠。
+ * 铁律：短消息/短块绝不折叠；ID 稳定（内容哈希+序号，不用可变下标做持久键）。
+ */
+object FoldParser {
+
+    enum class Kind { FENCE, TABLE, LIST, SECTION, TEXT, CHART, LINK, FILE }
+
+    data class Segment(
+        val id: String,          // seed + ":" + index + ":" + 内容哈希前 8 位
+        val kind: Kind,
+        val title: String,       // 「代码 · kotlin · 87 行」「表格 · 23 行」等
+        val rawText: String,     // 原始文本（复制语义基础，含全部内容）
+        val lineCount: Int,
+        val autoCollapse: Boolean,
+        val previewLines: List<String>, // 折叠态预览（前几行非空内容）
+    )
+
+    /** 规则表（docs/research/06-folding.md §5）：超出阈值才自动折叠。 */
+    const val CODE_MAX_LINES = 40
+
+    /** 自动折叠阈值（行数）——设置页可改（AppSettings.foldCodeLines，启动时同步）。 */
+    var codeMaxLines: Int = CODE_MAX_LINES
+    const val JSON_MAX_LINES = 40
+    const val JSON_MAX_FIELDS = 20
+    const val TABLE_MAX_ROWS = 15
+    const val LIST_MAX_ITEMS = 20
+    const val SECTION_MAX_LINES = 60
+
+    // 允许前导缩进：列表项内缩进的代码围栏（LLM 高频输出）必须识别为围栏，
+    // 否则整段代码以纯文本+反引号泄露（用户报告的「嵌套代码块问题」根因之一）。
+    private val fenceRegex = Regex("^\\s*(`{3,}|~{3,})\\s*(\\S*)\\s*$")
+    private val headingRegex = Regex("^(#{1,6})\\s+(.*)$")
+    private val listItemRegex = Regex("^\\s*([-*+]|\\d+[.)])\\s+")
+    // 表格分隔行：每格为「可选冒号 + 至少一个 - + 可选冒号」，格间以 | 分隔，首尾 | 可选。
+    // 独立 URL 行 → 链接预览卡（行内链接仍走 mikepenz autolink）
+    private val linkRegex = Regex("^https?://\\S+$")
+    private val tableSeparatorRegex = Regex("^\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?$")
+    private val jsonLikeLangs = setOf("json", "json5", "jsonc", "xml", "yaml", "yml")
+
+    fun parse(content: String, seed: String): List<Segment> {
+        val lines = content.replace("\r\n", "\n").split("\n")
+        val blocks = mutableListOf<MutableList<String>>()
+        val blockKinds = mutableListOf<Char>() // F/T/L/X(普通)
+        val blockMeta = mutableListOf<Pair<String, Int>>() // lang / headingText
+
+        var i = 0
+        fun flushText() {
+            // 普通文本累积在调用方处理（这里按行归类即可）
+        }
+        var textBuf = mutableListOf<String>()
+        fun flushTextBuf() {
+            if (textBuf.isNotEmpty()) {
+                blocks.add(textBuf); blockKinds.add('X'); blockMeta.add("0" to 0); textBuf = mutableListOf()
+            }
+        }
+        while (i < lines.size) {
+            val line = lines[i]
+            val fence = fenceRegex.find(line)
+            when {
+                fence != null -> {
+                    flushTextBuf()
+                    val lang = fence.groupValues[2].lowercase()
+                    val buf = mutableListOf(line)
+                    i++
+                    while (i < lines.size) {
+                        buf.add(lines[i])
+                        val close = fenceRegex.find(lines[i])
+                        if (close != null && close.groupValues[1].length >= fence.groupValues[1].length) { i++; break }
+                        i++
+                    }
+                    blocks.add(buf)
+                    // chart/file 围栏按 lang 标记（JSON 合法性渲染侧验证，非法降级代码块）
+                    blockKinds.add(when (lang) { "chart" -> 'C'; "file" -> 'D'; else -> 'F' })
+                    blockMeta.add(lang to 0)
+                }
+                headingRegex.matches(line) -> {
+                    // 章节：找到下一个同级或更高级标题的边界
+                    val m = headingRegex.find(line)!!
+                    val level = m.groupValues[1].length
+                    var end = i + 1
+                    while (end < lines.size) {
+                        val next = headingRegex.find(lines[end])
+                        if (next != null && next.groupValues[1].length <= level) break
+                        end++
+                    }
+                    val body = lines.subList(i + 1, end)
+                    // 09-render-bugs P0 修复：章节体含结构化内容（表格/围栏/列表）时，
+                    // 不再整体吞成 SECTION（会把表格折叠隐藏）——只出标题行，主体交主循环逐块解析。
+                    val bodyHasStructured = body.any { l ->
+                        fenceRegex.containsMatchIn(l) || listItemRegex.containsMatchIn(l) || l.trimStart().startsWith("|")
+                    }
+                    if (!bodyHasStructured && body.size > SECTION_MAX_LINES) {
+                        // 纯长 prose 章节 → SECTION 折叠
+                        val buf = mutableListOf(line)
+                        buf.addAll(body)
+                        i = end
+                        blocks.add(buf); blockKinds.add('S'); blockMeta.add(m.groupValues[2].trim() to level)
+                    } else {
+                        textBuf.add(line); i++
+                    }
+                }
+                // 09-render-bugs P1 修复：放宽表格起始（前导 | 可选，GFM 合法）；
+                // 分隔行正则收紧（每格必须是 - 加可选冒号，拒绝纯空白/纯竖线误判）。
+                line.contains("|") && i + 1 < lines.size && tableSeparatorRegex.containsMatchIn(lines[i + 1].trim()) -> {
+                    flushTextBuf()
+                    val buf = mutableListOf<String>()
+                    while (i < lines.size && lines[i].contains("|")) { buf.add(lines[i]); i++ }
+                    blocks.add(buf); blockKinds.add('T'); blockMeta.add("0" to 0)
+                }
+                linkRegex.matches(line.trim()) -> {
+                    flushTextBuf()
+                    blocks.add(mutableListOf(line.trim())); blockKinds.add('K'); blockMeta.add("0" to 0)
+                    i++
+                }
+                listItemRegex.containsMatchIn(line) -> {
+                    flushTextBuf()
+                    val buf = mutableListOf<String>()
+                    while (i < lines.size && (listItemRegex.containsMatchIn(lines[i]) || (buf.isNotEmpty() && lines[i].isBlank() == false && lines[i].startsWith("    ")))) {
+                        buf.add(lines[i]); i++
+                    }
+                    blocks.add(buf); blockKinds.add('L'); blockMeta.add("0" to 0)
+                }
+                else -> { textBuf.add(line); i++ }
+            }
+        }
+        flushTextBuf()
+
+        // 生成 Segment + 折叠判定
+        val out = mutableListOf<Segment>()
+        blocks.forEachIndexed { idx, buf ->
+            val kindChar = blockKinds[idx]
+            val (metaA, metaB) = blockMeta[idx]
+            val text = buf.joinToString("\n")
+            val lineCount = buf.size
+            val hash = text.hashCode().toString().let { if (it.startsWith("-")) it.drop(1) else it }.take(8)
+            val id = "$seed:$idx:$hash"
+            when (kindChar) {
+                'F' -> {
+                    val lang = metaA.ifBlank { "text" }
+                    val bodyLines = lineCount - 2 // 去围栏行（近似）
+                    val fields = if (lang in jsonLikeLangs) buf.count { Regex("\"[^\"]+\"\\s*:").containsMatchIn(it) } else 0
+                    val collapse = when {
+                        lang in jsonLikeLangs -> bodyLines > JSON_MAX_LINES || fields > JSON_MAX_FIELDS
+                        else -> bodyLines > codeMaxLines
+                    }
+                    val closed = buf.size >= 2 && fenceRegex.containsMatchIn(buf.last())
+                    val unclosedTag = if (closed) "" else " · 未闭合"
+                    val title = if (lang in jsonLikeLangs)
+                        "结构化数据 · $lang · ${if (fields > 0) "$fields 字段 · " else ""}$lineCount 行$unclosedTag"
+                        else "代码 · $lang · $lineCount 行$unclosedTag"
+                    // 围栏预览跳过首尾围栏行（视觉审查：预览首行暴露 ```lang）
+                    out += Segment(id, Kind.FENCE, title, text, lineCount, collapse, previewOf(buf.drop(1).dropLast(1)))
+                }
+                'T' -> {
+                    val rows = (lineCount - 1).coerceAtLeast(0)
+                    out += Segment(id, Kind.TABLE, "表格 · $rows 行", text, lineCount, rows > TABLE_MAX_ROWS, previewOf(buf))
+                }
+                'L' -> {
+                    val items = buf.count { listItemRegex.containsMatchIn(it) }
+                    out += Segment(id, Kind.LIST, "列表 · $items 项", text, lineCount, items > LIST_MAX_ITEMS, previewOf(buf))
+                }
+                'S' -> {
+                    val heading = metaA
+                    val bodyLines = (lineCount - 1).coerceAtLeast(0)
+                    // 长章节才折叠；短章节交回普通渲染（标题由渲染器处理）
+                    if (bodyLines > SECTION_MAX_LINES) {
+                        out += Segment(id, Kind.SECTION, "章节 · $heading · $lineCount 行", text, lineCount, true, previewOf(buf.drop(1)))
+                    } else {
+                        out += Segment(id, Kind.TEXT, "", text, lineCount, false, emptyList())
+                    }
+                }
+                'C' -> {
+                    val ct = Regex(""""type"\s*:\s*"([^"]+)"""").find(text)?.groupValues?.get(1).orEmpty()
+                    out += Segment(id, Kind.CHART, if (ct.isNotEmpty()) "图表 · $ct" else "图表", text, lineCount, false, emptyList())
+                }
+                'D' -> {
+                    val fn = Regex(""""name"\s*:\s*"([^"]+)"""").find(text)?.groupValues?.get(1).orEmpty()
+                    out += Segment(id, Kind.FILE, if (fn.isNotEmpty()) "文件 · $fn" else "交付文件", text, lineCount, false, emptyList())
+                }
+                'K' -> out += Segment(id, Kind.LINK, "链接", text, lineCount, false, emptyList())
+                else -> out += Segment(id, Kind.TEXT, "", text, lineCount, false, emptyList())
+            }
+        }
+        return out
+    }
+
+    private fun previewOf(lines: List<String>): List<String> =
+        lines.firstOrNull()?.let { listOf(it) } ?: emptyList()
+}

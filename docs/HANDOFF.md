@@ -1,0 +1,97 @@
+# 会话交接说明（新会话接手用）
+
+> ## ⚡ 恢复信息（2026-12-28 05:42，第 2 轮·单一主代理）
+> **并行主代理已由用户关闭**；其成果（W0-01/04/07/10+统一台账+PROJECT_STATE）经主代理逐项核验后继承。恢复入口：**PROJECT_STATE.md（首选）→ MASTER_TASKS §3.8 统一总账 → 本文件**。
+> **基线**：156 单测全绿；W0 ✅×8 / 🔶×5 / 未开始×1（明细见 PROJECT_STATE）。
+> **下一步**：W0-10 专属单测 → W0-08 取消桥接 → W0-05b 产生侧减敏 → 孤儿消息修复工具（自主决策已立）→ A1/A2 整合。
+> **缺口**：并行方四份报告（agent-platform/native-render/phase2-gap/chatgpt-app）未落盘——待用户补发或 W1 重建。
+> **红线**：D7（REPLACE+CASCADE）/D8（mikepenz 边界）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`。
+
+
+
+> 生成时间：2026-12-27 10:40（取代 06:20 版）。新会话请通读本文件 + `docs/MASTER_TASKS.md`（唯一任务表）+ `docs/DECISIONS.md`（架构决策）后继续。
+>
+> **视觉工作流约束（必须遵守）**：
+> - 主对话（NIM）**保持纯文本，绝不让图片进入主对话历史**（NIM 收图 503 fail-closed，一图毒化整会话）。
+> - 截图分析走 ModelScope 子代理；**截图串行铁律**：同一时刻只允许一个子代理碰屏幕/截图（单屏设备 adb 并发抢屏）。
+> - **视觉管线已验证（2026-12-27 11:50）**：ModelScope `Qwen/Qwen4-35B-A3B` 可读图（read_image 成功+结构化审查输出）——视觉审查工作流可用：adb screencap（免授权）→ 派 ModelScope 子代理读图 → 只回文字结论。额度受限：复用结果、合并分析、不重复消耗。基线审查已产出（docs/research/shots/baseline-main.png + 会话列表页 7 点审查，含 null 标题 bug——已修）。
+> - **子代理规则（实测结论）**：只读研究/复查可靠（glm-5.3-flash/qwen4-35b-a3b 存活）；**实现类任务不可靠**（kimi 三连 TRANSPORT 死、上下文溢出两次、静默零产出一次）——实现全部主代理做。**kimi-k3.1-pro 列入黑名单**。子代理作业可能随运行时重载整体消失（unknown job），发现即重启。
+> - adb `screencap`/`input` 不需要授权；vivo 安装需人工授权（adb install 挂起等用户点，别当失败）。
+
+## 项目
+RoleplayAI（`ai.roleplay`）——Android Kotlin + Jetpack Compose + Room + OkHttp。根目录 `/root/Qwen4`（**非 git 仓库**，改动以文件为准）。
+proot Ubuntu 24.04；adb 连 vivo 真机（emulator-5554）。
+构建：`./gradlew :app:testDebugUnitTest :app:assembleDebug`（约 40-70s）。aarch64：compileSdk=34、Debian aapt2、jvmargs 1536m。
+**当前数据库 schema v12**（迁移链 1→12 全注册 AppContainer；v10 工具生态三表、v11 开场白、v12 消息锁定）。
+**单测基线：123 全过**（90 旧 + FoldParser 15 + ParamResolver 6 + SearchTemplate 6 + PromptEngineLock 3 等）。
+
+## 2026-12-26 深夜～12-27 上午 完成清单（全部构建+单测验证，APK 逐版交付）
+### 总任务启动（05:30-06:20）
+- **全维度调研 8/8 闭环**：docs/research/01-audit（12 差距）、02-chatgpt（22 借鉴）、03-sillytavern（Top10+缺口 G1-G7）、04-products（8 产品）、05-rendering（选型）、06-folding（主代理自研设计）、07-settings-tools（四层+DDL）、08-visual（token 缺口 8 组）、09-render-bugs（表格失败定位）。
+- **架构决策**：docs/DECISIONS.md（渲染=mikepenz 0.27.0 一期/bettertext 二期；D1-D6 裁决；锚定菜单；AI 去气泡化等）。
+- **总任务表**：docs/MASTER_TASKS.md（唯一任务表，含状态）。
+
+### 代码落地（06:20-10:35，按 APK 版本）
+| APK | 内容 |
+|---|---|
+| 0600 | T-AVATAR 头像全链路 + promptPresetId 死数据接线 |
+| 0625 | **T-RENDER 一期**：mikepenz 0.27.0+GFM+17 语言高亮+链接+图片降采样；Room v10（tool_services/tool_runs/app_defaults/settingsJson/预设三列） |
+| 0645 | **T-FOLDSYS F1**：FoldParser 自动折叠（代码>40 行/JSON>20 字段/表格>15 行/列表>20 项/章节>60 行）+复制本块+版本隔离 |
+| 0715 | **T-CONFARCH**：ParamResolver 统一四处参数组装，修 D1 优先级 bug（会话温度压过角色） |
+| 0735 | **渲染测试间**（设置入口，27 样本全场景画廊）+ 表格边界 5 测试 |
+| 0750 | **P0 表格修复**（长章节吞表——子代理诊断+修复+3 回归测试）+ **对话设置右侧滑出面板**（模式/模型/档位/温度/画像/参数） |
+| 0800 | **T-UNIMsg 锚定菜单**（长按就近 Popup 替代底部弹层）+ **AI 去气泡化**（全宽文档流）+ **作者注释/防 OOC** |
+| 0820 | **开场白**（角色卡字段+新会话自动插入，Room v11） |
+| 0825 | **消息锁定**（长按锁定→裁剪最高保留，PromptEngine 保护+3 测试，Room v12）+ T-VIS2 视觉令牌（材质/海拔/语义容器/曲线对/布局度量） |
+| 0840 | **T-TOOLS 搜索一期**：工具服务管理页（CRUD+测试连接+Key 加密+https 强制）+ 聊天 🔍 注入下一条消息 |
+| 0855 | S 批次：JSON 安全转义+标量回读、枚举中文化、统计跨年排序、未闭合围栏标识、**命中可视化**（Inspector 显示世界书/记忆/知识命中明细） |
+| 0900 | **T-PERF 历史分页**（UI 渲染窗口 200 条/页+「加载更早」，模型上下文不受影响） |
+| 0915 | **P2-16 错误态兜底**（8 VM runCatching，Chat 加载失败行+重试） |
+| 0930 | **消息内搜索 F2**（搜索条+命中导航+跳转高亮 2s） |
+| 0945 | 统计维度小标题+千分位+时长换算、角色编辑器语义提示、DataVM 兜底 |
+| 1030 | **消息进入动画**（LazyItemScope.animateItem） |
+| 1100 | **流式 100ms 节流**（长回复 O(n²)→O(n)；停止/中断保存改读缓冲快照） |
+| 1115 | **自动记忆维护**：PostTurnUpdater 死代码激活（记忆提取/关系/世界状态，设置开关控制+记忆页开关卡，fire-and-forget）——批次2 余项清零 |
+| 1130 | （同 1115 内容版本） |
+| 1145 | **P3-5 空态统一**：EmptyState 组件替换 7 处旧样版 |
+| 1200 | **智能空态引导**：无模型配置→「去配置供应商」一键直达 |
+| 1215 | **备份完整性**：tool_services（Key 保留本机）+ app_defaults 纳入导出/导入 |
+| 1230 | **核心路径复查修正**：regenerate/continue 成功路径补最终流式刷新；refresh 的 _loading 移出 runCatching（失败不再永久转圈） |
+| 1245 | **会话导出 Markdown**（顶栏菜单，说话人+时间+内容，SAF 保存/分享） |
+| 1300 | **null 标题防护**（视觉审查发现的真实 bug）+ 视觉管线验证（Qwen4-35B-A3B 可读图） |
+| 1315 | **会话列表密度重设计**（首字母头像+双行+压缩内距，M3 ListItem 对齐；域模型补 updatedAt） |
+| 1330 | **元信息「思考:」去重 + 跨天日期分隔线 + 检查点菜单**（视觉审查修复×2 + ST 借鉴） |
+| 1345 | **用户气泡 primaryContainer 浅底**（审查点 4，onSurface 字+发丝线边） |
+| 1400 | **设置页 IA 重设计**（4 分组+tonal 图标容器+副标题单行）——审查驱动修复闭环，记录见 docs/research/10-visual-audit.md |
+| 1500 | **渲染测试间自动截图**（相机按钮：逐项滚动+decorView 绘制，存下载/RoleplayAI-render，免权限）+ 缩进围栏识别修复 |
+| 1530 | **渲染三大根因+回复消失 P0**：①表格自研渲染器（mikepenz 0.27.0 无表格组件）②代码卡改节点文本提取（model.content=整篇文档是围栏暴露/语言错配根因）③嵌套围栏保留+折叠预览去围栏行④**REPLACE 触发 CASCADE 删分支行=回复消失根因**（DB 实证 8 孤儿），改纯 UPDATE+6 处同族路由 @Update。单测 135 |
+| 1545 | **版本箭头** ‹ n/N ›（多版本 AI 消息快速切换，VM 位置追踪） |
+| 2030 | **Token/s 折行根治**：列宽测量改 Compose TextMeasurer（与渲染同引擎；Paint 混用=度量差根因）+word 字符集补 / +段落封顶 240dp/非段落全宽 400dp |+2dp 保险 |
+| 2100 | **图表+卡片渲染**：```chart JSON（折线/柱状/饼/环，原生 Canvas）+链接预览卡（独立 URL 行）+交付文件卡（```file）+6 测试样本；单测 140 |
+| 0445(28) | **审计修复四项**（GPT-6.3-Astra 源码复核 E-01/05/06/08）：PostTurnUpdater 补本轮回复/CtxDebug 去正文/搜索超时+2MB 上限/删会话级联清 prompt_builds；其余五项（E-09 竞态/E-07 SSRF/E-04 预算/E-02 Agent scope/E-03 世界书触发）排期见 MASTER_TASKS §3.7。单测 143 |
+| 0515(28) | **W0-01 分支竞态**：生成入口快照 genBranchId×4，全部落库路径显式传分支；BranchRaceTest×4（147 测） |
+| 0530(28) | **W0-04 预算完整性**（prefix/suffix/fixedExtra 计入+真实 total，PromptBudgetTest×5）+ **W0-07 SSRF**（地址校验+重定向逐跳复验，SsrfGuardTest×4）+ **W0-10 tool_runs 生命周期**（记录器+两调用点+启动清扫；真机待验）——156 测 |
+| 2115 | **画布 v0.1（T1）**：全屏路由+动作行/长按菜单入口+CanvasScreen 活跃版本完整渲染（T2-T6 待做，设计 docs/CANVAS_DESIGN.md） |
+| 1800 | **用户三项需求**：①手动折叠任意代码块（代码卡「折叠/展开」按钮，FoldCollapseCache 跨滚动持久）+ 设置页折叠阈值步进器（5-400 行，AppSettings.foldCodeLines→FoldParser.codeMaxLines 启动接线）②就地重新生成（原消息气泡显示「正在重新生成中……」+流式，抑制独立流式气泡，重生成中隐藏动作行）③版本页码 ‹ 上一页/当前/下一页 ›（端点省略，ensureVersionPos 预缓存）。单测 135 |
+
+## 待办（优先级见 docs/MASTER_TASKS.md）
+- **P0-4 上下文 bug**：真机复现（编辑→发消息→`adb logcat -s CtxDebug`）。
+- **真机验证积压**（用户醒后装 1030 版）：锚定菜单位置/去气泡化视觉/折叠卡/搜索注入/分页/锁定/开场白/作者注释/工具服务。
+- **视觉审查**：ModelScope 视觉模型验证→ADB screencap→子代理结构化审查（串行铁律）。T-VIS2 剩余：玻璃材质顶栏/输入坞（前置：内容需延伸到栏后，布局改造）。
+- **延后项**：P2-22 语义重构（已提示）；流式「稳定头+不稳定尾」深度增量（现有 100ms 节流已够日常）；MCP/代码执行（二期，远程连接器）；世界书 activationConditions 高级条件 UI（引擎已支持，UI 未暴露）+增强字段（v13+：selectiveLogic/depth/probability/计时）；消息上下文排除（branch_messages.hidden，v13）；检查点（可用命名分支降级实现）；内容块专属操作（表格 CSV 等）；玻璃材质（前置：内容延伸到栏后）。
+- **渲染库级边界**（09 报告 S8/S13/S14/S15）：依赖 mikepenz/intellij-markdown 行为，需 instrumented 测试或真机验证。
+
+## 关键约束 / 坑
+- **Room 禁止主线程查询**；Composable 里绝不直接调 DAO。
+- **内层 Scaffold 一律 contentWindowInsets=0**（外层 RoleplayRoot 保留）。
+- **MessageStore 接口新增方法须双实现**（Room+InMemory）；本轮新增：updateVersionContent/deleteBranch/setArchived/deleteConversationCascade/toggleLocked/maxPosition/branchMessagesWithContent(fromPosition)。
+- **DrawScope（Canvas）非 Composable**：主题色用 ThemeController.accentColor 或提前捕获。
+- **Kotlin 原始字符串里 `$` 模板**：样本字符串含 `$name` 等要写 `${'$'}`（渲染测试间踩过）。
+- **REPLACE upsert 禁区（P0 教训，详见 DECISIONS D7）**：有 CASCADE 外键子表的父表，编辑已有行必须 @Update——REPLACE=先 DELETE 再 INSERT 会级联删子表行（回复消失事故根因）。
+- **mikepenz 0.27.0 边界（DECISIONS D8）**：无表格组件（自研 MarkdownTable 补位）；MarkdownComponentModel.content=整篇文档，组件内须 `node.getTextInNode(content)` 取本块。
+- **大括号匹配包装脚本陷阱**：函数体内字符串模板 `${...}` 会干扰朴素计数（ChatScreen refresh 被包坏过一次，已修复）——包装含模板的函数要用编译器验证。
+- 用户语言：中文；回复简洁；**APK 交付必须 present 卡片**；**持续自主推进不等用户**（用户睡眠期间明确要求推进到 12:00）。
+
+## 验证状态（如实）
+- 已验证：123 单测、编译构建、逐版 APK 交付。
+- 未验证：全部 UI 改动的真机表现；Codex 协议真实对话；P0-4；视觉审查（缺已验证的视觉模型）。

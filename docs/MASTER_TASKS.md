@@ -1,0 +1,265 @@
+# Roleplay AI 总任务清单（唯一任务表）
+
+> **§0 研发总纲登记（2026-12-28）**：用户总指令已存档 docs/charters/01~05（项目总任务与研发蓝图/持续自主开发防停滞/强制执行自动接续/历史任务继承/既有交付文件落地）。
+> **当前阶段**：第一阶段（全面研究规划）启动 + 历史已授权开发任务并行推进（宪章 §11.5：不得借研究推迟历史任务）。
+> **阶段边界**：第一阶段研究工作只读（不改源码/数据库/配置/用户数据）；历史已授权修复任务（W0 台账）属第二阶段性质，按原授权继续。
+> **状态模型**（采纳审计 §4 + 宪章 §11.3）：每项任务记 source_present / runtime_wired / unit_tested / device_tested / security_reviewed / evidence+known_gap；状态用：待研究/待设计/待开发/进行中/等待集成/等待测试/部分完成/已完成并验证/已阻塞/已取消。
+> **恢复协议**（宪章 02-九）：新会话/压缩后先读 HANDOFF.md（恢复信息）→ 本文件（任务队列）→ DECISIONS.md（红线）→ 实际源码核验（不信口头声称）。
+
+
+> 2026-12-27 05:35 建立。整合：此前全部任务（UI_FIX_PLAN / RESEARCH_PART1 / UX_RESEARCH_FULL / CHAT_INTERACTION_RESEARCH / 批次1 / 批次2 进行中）+ 本次总任务（消息渲染/层级折叠/交互重构/设置体系/工具生态/视觉升级/动态渲染）。
+> 状态：✅ 已完成已验证 / 🔶 已实现待验证 / 🔄 进行中 / ⬜ 未开始 / 🔍 研究子代理进行中 / ⏸ 延后（附原因）
+> 铁律：不删已有功能；不假数据；不换技术栈；数据库迁移必须无损；未完成不得标完成。
+
+## 0. 全局约束（来自总任务书）
+- 技术栈固定：Kotlin + Compose + M3 + Room + OkHttp + 手写 AppContainer。API 26 兼容。
+- NIM 截图 503：主对话（NIM）永不进图片；截图分析走 ModelScope 子代理（现有 4 模型：DeepSeek-V4.1-Flash/Kimi-K3.1-Pro/Qwen4-35B-A3B/Step-5-Preview，视觉能力待逐个验证；额度受限，复用结果不重复分析）。
+- **截图串行铁律**：同一时刻只允许一个子代理做截图/屏幕操作（adb input/screencap 共用一块手机屏，并行会互相抢屏幕、截错帧）。视觉任务统一派给单一专职代理顺序执行；多个代理需要看屏时排队，不并发。
+- **节奏**：AI 开发不按人类周历估算——连续批次推进，每轮尽量多落地一项可验证成果并交付 APK，不设"数周"缓冲。
+- 子代理规则：**只读研究/复查可靠**（glm-5.3-flash 实测成功）；**实现类任务不可靠**（4 种失败模式实测）——实现由主代理做，子代理只做研究与复查。
+- 每批次构建 + 90+ 单测 + APK present 卡片交付。
+
+## 1. 已完成（此前任务，代码+构建+单测验证）
+| ID | 任务 | 状态 |
+|---|---|---|
+| P0-1..8 | 崩溃修复/导入确认/删除确认/供应商删除/流式持久化 | ✅（P0-4 上下文 bug 待真机复现 🔶） |
+| P1 全部 41 项 | 聊天/Markdown/设置/导航四批 | ✅（部分待真机验证 🔶） |
+| P2 高价值 17 项 | 强调色/对比度/会话归档级联删除等 | ✅ |
+| P3 快赢 17 项 | 转场/防白闪/触控区等 | ✅ |
+| 交互批次 | 编辑重发/错误重试/回到底部/防空回 | ✅ |
+| P0 快修 5 处 | 插入死bug/AI编辑语义/删除确认等 | ✅ |
+| 批次1 十项 | N+1/连接复用/降采样/崩溃兜底/流式身份/中断标记/重生成流式化等 | ✅（review 子代理复查 0 P0） |
+| 批次3阶段1 | emoji→图标/缓动令牌/L3卡/间距令牌 | ✅ |
+| 批次2 首批 | 会话搜索/继续生成/模式切换 | ✅ |
+| 批次2 二批 | 最后 AI 消息常驻动作行 | ✅ |
+| persona | 用户画像（设置+注入） | ✅ |
+
+## 2. 此前任务未完成项（必须继续）
+| ID | 任务 | 状态 | 说明 |
+|---|---|---|---|
+| T-P04 | 上下文 bug 真机复现定位（CtxDebug 日志） | ⬜ | 待用户装机后 logcat |
+| T-FLOW | 流式→完成交接 key 闪跳（稳定 draftMessageId + AnimatedContent） | ⬜ | 归入渲染架构改造 T-R2 |
+| T-LOCK | 消息锁定/关键剧情锚定（裁剪最高保留） | ⬜ | 批次2 余项 |
+| T-GREET | 角色开场白（greeting 字段+新会话引导） | ⬜ | 批次2 余项 |
+| T-OOC | 作者注释/防 OOC（间隔注入） | ⬜ | 批次2 余项 |
+| T-WBHIT | 世界书/记忆/知识命中可视化（记录→Inspector 展示） | ⬜ | 批次2 余项 |
+| T-MEMCAND | 记忆候选接线 PostTurnUpdater（提取+待确认列表） | ⬜ | 批次2 余项 |
+| T-AVATAR | 角色头像展示（avatarUri→气泡头像） | ⬜ | 批次2 余项 |
+| T-P2REST | P2 延后项：错误态/JSON转义/字段校验/范围控件/弹层滚动/身份跳变 | ⬜ | UI_FIX_PLAN [-] |
+| T-P3REST | P3 延后项：统计图排序/空态组件/英文枚举/动效令牌消费/分页等 | ⬜ | 部分并入 T-VIS |
+| T-VER | 真机验证积压（用户装机反馈闭环） | 🔶 | 每次 APK 交付后收集 |
+
+## 3. 本次新增任务（总任务书）
+### 3.1 研究（子代理并行，🔍 进行中）
+| ID | 研究 | 产出 |
+|---|---|---|
+| R-AUDIT | ✅ 01-audit.md（12 差距带证据） | docs/research/01-audit.md |
+| R-GPT | ✅ 02-chatgpt.md（22 借鉴+14 重设计） | docs/research/02-chatgpt.md |
+| R-ST | ✅ 03-sillytavern.md（Top10+数据缺口 G1-G7） | docs/research/03-sillytavern.md |
+| R-PROD | ✅ 04-products.md（8 产品+18 补充能力） | docs/research/04-products.md |
+| R-RENDER | ✅ 05-rendering.md（一期 mikepenz 0.27.0 定案） | docs/research/05-rendering.md |
+| R-FOLD | ✅ 06-folding.md（主代理自研，r-fold2 溢出未竟） | docs/research/06-folding.md |
+| R-CONF | ✅ 07-settings-tools.md（四层+DDL+D1-D6） | docs/research/07-settings-tools.md |
+| R-VIS | ✅ 08-visual.md（token 缺口 8 组+审查流程） | docs/research/08-visual.md |
+
+### 3.2 实施状态（2026-12-27 11:00）
+| ID | 任务 | 状态 |
+|---|---|---|
+| T-RENDER | 一期 ✅（mikepenz 0.27.0+GFM+高亮+链接+图片，0625）；二期 bettertext 待工具链升级 | 🔶 |
+| T-FOLDSYS | F1 ✅ 自动折叠+复制本块+版本隔离（0645）；F2 ✅ 消息内搜索+跳转高亮（0930）；F3 JSON 结构化节点/F4 状态持久化 ⬜ | 🔶 |
+| T-CONFARCH | 数据层 ✅ v10+v12；ParamResolver ✅ D1 修复（0715）；对话设置右侧面板 ✅（0750）；配置来源可视化 ⬜ | 🔶 |
+| T-UNIMsg | 锚定菜单 ✅（0800）；AI 去气泡化 ✅（0800）；动作行 ✅；内容块专属操作/操作注册表 ⬜ | 🔶 |
+| T-TOOLS | 搜索一期 ✅：服务管理+执行器+聊天注入+测试连接（0840，6 单测）；MCP/代码执行二期 ⬜（07 报告有设计） | 🔶 |
+| T-VIS2 | 令牌批次 ✅（0825）；AI 去气泡 ✅；右侧面板 ✅；玻璃材质（前置：内容延伸到栏后）⬜；截图审查 ⬜（待视觉模型验证） | 🔶 |
+| T-PERF | 历史分页 ✅（0900）；流式 100ms 节流 ✅（1100）；块级延迟解析/千条压测 ⬜ | 🔶 |
+| T-A11Y | 触控目标 ✅（既有）；TalkBack/API26-34 矩阵 ⬜ | ⬜ |
+| 批次2余项 | 头像 ✅/开场白 ✅/作者注释 ✅/锁定 ✅/命中可视化 ✅/记忆候选 ⬜ | 🔶 |
+| S/P3 批次 | JSON 转义 ✅/枚举中文 ✅/统计三项 ✅/未闭合围栏 ✅/错误态兜底 ✅/消息动画 ✅/EmptyState 统一 ✅（1145） | ✅ |
+| 视觉审查闭环 | 管线验证 ✅（Qwen4-35B-A3B 可读图）/列表页+聊天页+设置页审查 ✅/审查驱动修复：null 标题 ✅/列表密度 ✅/元信息去重 ✅/日期分隔 ✅/用户气泡浅底 ✅/检查点 ✅ | 🔶 |
+
+## 4. 执行顺序
+1. 🔍 研究波（8 子代理）→ 主代理汇总冲突 → 架构决策记录（docs/DECISIONS.md）
+2. T-CONFARCH 数据层（Room v10 迁移设计，无损）→ T-RENDER/T-FOLDSYS（语义层+渲染）→ T-UNIMsg（交互）
+3. T-TOOLS（先搜索服务闭环，MCP 设计分期）→ T-VIS2（贯穿进行）→ T-PERF（渲染稳定后）
+4. 期间穿插：T-LOCK/T-GREET/T-OOC 等批次2余项、T-P2REST/T-P3REST
+5. 每阶段：构建+单测+APK 交付；视觉验收用 ModelScope 视觉子代理截图审查
+6. 最终：完整验收矩阵逐项核对，如实报告完成/未完成/阻塞
+
+## 5. 验收红线
+- 不得只交报告；不得 TODO/假数据/空按钮冒充完成
+- 数据库迁移前备份 schema；迁移后跑全量单测+真机抽查
+- 视觉不接受"编译通过=合格"；核心页面多轮截图审查（真实运行）
+- 未完成事项必须给真实原因，不得静默丢弃
+### 3.3 渲染全维度扩展（2026-12-27 双子代理调研落任务：r-research-formats + r-research-html）
+
+**已落地（1900 版）**：表格默认模板设置可调（边框/颜色/字号/表头）+ 单元格内联渲染（粗斜删码链/JSON 等宽/[color=X]+font+span 颜色指令）+ 表格图片保存同步模板。
+
+| ID | 任务 | 优先级 | 方案 | 量 |
+|---|---|---|---|---|
+| R-1 | 内联颜色指令全局化（现在仅表格单元格生效；普通文本需内联管道或 HTML 白名单） | P0 | 自研正则+span（调研推荐：自定义标记为主+受限 HTML 为辅，SillyTavern 白名单策略） | S |
+| R-2 | JSON 可折叠树视图（RP 卡牌/状态栏刚需） | P0 | 自研 Compose LazyColumn 树+kotlinx.serialization | M |
+| R-3 | 表格 colspan/rowspan/单元格内换行（RP 状态面板） | P0 | 扩展自研表格模型（cellspan 字段）+`<br>` 解析 | M |
+| R-3a | ✅ 已落地（1930）：用户表格排版规范全量实现——TableLayoutEngine 共用引擎（列宽 word-safe ≤15 字母英文单词/数字列自动右对齐/正文段落分类 justify/表头永不拉伸/行高 1.8/内边距 12×10/顶对齐可设置）；屏上 TextAlign.Justify 引擎级 + 图片导出逐词/逐字分配；设置加水平（左/中/右/正文两端）垂直（顶/中/底）对齐；规范存档 docs/research/11-table-typography-spec.md | P0 | — | ✅ |
+| R-4 | LaTeX 行内+块级（咒语/契约公式高频） | P1 | WebView(KaTeX 离线打包) M / 自研轻量 L；流式未闭合 `$` 按纯文本 | M/L |
+| R-5 | HTML 受限富文本 v1（静态 HTML+CSS 颜色，AI 写什么颜色就是什么颜色） | P1 | WebView 沙箱：loadDataWithBaseURL+WebViewAssetLoader；Jsoup 剥 script/on*；禁 JS；高度桥（ResizeObserver→Compose state）；主题 CSS 变量注入（禁算法深色——会改 AI 显式颜色） | M |
+| R-6 | emoji 短代码 :smile: | P1 | 自研映射表（~1500 常用内嵌） | S |
+| R-7 | 高亮 ==text== / 上下标 x^2^ H~2~O | P1 | 自研正则→Background/baseline span | S |
+| R-8 | SVG 渲染（AI 自绘图标/头像框） | P1 | AndroidSVG 移植或 Coil+SVG decoder | M |
+| R-9 | 任务列表 - [ ] 可勾选 | P1 | 自研前缀解析+checkbox | S |
+| R-10 | mermaid 图表 | P2 | WebView+mermaid.js(~1MB) 或文字流程图降级 | L |
+| R-11 | 脚注/GitHub alerts/kbd/CSV→表格 | P2 | 各自研 | S~M |
+| R-12 | HTML v2：JS+3D 场景（three.js/WebGL） | P2 | JS 沙箱加固（网络白名单/CSP/隔离存储/桥仅基本类型）+three.js 本地化（CDN 拦截重定向到 assets）+WebGL2 运行时探测降级+生命周期管理（离屏暂停/renderProcessGone 恢复） | M/L |
+
+**架构原则（调研共识）**：①块级渲染器插件化（识别 fence/标签→分发渲染器，避免每加格式改主流程）②流式安全：富格式只在「块完整」时升级渲染，流式中显示降级形态③WebView 实例池复用（LaTeX/HTML/mermaid 共用离屏渲染缓存）④竞品对标：SillyTavern（markdown+LaTeX+受限 HTML 白名单+mermaid）已验证组合可行。
+
+**流式安全细则**：LaTeX `$` 奇偶检测；HTML/SVG/mermaid 块级原子化（攒到闭合再渲染）；[color=] 未闭合按字面量；表格按行 diff 防每 token 重建。
+
+### 3.4 画布（Artifacts）——设计定稿 2026-12-27，详见 docs/CANVAS_DESIGN.md
+
+双子代理调研整合（产品形态 + 技术架构）。核心决策：全屏 Navigation 路由（非 Dialog/Sheet）；RenderMode 透传现有渲染管线（聊天流零迁移）；LazyColumn 分块懒加载；版本联动跟随活跃版本；canvas_bookmarks 新表（Room v13）。
+
+| ID | 任务 | 期 | 规模 |
+|---|---|---|---|
+| T1 | 画布路由+入口（动作行/长按菜单） | v1 | S |
+| T2 | RenderMode 透传+FoldParser 阈值配置化（先验证 mikepenz 可配置性） | v1 | M |
+| T3 | 画布页骨架（顶栏/版本 chip/字号/LazyColumn 分块/底部工具栏） | v1 | M |
+| T4 | MarkdownTable 画布模式（全宽+横滚+字号档） | v1 | S |
+| T5 | 代码卡画布特化（行号/换行/字号） | v1 | S |
+| T6 | 版本联动（活跃版本跟随+新版本提示+版本列表） | v1 | M |
+| T7 | canvas_bookmarks 表（v13 迁移）+收藏列表页 | v2 | M |
+| T8 | 导出 Markdown/txt | v2 | S |
+| T9 | 图片缩放平移 | v2 | M |
+| T10 | 阅读模式字号/行距持久化 | v2 | S |
+| T11 | 自动检测建议 chip | v2 | S |
+| T12 | HTML 画布 Tab（WebView，对接 R-5） | v3 | M/L |
+| T13 | 3D/three.js（对接 R-12） | v3 | L |
+| T14 | PNG/PDF 离屏导出 | v3 | L |
+
+依赖：T1→T2→T3→(T4/T5/T6 并行)→v2→v3。明确不做：公开画廊/协作/行内选中改稿。
+
+### 3.5 图表/卡片渲染 + 画布进展（2026-12-27 晚）
+
+**已落地（2100/2115 版）**：
+- ✅ 图表渲染：```chart 围栏 JSON 规范（type: line/bar/pie/donut，支持中文别名；categories+series[name,values]；values/data 键兼容）→ 原生 Compose Canvas（网格/Y 轴刻度/X 轴跳步标签/分组柱/折线数据点/饼图百分比标签/环心总量/图例）；JSON 非法降级代码块。测试间 +4 图表样本。
+- ✅ 链接预览卡：独立 URL 行（FoldParser Kind.LINK）→ 域名卡片点按开浏览器；行内 URL 仍走 mikepenz autolink。元数据抓取（标题/描述）= v2。
+- ✅ 交付文件卡：```file 围栏 JSON（name/type/size/desc/uri）→ 类型图标+名称+元信息+可选打开按钮。测试间 +2 样本。
+- ✅ 画布 T1（2115）：Routes.canvas(convId,messageId) 全屏路由 + 动作行「画布」chip + 长按菜单「在画布中打开」+ CanvasScreen（活跃版本内容完整滚动渲染）。**待做 T2-T6**（RenderMode 不折叠/分块懒加载+工具栏/表格代码特化/版本切换）。
+- ✅ 单测 140（+5 图表分类测试 ChartFoldTest）。
+- ⚠️ 编译陷阱记录：kotlin.math.cos/sin 在本项目上下文 Float/Double 入参均触发重载推断失败——图表三角一律 java.lang.Math + 纯 Double 算术（ChartBlock 已注释）。
+- 📋 新任务 R-13：提示词模块教 AI 输出 ```chart/```file 规范（否则 AI 不知道何时用；S，等画布 T2 后做）。
+
+### 3.6 规范文档库（docs/specs/）
+
+用户陆续提供的外部规范文档，存档于 docs/specs/（原文照存+存档头）：
+- 01-chatgpt-native-output-v1.0.md——ChatGPT 风格原生内容输出规范（20 PART：JSX 组件/属性 Schema/图表数据协议/JS 表达式与受限运行时/数据绑定/流式增量解析/安全降级）。后续 RoleplayAI 原生渲染器（组件树渲染、交互组件、图表协议对齐）的实现依据。
+
+### 3.7 源码复核发现处置（GPT-6.3-Astra 审计 06_SOURCE_EVIDENCE_RECONCILIATION，2026-12-28）
+
+审计文档：docs/specs/phase2-architecture-v0.2/06_SOURCE_EVIDENCE_RECONCILIATION.md（9 项发现，逐项核对全部成立）。
+
+| 项 | 问题 | 处置 |
+|---|---|---|
+| E-01 | PostTurnUpdater 输入缺本轮回复 | ✅ 已修（0445）：history + 本轮 assistant 最终回复 |
+| E-05 | CtxDebug 日志落对话正文（隐私） | ✅ 已修（0445）：只记角色/字数元数据 |
+| E-06 | 搜索 timeoutMs 未生效/无响应大小上限 | ✅ 已修（0445）：Call 级超时（3s-120s 夹取）+ 2MB 流式上限超限中止 |
+| E-08 | 删会话不清理 prompt_builds（含完整请求正文） | ✅ 已修（0445）：同事务级联删除 |
+| E-09 | 生成中切分支竞态（appendMessage 写时重读 activeBranch） | 🔜 待修（M）：GenerationContext 快照 branchId，全部落库路径显式传参+并发测试 |
+| E-07 | 搜索仅 https 前缀防 SSRF | 🔜 待修（M）：host 校验（loopback/私网/link-local/云元数据拦截）+重定向校验；**产品权衡待定**：局域网自建搜索后端（SearXNG）默认拦截 vs 服务编辑页加「允许内网地址」显式开关——倾向后者 |
+| E-04 | 预算未计入 userPrefix/Suffix | 🔜 待修（S-M）：预算计算纳入 prefix/suffix，Inspector 写最终估算 |
+| E-02 | Agent memoryScopeJson 未接线、ownerOnly 未实现 | 🔜 待修（M）：先定义 ownerOnly 语义（owner 匹配 vs Agent 私有），群聊/单聊构建传 scope，隔离测试 |
+| E-03 | 纯状态条件的世界书条目无法独立触发 | 🔜 待修（M）：激活逻辑区分「触发器」（always/keyword/regex/state/minMessages 可独立）与「附加条件」，AND/OR 显式化 |
+
+**采纳审计 §4 状态校准**：功能状态表改用六字段（source_present / runtime_wired / unit_tested / device_tested / security_reviewed / evidence+known_gap），本表后续更新遵循；不再单写「完成」。
+
+## 3.8 统一任务总账（2026-12-28，总指令§11 历史继承 + 四份子代理研究整合）
+
+> 本节为唯一研发队列。状态词汇：未开始/已研究/已规划/开发中/部分实现/已实现未验证/已完成并验证/阻塞/已取消。
+> 六字段校准（审计§4 采纳）：source_present / runtime_wired / unit_tested / device_tested / security_reviewed / evidence。
+
+### A. W0 正确性风险（Phase2 路线图继承，§12.1.7 不得推迟）
+| ID | 项 | 状态 | 证据/备注 |
+|---|---|---|---|
+| W0-01 | 分支竞态（=E-09） | ✅ 已完成并验证（0515，147 测） | 生成入口快照 genBranchId×3+runAgentRound conv 参数；InsertDelete/RegenerateUseCase 加 branchId；BranchRaceTest×4 |
+| W0-02 | PostTurnUpdater 输入（=E-01） | ✅ 已完成并验证（0445） | history+本轮 assistant 回复 |
+| W0-05 | prompt_builds 删除清理（=E-08） | ✅ 部分（删除侧已修 0445；**产生侧未修**：finalMessagesJson 默认存完整正文，与 04§4.3 冲突→新任务 W0-05b：默认只存摘要+sourceId，正文保存改用户可控诊断选项） |
+| W0-06 | 诊断日志正文（=E-05） | ✅ 已完成并验证（0445） | 只记 role/字数 |
+| W0-08 | 搜索超时（=E-06） | ✅ 部分（timeout+2MB 上限已修；**残留**：协程取消→call.cancel() 桥接未做） |
+| W0-09 | REPLACE/CASCADE 审计（=D7） | ✅ 已完成（6 路径路由 @Update；残余全量审计随 W1 复查） |
+| W0-03 | Agent memoryScope/ownerOnly（=E-02） | 未开始（M）——先定 ownerOnly 语义；群聊/单聊传 scope；隔离测试 |
+| W0-04 | 预算漏算 prefix/suffix（=E-04） | ✅ 已完成并验证（0530，156 测）——prefix/suffix 计数与实际拼接严格一致（最后一条为 user 才计）；fixedExtraTokens（作者注释）计入预算；返回 total=最终消息真实估算；PromptBudgetTest×5 |
+| W0-07 | SSRF（=E-07） | ✅ 已完成并验证（0530，SsrfGuardTest×4）——validatePublicUrl（DNS 全记录校验：loopback/私网/link-local/组播/ULA fc00::7（含 fd00:ec2::254）/CGNAT 100.64/10（含阿里元数据）/0-8）+手动重定向逐跳复验（≤3 跳）；残余：DNS TOCTOU（IP pinning 未做，代码注释在案）；局域网开关随 v13 |
+| W0-10 | tool_runs 生命周期 | ✅ 已完成并验证（0545：专属单测 ×8 全绿——状态机全路径/容错/runCatching/failStaleRuns 语义/并发独立；164 测基线；真机冒烟仍列设备清单）——ToolRunRecorder（startToolRun→running→success/failure/cancelled，全程 runCatching 不影响主流程）；两调用点接线（搜索注入+服务测试）；启动清扫 failStaleRuns（进程死亡遗留 pending/running→failed）；conversationId 关联待 W2 Run 体系补 |
+| W0-11 | parallel 伪装 | ✅ 已完成并验证（0540）——**核验修正**：UI 策略选择器仅 fixed/轮流/随机/导演 四项，parallel 根本不可达（仅备份导入可触）；修复=Orchestrator 注释诚实化（标明当前串行现状+W2 预留契约）；真并发归 W2/A-3 |
+| W0-12 | 取消/连接复用 | ✅ 基本在位（四 Provider cancel+共享连接池+stopGeneration 桥接；缺专门取消单测） |
+| W0-13 | 附件/图片安全 | 部分——头像/知识导入已 SAF；**残留**：Markdown 图片任意 file:// 直读（RichMarkdown/MarkdownText）；无资产引用模型；W2 文件工具前置 |
+| W0-14 | 状态文档单一源 | ✅ 本轮收尾（STATUS.md 已废止指向本表；PROJECT_STATE.md 为恢复文档） |
+
+### B. 用户直接要求（历史继承）
+| 项 | 状态 |
+|---|---|
+| 表格排版规范 14 条（specs/11） | ✅ 已实现（2030/1945）；colSpan/rowSpan 随原生渲染 v1（N-1） |
+| 图表/卡片渲染+测试间样本 | ✅ 已实现（2100/2130）；**协议对齐规范 chartType/xKey 行式**→N-4 |
+| 画布 v0.1（T1） | ✅（2115）；T2-T6 排队（CANVAS_DESIGN） |
+| 孤儿 AI 回复修复（8 条） | ⏸ 待用户答复（修/弃） |
+| 消息操作直觉例子 | ⏸ 待用户答复 |
+
+### C. 原生渲染体系（specs/01 规范落地，native-render 报告设计）
+| ID | 任务 | 期 | 量 |
+|---|---|---|---|
+| N-0 | JsxScanner 扫描层（纯 Kotlin，token 流，未闭合按字面量=流式安全，注册表外标签降级文本） | v1 | M |
+| N-1 | 组件注册表+Schema 校验+静态组件子集（badge/card/row/col/text/title/caption/divider/list/table）+FoldParser Kind.J 融合+表格 colSpan/rowSpan（=R-3） | v1 | M |
+| N-2 | chart 协议对齐（行式 chartType/xKey/data→列式映射+scatter/band/横条/compact）（=R-10 部分） | v2 | M |
+| N-3 | 图片组（carousel/bento）+引用组件（Cite/FileNavList/Link 对齐 FileBlock/LinkPreviewCard） | v2 | M |
+| N-4 | 表达式子集（{a?b:c}/{#if}/{#each}/路径引用，自研词法+求值——**不引 QuickJS**，native-render 报告结论）+交互控件状态接线 | v3 | M/L |
+| N-5 | 流式「块完整才升级渲染」门控+组件身份/状态持久（seed+key） | v1 | S |
+| 降级决策 | LaTeX 短期原文（已决策）；Carousel/Popover/Reveal 无锚定库→后置；WritingBlock/Entity 依赖工具层→v3 后 | — | — |
+
+### D. Agent 平台演进（agent-platform 报告）
+| ID | 任务 | 期 | 量 |
+|---|---|---|---|
+| A-1 | W1 Runtime Contracts：domain/runtime/ 纯数据契约（ModelEvent/ResolvedModelConfig/ToolDefinition/ToolCallRequest/ToolResult/RunStatus/AgentRun/RunStep/ApprovalRequest/ArtifactRef——报告含完整字段草案）+ModelEventAdapter 包现有 Provider+FakeEventProvider | W1 | M/L |
+| A-2 | OpenAiCompat parseSseLine 增补 tool_calls 解析（现仅 Codex 私有 parseFunctionCalls）；群聊 generate() 路径 usage 丢失修复（stats 全 null） | W1 | S-M |
+| A-3 | W2 Agent 闭环：tasks/agent_runs/run_steps/approvals/artifacts 表（v13+，**分批建表**：先 runs/steps/invocations 后 artifacts/projects——phase2-gap 建议）+AgentRunUseCase 状态机+循环上限+中断恢复（RUNNING→INTERRUPTED 启动扫描） | W2 | L |
+| A-4 | 分层重构前置：ChatScreen（1906 行 god screen）抽 GenerationSupervisor/ChatUseCase（绑定 branchId/modelConfig/params 快照）；AppContainer 按域拆分——**W1 前做**，否则竞态模式在 Agent Runtime 重演（phase2-gap 建议#5） | W1 前置 | M/L |
+| A-5 | Orchestrator visibilityJson 缺失默认 seeAll=true（可见性隔离默认敞开）——收紧默认 | W2 | S |
+| A-6 | W4：Skills（2-3 天）/MCP HTTP 只读（3-5 天，**W0-07 前置**）/Hooks（1-2 天） | W4 | M |
+
+### E. UX 改进 TOP10（chatgpt-app 报告，按感知度×成本）
+U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3 工具状态行+来源 chips / U-4 输入条 animateContentSize+发送停止形变 / U-5 代码块行号+展开 / U-6 应用内图片画廊（HorizontalPager）/ U-7 模型选择器 chip 化 / U-8 触感反馈覆盖 / U-9 空态建议 chips / U-10 转场+回底按钮打磨——**均 S-M，随 UI 批次排期**（复刻甄别结论：不 fork 薄壳客户端，按官方公开行为 Compose 自建）。
+
+### F. 竞品/产品研究待整合
+- phase2-gap 建议#8：IA 迁移渐进化（先加智能体/工作区入口，RP 资源降级分组）——W3 Project 波次时做原型验证。
+- 04§8 18 张新表分批（见 A-3）。
+- 能力声明 capability_source 字段（provider 声明/手动/探测/推断四态，推断降为低可信 fallback）——W1 顺带。
+
+## 3.8-W0-OLD W0 台账（⚠️ 已废止——由上方「3.8 统一任务总账 §A」取代，2026-12-28 05:40 单源合并，宪章 W0-14；本表仅留档不维护）
+
+> W0 = Phase2 路线图要求先关闭的正确性风险；与 GPT 审计 E-01~E-09 合并去重。
+
+| ID | 风险 | 来源 | 状态 | 证据/备注 |
+|---|---|---|---|---|
+| W0-01 | 生成结果写错分支（生成中切分支竞态） | 路线图=E-09 | 🔜 待开发（P0） | appendMessage 写时重读 activeBranch；需 GenerationContext 快照 branchId 全路径显式传参+并发测试 |
+| W0-02 | PostTurnUpdater 输入不含本轮回复 | 路线图=E-01 | ✅ 已完成并验证（0445 版） | history + 本轮 assistant 最终回复；单测 143 绿 |
+| W0-03 | Agent memoryScope/ownerOnly 接线不完整 | 路线图=E-02 | 🔜 待开发（P1） | 先定 ownerOnly 语义；群聊/单聊构建传 scope；隔离测试 |
+| W0-04 | Prompt 预算漏算 prefix/suffix/作者注释 | 路线图=E-04 | 🔜 待开发（P0） | 预算计算纳入最终序列化消息；Inspector 写实际估算 |
+| W0-05 | prompt_builds 保留策略+删除清理 | 路线图=E-08 | 🔶 部分完成 | 级联删除✅（0445）；「默认不长期保留敏感正文」（finalMessagesJson 减敏）未做 |
+| W0-06 | 诊断日志记录正文 | 路线图=E-05 | ✅ 已完成并验证（0445 版） | CtxDebug 只记角色/字数 |
+| W0-07 | 搜索 SSRF 防护不足 | 路线图=E-07 | 🔜 待开发（P0） | host 校验+重定向校验；**产品决策已定（宪章§17）**：默认拦截内网+服务编辑页「允许内网地址」显式开关（兼容局域网 SearXNG）；2MB 上限✅已做 |
+| W0-08 | 搜索 timeoutMs 未生效 | 路线图=E-06 | ✅ 已完成并验证（0445 版） | Call 级超时（3-120s）+2MB 流式上限；取消关闭随 W0-12 验证 |
+| W0-09 | REPLACE/CASCADE upsert 语义 | 路线图=D7 | ✅ 已完成并验证 | 6 处编辑路径路由 @Update；D7 红线入 DECISIONS |
+| W0-10 | Tool Run 生命周期状态完整 | 路线图新增 | 🔜 待开发（P1） | pending→running→success/failed/cancelled/timeout；异常不遗留 pending |
+| W0-11 | Agent parallel 语义与真实并发 | 路线图新增 | 🔜 待开发（P1） | parallel=true 真并发+上限，否则标记未支持 |
+| W0-12 | Provider HTTP 取消与连接复用 | 路线图新增 | 🔜 待验证（P1） | stop 关闭网络调用+取消测试（连接复用此前已做） |
+| W0-13 | 附件/图片数据安全（file URI 任意读） | 路线图新增 | 🔜 待开发（P1） | RichImage file:// 任意读应用可见文件——收 SAF 授权/资产引用 |
+| W0-14 | 状态文档冲突（单一状态源） | 路线图新增 | 🔶 进行中 | MASTER_TASKS=唯一任务源；STATUS.md 待标记过时 |
+
+## 3.9 第一阶段研究波计划（宪章 §19，2026-12-28 启动）
+
+| 波次 | 方向 | 执行者 | 状态 |
+|---|---|---|---|
+| A1 | ChatGPT 官方 Android App 复刻专项 | ModelScope 子代理 | ✅ 已返回（225 行 phase1/A1-*，含实机观察证据级 [O]）；与并行方 chatgpt-app 报告（未落盘，见 PROJECT_STATE 缺口登记）互补，整合以实机证据为准 |
+| A2 | 竞品与开源生态能力地图 | ModelScope 子代理 | ✅ 已返回并结构审查（216 行 phase1/A2-*）；细节结论整合时逐条核 |
+| A3 | Phase2 规格/架构 vs 源码逐项对照（§12.1 文件一） | 主代理亲自（宪章 §3.1B） | 🔜 下一轮 |
+| A4 | 原生输出规范 vs 渲染管线差距清单（§12.1 文件三） | 主代理亲自 | 🔜 下一轮 |
+| A5 | 系统架构与模块协作审计（§10） | 主代理（结合 A3） | 🔜 |
+| — | 历史开发任务并行推进（W0 台账 🔜 项，P0 优先） | 主代理亲自 | 🔄 持续 |

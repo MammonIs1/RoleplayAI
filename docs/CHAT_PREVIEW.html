@@ -1,0 +1,52 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoleplayAI · 阅读与配色样例</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9e7e1;color:#242624;font:16px/1.6 system-ui,sans-serif;--paper:#fff;--bg:#f6f6f7;--ink:#17181c;--dim:#59606d;--line:#dedfe2}
+main{max-width:840px;margin:5vh auto;padding:16px;display:grid;grid-template-columns:1fr 1.1fr;gap:36px;align-items:center}
+article{background:var(--bg);color:var(--ink);border-radius:24px;overflow:hidden;box-shadow:0 16px 40px #312d2714}
+article.dark{--bg:#101218;--paper:#171a22;--ink:#f2f3f5;--dim:#bac1d1;--line:#303440}
+header,footer{padding:16px 20px;background:var(--paper)}header{border-bottom:1px solid var(--line)}section{padding:20px 16px 8px}
+small{display:block;letter-spacing:.05em;font-size:13px;color:var(--dim)}strong{color:var(--text)}h1{font:600 28px/1.3 system-ui;margin:12px 0}p{margin:8px 0 16px}aside>small{letter-spacing:.14em}
+button{cursor:pointer;min-width:48px;min-height:48px;border:0;background:transparent;color:inherit;font:inherit;border-radius:12px}
+button:hover{background:#8882}button:disabled{opacity:.4;cursor:default}button:focus-visible{outline:3px solid currentColor}
+#colors{display:flex;flex-wrap:wrap;max-width:208px;margin:8px 0}#colors button{display:grid;place-items:center;padding:0}
+i{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:#17181c;font-style:normal}
+[aria-pressed=true] i{outline:2px solid #242624;outline-offset:2px}[aria-pressed=true] i:after{content:"✓"}
+label{display:flex;gap:10px;align-items:center;min-height:48px}input{accent-color:#242624;width:20px;height:20px}
+.ask{margin:0 0 24px auto;width:fit-content;max-width:90%;background:var(--accent);color:#17181c;border-radius:18px 18px 4px 18px;padding:10px 16px}
+.answer{background:var(--paper);border-radius:4px 18px 18px;padding:14px 16px;margin-top:8px;line-height:1.65}
+nav{display:flex;align-items:center;gap:4px;font-size:14px;color:var(--dim);margin:6px 0}
+#fold{margin-left:auto;color:var(--text)}#notes{padding:0 8px 12px;font-size:14px;color:var(--dim)}
+footer{border-top:1px solid var(--line);font-size:14px}
+@keyframes show{from{transform:translateX(6px)}}.enter{animation:show .2s cubic-bezier(.2,0,0,1)}
+.reduce *{animation:none!important}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+@media(max-width:680px){main{display:flex;flex-direction:column;margin:0;gap:20px;padding:12px}article,aside{width:100%;max-width:420px}#colors{max-width:100%}aside p{font-size:14px;margin:4px 0}h1{font-size:22px}label{display:inline-flex;margin-right:10px}}
+</style>
+<main><aside><small>ROLEPLAY AI　/　交互样例</small><h1>夜航来信</h1><p>切换配色，比较消息底色与小字。用箭头查看另一版回复。</p>
+<div id="colors" role="group" aria-label="强调色"></div>
+<label><input id="night" type="checkbox">深色主题</label><label><input id="reduce" type="checkbox">减少动效</label>
+<p id="ratio" aria-live="polite"></p><small>离线设计稿 · 示例消息不联网</small></aside>
+<article id="chat"><header><b>海边的邮局</b><small>角色扮演　·　主线</small></header><section>
+<p class="ask">那封没有地址的信，寄给谁？</p><small><strong>守塔人</strong>　21:08</small>
+<div class="answer" aria-live="polite"><div id="reply"></div></div>
+<nav><button id="prev" aria-label="上一版本">‹</button><span id="count"></span><button id="next" aria-label="下一版本">›</button><button id="fold" aria-expanded="false" aria-controls="notes">查看上下文</button></nav>
+<div hidden id="notes">本次示例使用了守塔人的角色设定和上一条提问。切换版本只替换此条回复。</div>
+</section><footer><strong id="status"></strong>　·　示例会话</footer></article></main>
+<script>
+const $=id=>document.getElementById(id),names=['珊瑚红','琥珀','青','黛蓝','紫','绿','粉','金'],colors=['e05d4b','de9a3a','2fa98c','5b8def','8f6fe8','4caf7d','e86fa8','d4a94a']
+const rgb=h=>h.match(/../g).map(x=>parseInt(x,16))
+const lum=c=>c.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],.05)
+const ratio=(a,b)=>Math.max(lum(a),lum(b))/Math.min(lum(a),lum(b))
+let k=0,v=0
+colors.forEach((c,i)=>{let b=document.createElement('button');b.setAttribute('aria-label',names[i]);b.innerHTML='<i style="background:#'+c+'"></i>';b.onclick=()=>{k=i;paint()};$('colors').append(b)})
+function paint(){
+const dark=$('night').checked,a=rgb(colors[k]),bases=(dark?['101218','171a22']:['f6f6f7','ffffff']).map(rgb),score=x=>Math.min(...bases.map(b=>ratio(x,b)))
+let t=a;for(let n=1;score(t)<4.55&&n<=100;n++)t=a.map(x=>Math.round(x+((dark?255:0)-x)*n/100))
+$('chat').classList.toggle('dark',dark);$('chat').style.setProperty('--accent','#'+colors[k]);$('chat').style.setProperty('--text','rgb('+t+')')
+Array.from($('colors').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===k))
+$('ratio').textContent=names[k]+' · 小字最低对比度 '+score(a).toFixed(2)+' → '+score(t).toFixed(2)+'∶1'
+$('status').textContent='版本 '+(v+1)+' 已选中'}
+function render(){const r=$('reply');r.textContent=['“写给明天的我。”他把信放进旧铁盒，指了指窗外的灯塔。“每天涨潮之前，我都要提醒自己一件事。”','“寄给最后一个离岛的人。”他把信封翻过来，背面画着一条从灯塔通往码头的小路。'][v];r.classList.remove('enter');void r.offsetWidth;r.classList.add('enter');$('prev').disabled=!v;$('next').disabled=!!v;$('count').textContent=(v+1)+' / 2';paint()}
+$('prev').onclick=()=>{v=0;render()};$('next').onclick=()=>{v=1;render()};$('night').onchange=paint;$('reduce').onchange=()=>document.body.classList.toggle('reduce',$('reduce').checked)
+$('fold').onclick=()=>{let n=$('notes');n.hidden=!n.hidden;$('fold').setAttribute('aria-expanded',!n.hidden);$('fold').textContent=n.hidden?'查看上下文':'收起上下文'};render()
+</script></html>

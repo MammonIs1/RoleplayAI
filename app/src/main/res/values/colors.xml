@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#E05D4B</color>
+    <!-- P3-17：与 RColors 画布同值，窗口背景防冷启动闪色。 -->
+    <color name="light_canvas">#FFF6F6F7</color>
+    <color name="dark_canvas">#FF101218</color>
+</resources>

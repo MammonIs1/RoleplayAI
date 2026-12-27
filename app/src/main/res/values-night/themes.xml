@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- P3-17：夜间窗口背景与深色画布一致。 -->
+    <style name="Theme.RoleplayAI" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/dark_canvas</item>
+    </style>
+</resources>

@@ -1,0 +1,53 @@
+package ai.roleplay.domain.context
+
+import ai.roleplay.core.model.SpeakerType
+import ai.roleplay.domain.provider.ChatMessage
+import ai.roleplay.domain.repo.MessageStore
+
+/**
+ * 上下文构建器（docs/message-system.md 第 4 节）。
+ *
+ * 硬约束：**只读**。从当前活跃分支的 branch_messages 读取锁定版本，
+ * 组装模型请求历史；全程不写任何消息/版本/分支数据。
+ * 用户编辑历史消息后，下一次构建自动使用新版本（pin 已更新），
+ * 无需也不得「修复」其他消息。
+ */
+class ContextBuilder(private val store: MessageStore) {
+
+    /** 当前活跃分支的有效历史行（position 升序，排除软删）。 */
+    fun effectiveHistory(conversationId: String): List<ai.roleplay.domain.repo.BranchMessageRow> {
+        val conv = store.getConversation(conversationId) ?: error("conversation not found: $conversationId")
+        val branchId = conv.activeBranchId ?: error("conversation has no active branch: $conversationId")
+        return store.branchMessages(branchId).filter { !it.deleted }.sortedBy { it.position }
+    }
+
+    /**
+     * 构建模型请求历史。
+     * @param upToMessageId 非空时只取该消息**之前**的有效消息（重新生成场景：
+     *                      目标消息本身及其后内容不进入请求）。
+     */
+    fun buildRequestMessages(conversationId: String, upToMessageId: String? = null): List<ChatMessage> {
+        // 批次1：单 JOIN 查询替代逐消息 getVersion+getMessage（N+1 修复）。
+        val conv = store.getConversation(conversationId) ?: error("conversation not found: $conversationId")
+        val branchId = conv.activeBranchId ?: error("conversation has no active branch: $conversationId")
+        val out = mutableListOf<ChatMessage>()
+        for (row in store.branchMessagesWithContent(branchId)) {
+            if (upToMessageId != null && row.messageId == upToMessageId) break
+            val content = row.content ?: continue // 防御：孤儿行（版本/消息缺失）跳过，不再直接 error
+            val speakerType = row.speakerType?.let { runCatching { SpeakerType.valueOf(it) }.getOrNull() } ?: SpeakerType.USER
+            out += ChatMessage(
+                role = roleOf(speakerType),
+                content = content,
+                speakerId = row.speakerId,
+                pinned = row.locked, // T-LOCK：锁定消息裁剪时最高保留
+            )
+        }
+        return out
+    }
+
+    private fun roleOf(t: SpeakerType): String = when (t) {
+        SpeakerType.USER -> "user"
+        SpeakerType.SYSTEM -> "system"
+        else -> "assistant"
+    }
+}
