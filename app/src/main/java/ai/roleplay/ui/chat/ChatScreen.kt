@@ -86,6 +86,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 
+/** A1-P1-1：会话内搜索命中（VM→UI）。 */
+data class SearchHit(val messageId: String, val position: Int, val isUser: Boolean, val snippet: String)
+
 data class ChatUiMessage(
     val id: String, val content: String, val isUser: Boolean,
     val speakerType: SpeakerType, val speakerName: String? = null,
@@ -223,19 +226,20 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     }}
 
     /** T-PERF：加载更早一页历史（prepend 到列表头部）。 */
-    fun loadOlderHistory() { viewModelScope.launch {
-        withContext(Dispatchers.IO) {
-            val conv = container.messageStore.getConversation(conversationId) ?: return@withContext
-            val branchId = conv.activeBranchId ?: return@withContext
-            val newFloor = (historyFloor - HISTORY_PAGE).coerceAtLeast(0)
-            val older = container.messageStore.branchMessagesWithContent(branchId, newFloor)
-                .filter { it.position <= historyFloor }
-                .map { row -> mapRow(row) }
-            historyFloor = newFloor
-            _hasOlder.value = historyFloor > 0
-            _messages.value = older + _messages.value
-        }
-    } }
+    fun loadOlderHistory() { viewModelScope.launch { withContext(Dispatchers.IO) { loadOlderFloorStep() } } }
+
+    /** A1-P1-1：载入一页旧历史（手动加载与搜索命中 reveal 共用）；须在 IO 上下文调用。 */
+    private suspend fun loadOlderFloorStep() {
+        val conv = container.messageStore.getConversation(conversationId) ?: return
+        val branchId = conv.activeBranchId ?: return
+        val newFloor = (historyFloor - HISTORY_PAGE).coerceAtLeast(0)
+        val older = container.messageStore.branchMessagesWithContent(branchId, newFloor)
+            .filter { it.position <= historyFloor }
+            .map { row -> mapRow(row) }
+        historyFloor = newFloor
+        _hasOlder.value = historyFloor > 0
+        _messages.value = older + _messages.value
+    }
 
     private fun mapRow(row: ai.roleplay.domain.repo.BranchMessageFullRow): ChatUiMessage {
         val speakerType = row.speakerType?.let { runCatching { SpeakerType.valueOf(it) }.getOrNull() } ?: SpeakerType.USER
@@ -550,6 +554,44 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         if (text.isEmpty()) container.draftCache.remove(conversationId)
         else container.draftCache[conversationId] = text
     }
+
+    // ---- A1-P1-1 会话内搜索（DB 级全分支，不限于已加载窗口）----
+    private val _searchHits = MutableStateFlow<List<SearchHit>>(emptyList())
+    val searchHits = _searchHits.asStateFlow()
+
+    fun searchInConversation(query: String) { viewModelScope.launch {
+        val q = query.trim()
+        if (q.isEmpty()) { _searchHits.value = emptyList(); return@launch }
+        val hits = withContext(Dispatchers.IO) {
+            runCatching {
+                val conv = container.messageStore.getConversation(conversationId)
+                val bid = conv?.activeBranchId
+                if (bid == null) emptyList() else container.messageStore.searchMessages(bid, q, 200).map { row ->
+                    SearchHit(row.messageId, row.position, row.speakerType == "USER", snippetAround(row.content, q))
+                }
+            }.getOrDefault(emptyList())
+        }
+        _searchHits.value = hits
+    } }
+
+    private fun snippetAround(content: String, q: String): String {
+        val idx = content.indexOf(q, ignoreCase = true)
+        if (idx < 0) return content.replace("\n", " ").take(60)
+        val start = (idx - 20).coerceAtLeast(0)
+        val end = (idx + q.length + 40).coerceAtMost(content.length)
+        return (if (start > 0) "…" else "") + content.substring(start, end).replace("\n", " ") + (if (end < content.length) "…" else "")
+    }
+
+    /** A1-P1-1：命中未加载时逐页载入旧历史直至覆盖（最多 10 轮防死循环）；跳转由 UI pendingJumpId 机制驱动。 */
+    fun revealSearchHit(hit: SearchHit) { viewModelScope.launch {
+        withContext(Dispatchers.IO) {
+            var rounds = 0
+            while (hit.position <= historyFloor && historyFloor > 0 && rounds < 10) {
+                loadOlderFloorStep()
+                rounds++
+            }
+        }
+    } }
     /** T-LOCK：切换消息锁定（裁剪最高保留）。 */
     fun toggleLock(messageId: String) { viewModelScope.launch { withContext(Dispatchers.IO) {
         val branchId = container.messageStore.getConversation(conversationId)?.activeBranchId ?: return@withContext
@@ -1108,7 +1150,9 @@ fun ChatScreen(
     // T-FOLDSYS F2：消息内搜索
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var searchMatches by remember { mutableStateOf<List<Int>>(emptyList()) }
+    // A1-P1-1：DB 级全分支搜索命中（不再限已加载窗口）
+    val searchHits by vm.searchHits.collectAsStateWithLifecycle()
+    var pendingJumpId by remember { mutableStateOf<String?>(null) }
     var searchCursor by remember { mutableStateOf(0) }
     var highlightedMsgId by remember { mutableStateOf<String?>(null) }
     // T-UNIMsg：锚定菜单——记录气泡窗口坐标，长按时就近弹出（替代底部 BottomSheet）
@@ -1132,19 +1176,46 @@ fun ChatScreen(
     val scrollScope = rememberCoroutineScope()
     var followBottom by remember { mutableStateOf(true) }
     // T-FOLDSYS F2：搜索匹配与跳转
-    LaunchedEffect(searchQuery, messages.size) {
-        val q = searchQuery.trim()
-        searchMatches = if (q.isEmpty()) emptyList() else messages.indices.filter { messages[it].content.contains(q, ignoreCase = true) }
+    // A1-P1-1：键入 300ms 防抖 → DB 全分支搜索
+    LaunchedEffect(searchQuery) {
+        kotlinx.coroutines.delay(300)
+        vm.searchInConversation(searchQuery)
         searchCursor = 0
     }
-    LaunchedEffect(searchCursor, searchMatches) {
-        val m = searchMatches.getOrNull(searchCursor) ?: return@LaunchedEffect
+    // 消息 index → LazyColumn item index（含日期分隔项偏移——修复原 leading+m 未算分隔线的错位隐患）
+    fun searchJumpTo(messageId: String) {
+        val m = messages.indexOfFirst { it.messageId == messageId }
+        if (m < 0) return
+        var seps = 0
+        for (k in 0..m) {
+            val dk = dayKeyOf(messages[k].time)
+            val prev = if (k == 0) -2L else dayKeyOf(messages[k - 1].time)
+            if (dk != prev) seps++
+        }
         val leading = (if (loading) 1 else 0) +
             (if (!loading && messages.isEmpty() && !isGenerating) 1 else 0) +
             (if (hasOlder) 1 else 0)
         followBottom = false
-        scrollScope.launch { listState.scrollToItem((leading + m).coerceAtLeast(0)) }
-        highlightedMsgId = messages.getOrNull(m)?.id
+        scrollScope.launch { listState.scrollToItem((leading + m + seps).coerceAtLeast(0)) }
+        highlightedMsgId = messages[m].id
+    }
+    LaunchedEffect(searchCursor, searchHits) {
+        val hit = searchHits.getOrNull(searchCursor) ?: return@LaunchedEffect
+        followBottom = false
+        if (messages.any { it.messageId == hit.messageId }) {
+            searchJumpTo(hit.messageId)
+        } else {
+            // 命中在已加载窗口外 → 先载入旧页，pendingJumpId 驱动到位后跳转
+            pendingJumpId = hit.messageId
+            vm.revealSearchHit(hit)
+        }
+    }
+    LaunchedEffect(pendingJumpId, messages) {
+        val id = pendingJumpId ?: return@LaunchedEffect
+        if (messages.any { it.messageId == id }) {
+            searchJumpTo(id)
+            pendingJumpId = null
+        }
     }
     LaunchedEffect(highlightedMsgId) {
         if (highlightedMsgId != null) { kotlinx.coroutines.delay(2000); highlightedMsgId = null }
@@ -1214,17 +1285,18 @@ fun ChatScreen(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        if (searchMatches.isEmpty()) "0/0" else "${searchCursor + 1}/${searchMatches.size}",
+                        // A1-P1-1：DB 级命中计数（全分支，含未加载历史）
+                        if (searchHits.isEmpty()) "0/0" else "${searchCursor + 1}/${searchHits.size}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    IconButton(onClick = { if (searchMatches.isNotEmpty()) searchCursor = (searchCursor - 1 + searchMatches.size) % searchMatches.size }) {
+                    IconButton(onClick = { if (searchHits.isNotEmpty()) searchCursor = (searchCursor - 1 + searchHits.size) % searchHits.size }) {
                         Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上一条", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = { if (searchMatches.isNotEmpty()) searchCursor = (searchCursor + 1) % searchMatches.size }) {
+                    IconButton(onClick = { if (searchHits.isNotEmpty()) searchCursor = (searchCursor + 1) % searchHits.size }) {
                         Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "下一条", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = { searchActive = false; searchQuery = ""; highlightedMsgId = null }) {
+                    IconButton(onClick = { searchActive = false; searchQuery = ""; highlightedMsgId = null; vm.searchInConversation("") }) {
                         Icon(Icons.Filled.Close, contentDescription = "关闭搜索", modifier = Modifier.size(18.dp))
                     }
                 }

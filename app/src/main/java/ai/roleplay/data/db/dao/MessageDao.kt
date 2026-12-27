@@ -83,6 +83,20 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE id NOT IN (SELECT messageId FROM branch_messages)")
     fun orphanMessages(): List<MessageEntity>
 
+    // A1-P1-1：分支级消息搜索（会话内查找；LIKE 通配符由调用方转义，ESCAPE '\'）
+    @Query(
+        """
+        SELECT bm.messageId AS messageId, bm.position AS position, m.speakerType AS speakerType, mv.content AS content
+        FROM branch_messages bm
+        JOIN messages m ON m.id = bm.messageId
+        JOIN message_versions mv ON mv.id = bm.versionId
+        WHERE bm.branchId = :bid AND bm.deleted = 0 AND mv.content LIKE '%' || :q || '%' ESCAPE '\\'
+        ORDER BY bm.position DESC
+        LIMIT :limit
+        """
+    )
+    fun searchMessageRows(bid: String, q: String, limit: Int): List<ai.roleplay.domain.repo.SearchHitRow>
+
     @Query("SELECT COUNT(*) FROM messages")
     fun messageCount(): Int
 

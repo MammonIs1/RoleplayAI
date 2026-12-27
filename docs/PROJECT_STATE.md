@@ -1,7 +1,7 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-28 07:40（第 7 轮：**A1-P0-4 完成**（Enter=换行+按会话草稿）；基线 175 测）
+> 最后更新：2026-12-28 07:55（第 8 轮：**A1-P1-1 会话内搜索完成**（DB 级全分支+未加载自动载入+分隔线错位修复）；基线 175 测）
 >
 > **Git 仓库**：https://github.com/MammonIs1/RoleplayAI.git（main 分支，664 文件，HEAD=2f2dd7f 已推送验证）。
 > ⚠️ **仓库为 SHA-256 对象格式**（远程初始提交即 sha256）——切勿用 sha1 重新 init，否则算法不匹配无法推送。
@@ -41,7 +41,7 @@
 ## 下一批任务（按优先级）
 
 1. ~~A1-P0-4~~ ✅（0735）：Enter=换行（ImeAction.None，裁决理由记录在码）+ AppContainer.draftCache 按会话草稿（跨导航/切会话；发送即清；rememberSaveable 兜底进程死亡）+ maxLines=4 内滚（已有）
-2. **A1-P1-1**：会话内搜索（跨消息；已有消息内搜索）
+2. ~~A1-P1-1~~ ✅（0750）：会话内搜索升级——DB 级全分支搜索（MessageStore.searchMessages 三实现+LIKE 转义+Room KSP 验证）；命中未加载窗口自动逐页载入（revealSearchHit≤10 轮）+pendingJumpId 跳转；顺带修复日期分隔项导致的搜索跳转索引错位隐患；300ms 防抖
 3. W0-12 取消单测补齐
 4. A1-P1-2/P1-3：工具状态条 / 推理折叠收尾
 5. W1 前置 A-4：ChatScreen god screen 拆分

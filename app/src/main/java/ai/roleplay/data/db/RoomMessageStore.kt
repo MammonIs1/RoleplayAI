@@ -163,6 +163,12 @@ class RoomMessageStore(
         dao.versionsOf(messageId).map { it.toRow() }
 
     // ---- 分支有效历史 ----
+    override fun searchMessages(branchId: String, query: String, limit: Int): List<ai.roleplay.domain.repo.SearchHitRow> {
+        // LIKE 通配符转义（用户输入 % _ \ 不作为模式）
+        val escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return dao.searchMessageRows(branchId, escaped, limit)
+    }
+
     override fun findOrphanMessages(): List<MessageRow> = dao.orphanMessages().map {
         MessageRow(
             id = it.id, conversationId = it.conversationId, speakerId = it.speakerId,

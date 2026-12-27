@@ -116,6 +116,13 @@ class InMemoryMessageStore : MessageStore {
         versions.values.filter { it.messageId == messageId }
 
     // ---- 分支有效历史 ----
+    override fun searchMessages(branchId: String, query: String, limit: Int): List<SearchHitRow> =
+        branchMessagesWithContent(branchId)
+            .filter { (it.content ?: "").contains(query, ignoreCase = true) }
+            .sortedByDescending { it.position }
+            .take(limit)
+            .map { SearchHitRow(it.messageId, it.position, it.speakerType, it.content ?: "") }
+
     override fun findOrphanMessages(): List<MessageRow> {
         val inBranch = branchRows.values.flatten().map { it.messageId }.toSet()
         return messages.values.filter { it.id !in inBranch }

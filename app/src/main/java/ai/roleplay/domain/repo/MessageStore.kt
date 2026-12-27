@@ -13,6 +13,14 @@ import ai.roleplay.core.model.VersionSource
  * - branch_messages 锁定 (message_id, version_id)；
  * - 删除为软删（deleted 标记），支持撤销。
  */
+/** 消息级搜索命中行（A1-P1-1 会话内搜索，全分支）。 */
+data class SearchHitRow(
+    val messageId: String,
+    val position: Int,
+    val speakerType: String?,
+    val content: String,
+)
+
 interface MessageStore {
     // ---- 会话 ----
     fun createConversation(row: ConversationRow)
@@ -63,6 +71,9 @@ interface MessageStore {
     /** 追加到分支末尾，返回新 position。 */
     /** 孤儿消息：有消息/版本行但无任何分支行（历史 REPLACE+CASCADE 缺陷遗留，W0-09 已修根因）。 */
     fun findOrphanMessages(): List<MessageRow>
+
+    /** A1-P1-1：分支级消息搜索（LIKE 全文；调用方负责转义通配符）。 */
+    fun searchMessages(branchId: String, query: String, limit: Int = 200): List<SearchHitRow>
 
     fun appendToBranch(branchId: String, messageId: String, versionId: String): Int
     /** 在指定 position 插入（原位置及之后整体后移）。 */
