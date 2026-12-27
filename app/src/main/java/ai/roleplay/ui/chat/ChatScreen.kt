@@ -1289,7 +1289,7 @@ fun ChatScreen(
                         shown,
                         onRegenerate = if (!msg.isUser) ({ vm.regenerateMessage(msg.messageId) }) else null,
                         // 批次2：仅最后一条完整 AI 回复常驻动作行（避免列表密集）；重生成中隐藏。
-                        showActions = msg.id == lastAiId && !msg.isUser && regeneratingId == null,
+                        showActions = !msg.isUser && regeneratingId != msg.messageId, // A1-P0-1【O】：动作行每条 AI 消息常驻（ChatGPT 实机核验）
                         onCopy = { clipboard.setText(AnnotatedString(msg.content)) },
                         onContinue = if (!msg.isUser) ({ vm.continueGeneration(msg.messageId) }) else null,
                         onOpenCanvas = if (!msg.isUser) ({ onOpenCanvas(msg.messageId) }) else null,
@@ -1336,7 +1336,8 @@ fun ChatScreen(
             lastDeleted?.let { Row(Modifier.fillMaxWidth().padding(horizontal = RSpacing.screenH), verticalAlignment = Alignment.CenterVertically) { Text("已删除 1 条消息", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f)); TextButton(onClick = { vm.undoDelete() }) { Text("撤销") } } }
             // ChatGPT 模式：上滑离开底部时显示「回到底部」。
             if (!followBottom && itemCount > 3) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = RSpacing.screenH), horizontalArrangement = Arrangement.End) {
+                // A1-P0-3【O 实机】：ChatGPT 回到底部按钮=输入条上方水平居中（原靠右为无意识默认，现对齐实机证据）
+                Row(Modifier.fillMaxWidth().padding(horizontal = RSpacing.screenH), horizontalArrangement = Arrangement.Center) {
                     FilledTonalIconButton(onClick = {
                         followBottom = true
                         scrollScope.launch { listState.scrollToItem(itemCount - 1) }
@@ -1477,6 +1478,15 @@ fun ChatScreen(
                 color = MaterialTheme.colorScheme.surface,
             ) {
                 Column(Modifier.width(224.dp)) {
+                    // A1-P0-2【O 实机】：菜单首行消息时间戳（ChatGPT 两种面板均带）
+                    if (msg.time > 0) {
+                        Text(
+                            relativeTime(msg.time) + " · " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(msg.time)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
                     MenuRow(Icons.Filled.ContentCopy, "复制", { clipboard.setText(AnnotatedString(msg.content)); menuFor = null; menuAnchor = null })
                     MenuRow(Icons.Filled.Edit, "编辑", { editFor = msg; menuFor = null; menuAnchor = null })
                     if (!msg.isUser && !msg.partial) MenuRow(Icons.Filled.Refresh, "重新生成", { vm.regenerateMessage(msg.messageId); menuFor = null; menuAnchor = null })
@@ -1771,11 +1781,12 @@ private fun Bubble(
     }
     // 批次2：最后一条 AI 消息常驻动作行（ChatGPT 式：复制/重新生成/继续）。
     if (showActions && !msg.isUser) {
-        Row(Modifier.fillMaxWidth().padding(start = if (msg.isUser) 2.dp else 32.dp, top = 2.dp), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
-            if (onCopy != null) ActionChip(Icons.Filled.ContentCopy, "复制", onCopy)
-            if (onRegenerate != null) ActionChip(Icons.Filled.Refresh, "重新生成", onRegenerate)
-            if (onContinue != null) ActionChip(Icons.Filled.PlayArrow, "继续", onContinue)
-            if (onOpenCanvas != null) ActionChip(Icons.Filled.OpenInNew, "画布", onOpenCanvas) // 画布 T1 入口
+        // A1-P0-1【O 实机】：ChatGPT 动作行=图标化紧凑行（左起、间距~45dp），每条 AI 消息常驻
+        Row(Modifier.fillMaxWidth().padding(start = 30.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onCopy != null) ActionIconButton(Icons.Filled.ContentCopy, "复制", onCopy)
+            if (onRegenerate != null) ActionIconButton(Icons.Filled.Refresh, "重新生成", onRegenerate)
+            if (onContinue != null) ActionIconButton(Icons.Filled.PlayArrow, "继续生成", onContinue)
+            if (onOpenCanvas != null) ActionIconButton(Icons.Filled.OpenInNew, "在画布中打开", onOpenCanvas)
         }
     }
     }
@@ -1783,14 +1794,14 @@ private fun Bubble(
 
 // 批次2：常驻动作行的紧凑按钮。
 @Composable
-private fun ActionChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = RSpacing.x1, vertical = 0.dp),
-    ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(3.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ActionIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(34.dp)) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(17.dp),
+        )
     }
 }
 

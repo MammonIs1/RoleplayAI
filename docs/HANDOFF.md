@@ -1,9 +1,9 @@
 # 会话交接说明（新会话接手用）
 
-> ## ⚡ 恢复信息（2026-12-28 06:50，第 5 轮）
-> **Git**：github.com/MammonIs1/RoleplayAI（main，**sha256 格式勿改**，凭据 ~/.git-credentials 仓库外）；自主推送政策生效中。
-> **基线**：175 单测全绿；W0 ✅×14/14 除 W0-12（🔶缺取消单测）外全部完成并验证。详见 PROJECT_STATE.md（首选恢复入口）。
-> **下一步**：A1/A2 研究整合 → W0-12 取消单测 → A-4 ChatScreen 拆分 → W0-03。
+> ## ⚡ 恢复信息（2026-12-28 07:20，第 6 轮）
+> **Git**：github.com/MammonIs1/RoleplayAI（main，**sha256 格式勿改**，凭据 ~/.git-credentials 仓库外）；自主推送生效中。
+> **基线**：175 单测全绿；W0 台账 13/14（W0-12 缺取消单测）；A1/A2 研究整合完成（MASTER_TASKS §3.8-G），ChatGPT 对齐 P0×3 已落地（动作行常驻图标化/菜单时间戳/回底居中）。
+> **下一步**：A1-P0-4（Enter 换行+草稿保留）→ P1-1 会话内搜索 → W0-12 单测 → P1-2/3 → A-4 拆分。
 > **红线**：D7（REPLACE+CASCADE）/D8（mikepenz 边界）。
 
 
