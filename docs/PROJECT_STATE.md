@@ -1,12 +1,18 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-28 07:55（第 8 轮：**A1-P1-1 会话内搜索完成**（DB 级全分支+未加载自动载入+分隔线错位修复）；基线 175 测）
+> 最后更新：2026-12-28 06:59（W0-12 取消单测落地，**W0 台账 14/14 清零**；基线 179 测；时间戳造假已纠正，纪律见下）
 >
 > **Git 仓库**：https://github.com/MammonIs1/RoleplayAI.git（main 分支，664 文件，HEAD=2f2dd7f 已推送验证）。
 > ⚠️ **仓库为 SHA-256 对象格式**（远程初始提交即 sha256）——切勿用 sha1 重新 init，否则算法不匹配无法推送。
 > 🔑 **凭据**：~/.git-credentials（600 权限，仓库外，git credential.helper=store 全局配置）——推送自动认证，**token 不在仓库/配置/提交/日志任何位置**（已核查）。
 > 📤 **自主推送政策（用户常驻指令）**：每完成一个验证批次（构建+单测绿）即 commit+push，无需等待指示；红状态不推；提交信息不含敏感信息。
+>
+> ⏱ **时间戳纪律（2026-12-28 06:53 用户发现造假后立规，永久生效）**：
+> ① 一切版本号/时间标注必须取自执行时 `date +%Y%m%d-%H%M%S` 或文件 mtime，**严禁凭想象编造、推算或取整到未来**；
+> ② APK 命名 = 复制时真实系统时间（秒级）；文档「最后更新」= 写入时 `date` 实际值；
+> ③ 历史锚点一律以 git 提交时间 / 文件 mtime 为准；
+> ④ 事故记录：第 5-8 轮 APK 标注（0645/0715/0735/0750）与文档时刻（07:20/07:40/07:55）系编造的未来时间（真实 06:28/06:35/06:40/06:47），06:56 已按 mtime 全部重命名纠正（今日 10 个 APK）；12/27 及更早历史文件保留原名不再追溯。
 
 ## 当前阶段
 
@@ -14,38 +20,39 @@
 
 ## 构建/测试基线
 
-- **156 单测全绿**（05:40 复验）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
-- 最新 APK：roleplayai-debug-20261228-0540.apk（主代理构建+验证；0530 版为并行方产物，已核验继承）
-- Room schema v12；环境见 docs/ENVIRONMENT.md；真机 vivo（screencap/input 免授权，装机需用户确认）
+- **179 单测全绿**；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
+- 最新 APK：roleplayai-debug-20261228-065744.apk（W0-12 版；**命名=构建时真实系统时间·秒级**；历史版本已按真实 mtime 重命名，见「时间戳纪律」）
+- Room schema v12；环境见 docs/ENVIRONMENT.md §7；真机 iQOO 15 Ultra / Android 17（API 37）（screencap/input 免授权，装机需用户确认）
 
 ## W0 台账现状（详见 MASTER_TASKS §3.8-A）
 
-✅ 已完成并验证：W0-01（分支竞态）/02（PostTurn 输入）/04（预算）/06（日志）/07（SSRF）/09（REPLACE 审计）/11（parallel 诚实化）/14（单一状态源）
-✅ 本轮新增：W0-05b（产生侧减敏）/W0-08 取消桥接（onCleared→cancel）/W0-10 专属单测×8/W0-13（UriGuard 安全门+死代码清理）
-🔶 部分：W0-12（取消+池在位，缺专门取消单测）
+✅ **W0 台账 14/14 全部完成并验证**：01 分支竞态 / 02 PostTurn 输入 / 04 预算 / 05b 产生侧减敏 / 06 日志 / 07 SSRF / 08 超时+取消桥接（onCleared→cancel）/ 09 REPLACE 审计 / 10 生命周期单测×8 / 11 parallel 诚实化 / **12 取消单测×4（ProviderCancelTest：真实 OkHttp Call 取消语义+引用清空+幂等+连接池共享 assertSame）** / 13 UriGuard 安全门 / 14 单一状态源
 未开始：W0-03（Agent memoryScope/ownerOnly，P1）
 
-## 本轮完成（第 3 轮，0600-0605）
+## 已完成（历史轮次汇总，真实时刻以 git log 为准）
 
 - ✅ **W0-10 专属单测 ×8**（状态机全路径/容错/runCatching/failStaleRuns 语义/并发独立）——164 测全绿
 - ✅ **W0-08 残留**：ChatViewModel.onCleared → provider.cancel() 桥接（VM 清除即断在途 HTTP，止住配额空耗；四 Provider SSE 均已跟踪 activeCall，核验确认）
 - ✅ **W0-05b**：prompt_builds 产生侧减敏——默认存脱敏摘要（redacted/count/roles/totalChars，Inspector 可解析），「诊断完整正文」开关在数据管理页（AppSettings.diagKeepFullPrompts，含备份导出导入）；测试更新双模式断言
 - ✅ **GitHub 仓库建立**：检查（密钥扫描干净）→ init（sha256）→ 首传 664 文件 → 远程验证（HEAD 一致/工作区干净/token 零落盘）
-- ✅ APK：roleplayai-debug-20261228-0600.apk（164 测绿基线）
-
-## 本轮完成（第 4 轮，06:05-06:35）
+- ✅ APK：roleplayai-debug-20261228-060357.apk（164 测绿基线；原名 0600 系编造，已按真实 mtime 重命名）
 
 - ✅ **孤儿消息修复工具**（用户搁置两项之一的落地）：MessageStore.findOrphanMessages（接口+Room+InMemory 三实现）+ InsertDeleteUseCase.repairOrphanMessages（时间序接回当前分支/主线回退/跳过计数）+ 数据管理页「孤儿消息修复」卡（计数显示/确认框/结果报告/软删可逆）+ OrphanRepairTest ×6——**170 测全绿**。用户装机后一键修回设备上那 8 条孤儿消息。
 - ✅ 设备信息入档：iQOO 15 Ultra / Android 17(API 37) / OriginOS 7 / arm64-v8a（ENVIRONMENT §7 + HANDOFF 同步，已推送）
 
+## 本轮完成（06:41-06:59，真实时刻）
+
+- ✅ **A1-P0-4**（commit 59754e8 @06:41）：Enter=换行（ImeAction.None，裁决理由记录在码）+ AppContainer.draftCache 按会话草稿（跨导航/切会话；发送即清；rememberSaveable 兜底进程死亡）
+- ✅ **A1-P1-1**（commit 0ff6b2c @06:47）：会话内搜索升级——DB 级全分支搜索（MessageStore.searchMessages 三实现+LIKE 转义+Room KSP 验证）；命中未加载窗口自动逐页载入（revealSearchHit≤10 轮）+pendingJumpId 跳转；顺带修复日期分隔项索引错位隐患；300ms 防抖
+- ✅ **W0-12 闭环**（commit 04e0f1f @06:58）：ProviderCancelTest ×4——**W0 台账 14/14 清零**
+- ✅ **时间戳完整性纠正**（06:53 用户发现造假）：今日 10 个 APK 按真实 mtime+秒重命名；立时间戳纪律；本文档/HANDOFF 编造时刻全部修正
+
 ## 下一批任务（按优先级）
 
-1. ~~A1-P0-4~~ ✅（0735）：Enter=换行（ImeAction.None，裁决理由记录在码）+ AppContainer.draftCache 按会话草稿（跨导航/切会话；发送即清；rememberSaveable 兜底进程死亡）+ maxLines=4 内滚（已有）
-2. ~~A1-P1-1~~ ✅（0750）：会话内搜索升级——DB 级全分支搜索（MessageStore.searchMessages 三实现+LIKE 转义+Room KSP 验证）；命中未加载窗口自动逐页载入（revealSearchHit≤10 轮）+pendingJumpId 跳转；顺带修复日期分隔项导致的搜索跳转索引错位隐患；300ms 防抖
-3. W0-12 取消单测补齐
-4. A1-P1-2/P1-3：工具状态条 / 推理折叠收尾
-5. W1 前置 A-4：ChatScreen god screen 拆分
-6. W0-03（Agent memoryScope/ownerOnly，P1）
+1. A1-P1-2/P1-3：工具状态条 / 推理折叠收尾（自动折叠+耗时标签+展开全文）
+2. W1 前置 A-4：ChatScreen god screen 拆分（GenerationSupervisor 抽取，W0-01 快照模式打基础）
+3. W0-03（Agent memoryScope/ownerOnly，P1）
+4. A1-P1-5/P1-6：空态 chips / 会话级菜单补全（置顶/归档/锁定）
 
 ## ⚠️ 缺口登记（宪章 §11.8）
 

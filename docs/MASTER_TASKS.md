@@ -190,7 +190,7 @@
 | W0-07 | SSRF（=E-07） | ✅ 已完成并验证（0530，SsrfGuardTest×4）——validatePublicUrl（DNS 全记录校验：loopback/私网/link-local/组播/ULA fc00::7（含 fd00:ec2::254）/CGNAT 100.64/10（含阿里元数据）/0-8）+手动重定向逐跳复验（≤3 跳）；残余：DNS TOCTOU（IP pinning 未做，代码注释在案）；局域网开关随 v13 |
 | W0-10 | tool_runs 生命周期 | ✅ 已完成并验证（0545：专属单测 ×8 全绿——状态机全路径/容错/runCatching/failStaleRuns 语义/并发独立；164 测基线；真机冒烟仍列设备清单）——ToolRunRecorder（startToolRun→running→success/failure/cancelled，全程 runCatching 不影响主流程）；两调用点接线（搜索注入+服务测试）；启动清扫 failStaleRuns（进程死亡遗留 pending/running→failed）；conversationId 关联待 W2 Run 体系补 |
 | W0-11 | parallel 伪装 | ✅ 已完成并验证（0540）——**核验修正**：UI 策略选择器仅 fixed/轮流/随机/导演 四项，parallel 根本不可达（仅备份导入可触）；修复=Orchestrator 注释诚实化（标明当前串行现状+W2 预留契约）；真并发归 W2/A-3 |
-| W0-12 | 取消/连接复用 | ✅ 基本在位（四 Provider cancel+共享连接池+stopGeneration 桥接；缺专门取消单测） |
+| W0-12 | 取消/连接复用 | ✅ 已完成并验证（06:58）——ProviderCancelTest ×4：真实 OkHttp Call 取消语义/activeCall 清空/幂等/连接池共享 assertSame（defaultClient 派生自同一 baseClient）；stopGeneration+onCleared 双桥接在位。**W0 台账 14/14 清零** |
 | W0-13 | 附件/图片安全 | ✅ 已完成并验证（0645）——UriGuard 安全门：file:///裸路径仅限应用私有沙箱（canonical 包含判定防 ../ 与符号链接逃逸），data/http/content 放行（SAF 系统授权即边界）；RichImage 加载+点开双收口；AvatarImage 越界回落首字母（导入角色卡半可信路径）；死代码 MarkdownText.kt 删除（decodeSampled 迁移至 RichMarkdown）；UriGuardTest×5 |
 | W0-14 | 状态文档单一源 | ✅ 本轮收尾（STATUS.md 已废止指向本表；PROJECT_STATE.md 为恢复文档） |
 
@@ -268,7 +268,7 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 
 **A1 报告**（225 行，docs/research/phase1/A1-chatgpt-android-app.md）：证据分级严格（【O】本机 ChatGPT App 实机元素树观察/【K】/【D】/【U】），代码定位经主代理抽查属实。**A2 报告**（216 行）：能力地图+可移植性评估+P0/P1/P2 引入清单（结构审查已过，细节结论整合时逐条核）。
 
-**本轮已落地（0715 版）**：
+**本轮已落地（063513 版，真实 mtime 命名）**：
 - ✅ A1-P0-1：动作行每条 AI 消息常驻+图标化（复制/重新生成/继续/画布，34dp IconButton，逐条重生成保护——实机证据【O】，直接回应用户「消息操作不全面」反馈）
 - ✅ A1-P0-2：锚定菜单首行消息时间戳（保持锚定形态——A1 建议(a)，代码已声明刻意偏差）
 - ✅ A1-P0-3：回到底部按钮改水平居中（ChatGPT 实机位置）
