@@ -40,6 +40,11 @@ interface MessageStore {
     fun renameConversation(conversationId: String, title: String)
     /** P2-12：归档/取消归档。 */
     fun setArchived(conversationId: String, archived: Boolean)
+
+    /** P1-6：会话级设置标志（settingsJson 键）——pinned/locked 等；默认 false。 */
+    fun getConversationFlag(conversationId: String, key: String): Boolean
+
+    fun setConversationFlag(conversationId: String, key: String, value: Boolean)
     /**
      * P2-12：级联删除会话——消息版本、分支排列、统计一并清理。
      * 实现方须保证原子性（Room 实现应在事务内执行）。
@@ -105,6 +110,8 @@ data class ConversationRow(
     val characterIdsJson: String = "[]",
     val orchestratorPolicy: String = "fixed",
     val promptPresetId: String? = null,
+    /** T-CONFARCH/P1-6：会话级设置 JSON（pinned/locked/工具开关等；默认 {}）。 */
+    val settingsJson: String = "{}",
     val updatedAt: Long = 0,
 )
 

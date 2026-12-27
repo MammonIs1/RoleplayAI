@@ -63,6 +63,19 @@ class InMemoryMessageStore : MessageStore {
         conversations[conversationId] = c.copy(archived = archived)
     }
 
+    // ---- P1-6：会话级设置标志 ----
+    override fun getConversationFlag(conversationId: String, key: String): Boolean {
+        val c = conversations[conversationId] ?: return false
+        return runCatching { org.json.JSONObject(c.settingsJson).optBoolean(key, false) }.getOrDefault(false)
+    }
+
+    override fun setConversationFlag(conversationId: String, key: String, value: Boolean) {
+        val c = conversations[conversationId] ?: return
+        val obj = runCatching { org.json.JSONObject(c.settingsJson) }.getOrDefault(org.json.JSONObject())
+        obj.put(key, value)
+        conversations[conversationId] = c.copy(settingsJson = obj.toString())
+    }
+
     override fun deleteConversationCascade(conversationId: String) {
         val branchIds = branches.values.filter { it.conversationId == conversationId }.map { it.id }
         branchIds.forEach { branchRows.remove(it) }

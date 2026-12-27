@@ -50,7 +50,7 @@ class RoomMessageStore(
             ConversationRow(
                 it.id, it.title, ConversationMode.valueOf(it.mode),
                 it.activeBranchId, it.archived, it.modelConfigId, it.reasoningLevel,
-                it.temperature, it.titleAuto, it.characterIdsJson, it.orchestratorPolicy, it.promptPresetId,
+                it.temperature, it.titleAuto, it.characterIdsJson, it.orchestratorPolicy, it.promptPresetId, it.settingsJson,
                 it.updatedAt,
             )
         }
@@ -60,7 +60,7 @@ class RoomMessageStore(
             ConversationRow(
                 it.id, it.title, ConversationMode.valueOf(it.mode),
                 it.activeBranchId, it.archived, it.modelConfigId, it.reasoningLevel, it.temperature, it.titleAuto,
-                it.characterIdsJson, it.orchestratorPolicy, it.promptPresetId,
+                it.characterIdsJson, it.orchestratorPolicy, it.promptPresetId, it.settingsJson,
                 it.updatedAt,
             )
         }
@@ -95,6 +95,19 @@ class RoomMessageStore(
 
     override fun setArchived(conversationId: String, archived: Boolean) {
         dao.setArchived(conversationId, archived, clock())
+    }
+
+    // ---- P1-6：会话级设置标志（settingsJson 合并写，不动其他键）----
+    override fun getConversationFlag(conversationId: String, key: String): Boolean {
+        val c = dao.getConversation(conversationId) ?: return false
+        return runCatching { org.json.JSONObject(c.settingsJson).optBoolean(key, false) }.getOrDefault(false)
+    }
+
+    override fun setConversationFlag(conversationId: String, key: String, value: Boolean) {
+        val c = dao.getConversation(conversationId) ?: return
+        val obj = runCatching { org.json.JSONObject(c.settingsJson) }.getOrDefault(org.json.JSONObject())
+        obj.put(key, value)
+        dao.updateSettingsJson(conversationId, obj.toString(), clock())
     }
 
     // P2-12：级联删除在单一事务内完成，避免半删状态。

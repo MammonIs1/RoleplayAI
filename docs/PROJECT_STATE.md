@@ -1,7 +1,7 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-28 07:16（A-4 第一步：GenerationContext 快照类型化落地；基线 184 测）
+> 最后更新：2026-12-28 07:32（A1-P1-6 会话级菜单补全：置顶/锁定零迁移落地；基线 192 测）
 >
 > **Git 仓库**：https://github.com/MammonIs1/RoleplayAI.git（main 分支，664 文件，HEAD=2f2dd7f 已推送验证）。
 > ⚠️ **仓库为 SHA-256 对象格式**（远程初始提交即 sha256）——切勿用 sha1 重新 init，否则算法不匹配无法推送。
@@ -48,15 +48,16 @@
 - ✅ **时间戳完整性纠正**（06:53 用户发现造假）：今日 10 个 APK 按真实 mtime+秒重命名；立时间戳纪律；本文档/HANDOFF 编造时刻全部修正
 - ✅ **A1-P1-3 推理折叠收尾**（2026-12-28 07:10）：①推理结束自动折叠（remember(startExpanded) 重初始化，手动展开态不扰动）②耗时标签「思考过程 · Ns」——VM 实测计量（streamAccept 首 chunk 起点/正文到达定格/仅推理兜底），**历史消息不编造耗时**（无实测就不显示）③展开限高 360dp+卡内滚动（折叠 UX 先例一致）
 - ⏸ **A1-P1-2 工具状态条排 W2**（诚实排期）：当前搜索=手动注入对话框（已有「搜索中…」在途态），**无生成中自动工具调用循环**——ChatGPT 式工具状态条属 W2 Agent Runtime（真 tool-calling）交付物，提前做是空壳
+- ✅ **A1-P1-6 会话级菜单补全**（2026-12-28 07:32）：ConversationRow+settingsJson 领域暴露（**零迁移**——DB 列已在，v13 仍留 W2）；store flag API（Room 合并写+InMemory）；会话列表置顶区排序；长按菜单+置顶/锁定；聊天内锁定只读（隐藏编辑/删除）+顶栏锁标识；ConversationFlagsTest ×5——192 测全绿
 - ✅ **W0-03 Agent 记忆隔离**（2026-12-28 07:22）：buildFor+agentId 参数；ownerOnly 语义裁决记录在码（严格=无主+自己；默认=无主+角色+自己，agent 间互隔离）；runAgentRound 接线 memoryScopeJson（死配置修复）；RoleplayPromptBuilderTest 隔离测试 ×3——187 测全绿
 - ✅ **A-4 第一步**（2026-12-28 07:16）：`domain/generation/GenerationContext` 快照类型落地——capture 冻结会话行（branchId/modelConfigId/reasoningLevel/isGroupRound 派生），autoGenerate/regenerate/continue 三路径绑定（`val conv = ctx.conversation` 最小差分，语义中性）；GenerationContextTest ×5（切分支/改配置不漂移=W0-01 类型级保证）。后续步：GenerationSupervisor 抽取（流式机制+落库编排）→ ChatViewModel 瘦身
 
 ## 下一批任务（按优先级）
 
-1. W1 前置 A-4：ChatScreen god screen 拆分（GenerationSupervisor 抽取，W0-01 快照模式打基础）
-2. W0-03（Agent memoryScope/ownerOnly，P1）
-3. A1-P1-5/P1-6：空态 chips / 会话级菜单补全（置顶/归档/锁定）
-4. A1-P1-4 代码块头栏核对（已有头栏+复制≈达标，低优先）
+1. **A1-P1-5 空态 chips**（RP 语义：最近角色 ≤3 枚垂直居中，点击=绑角/预填不直发——需先加 setCharacterIds 会话绑角方法+开场白交互核查）
+2. W1 前置 A-4 第二步：GenerationSupervisor 抽取（流式缓冲/flush/停止机制→可测类）
+3. A1-P1-4 代码块头栏核对（≈达标，低优先）
+4. P2 池：单会话分享导出/添加到主屏幕
 
 ## ⚠️ 缺口登记（宪章 §11.8）
 

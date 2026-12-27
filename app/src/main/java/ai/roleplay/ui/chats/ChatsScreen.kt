@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Search
@@ -98,7 +100,11 @@ class ChatsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val list = withContext(Dispatchers.IO) {
                 container.messageStore.allConversations() // 全量保留；归档/活跃由 UI 按 showArchived 过滤
-            }
+            }.sortedWith(
+                // P1-6：置顶区在前，组内按 updatedAt 降序（A1-P1-6 钉顶区语义）
+                compareByDescending<ai.roleplay.domain.repo.ConversationRow> { convFlag(it, "pinned") }
+                    .thenByDescending { it.updatedAt }
+            )
             _state.update { it.copy(conversations = list, loading = false) }
             // P2-10：刷新时同步角色列表（导入新角色后新建会话立即可见）。
             withContext(Dispatchers.IO) {
@@ -165,6 +171,16 @@ class ChatsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     // P2-12：归档 / 取消归档。
+    /** P1-6：置顶/取消置顶（settingsJson.pinned；置顶会话列表钉顶）。 */
+    fun setPinned(convId: String, pinned: Boolean) {
+        viewModelScope.launch { withContext(Dispatchers.IO) { container.messageStore.setConversationFlag(convId, "pinned", pinned) }; refresh() }
+    }
+
+    /** P1-6：锁定/解锁（settingsJson.locked；锁定时聊天内隐藏消息编辑/删除）。 */
+    fun setLocked(convId: String, locked: Boolean) {
+        viewModelScope.launch { withContext(Dispatchers.IO) { container.messageStore.setConversationFlag(convId, "locked", locked) }; refresh() }
+    }
+
     fun setArchived(convId: String, archived: Boolean) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { container.messageStore.setArchived(convId, archived) }
@@ -316,6 +332,8 @@ fun ChatsScreen(container: AppContainer, onOpen: (String) -> Unit) {
                 )
                 MenuAction(Icons.Filled.Edit, "重命名", { menuFor = null; renameFor = conv })
                 MenuAction(Icons.Filled.Archive, if (conv.archived) "取消归档" else "归档", { menuFor = null; vm.setArchived(conv.id, !conv.archived) })
+                MenuAction(Icons.Filled.PushPin, if (convFlag(conv, "pinned")) "取消置顶" else "置顶", { menuFor = null; vm.setPinned(conv.id, !convFlag(conv, "pinned")) })
+                MenuAction(Icons.Filled.Lock, if (convFlag(conv, "locked")) "解锁会话" else "锁定会话", { menuFor = null; vm.setLocked(conv.id, !convFlag(conv, "locked")) })
                 MenuAction(Icons.Filled.Delete, "删除", { menuFor = null; deleteFor = conv }, danger = true)
             }
         }
@@ -341,6 +359,10 @@ fun ChatsScreen(container: AppContainer, onOpen: (String) -> Unit) {
         )
     }
 }
+
+/** P1-6：解析会话级设置标志（settingsJson 键，坏 JSON 回落 false）。 */
+private fun convFlag(c: ai.roleplay.domain.repo.ConversationRow, key: String): Boolean =
+    runCatching { org.json.JSONObject(c.settingsJson).optBoolean(key, false) }.getOrDefault(false)
 
 // 批次3阶段1：菜单项改标准样式（Material 图标 + 文字），废弃 emoji。
 @Composable

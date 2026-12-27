@@ -116,6 +116,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     private val _error = MutableStateFlow<String?>(null); val error = _error.asStateFlow()
     private val _modelOptions = MutableStateFlow<List<ModelOption>>(emptyList()); val modelOptions = _modelOptions.asStateFlow()
     private val _currentModelId = MutableStateFlow<String?>(null); val currentModelId = _currentModelId.asStateFlow()
+    private val _convLocked = MutableStateFlow(false); val convLocked = _convLocked.asStateFlow() // P1-6：会话锁定（只读保护）
     private val _reasoningLevel = MutableStateFlow<String?>(null); val reasoningLevel = _reasoningLevel.asStateFlow()
     private val _temperature = MutableStateFlow<Double?>(null); val temperature = _temperature.asStateFlow()
     private val _lastStatsLine = MutableStateFlow<String?>(null); val lastStatsLine = _lastStatsLine.asStateFlow()
@@ -204,6 +205,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             _reasoningLevel.value = conv?.reasoningLevel
             _temperature.value = conv?.temperature
             _mode.value = conv?.mode ?: ConversationMode.CHAT
+            _convLocked.value = container.messageStore.getConversationFlag(conversationId, "locked") // P1-6
             _characterIds.value = runCatching { val a = JSONArray(conv?.characterIdsJson ?: "[]"); (0 until a.length()).map { a.getString(it) } }.getOrDefault(emptyList())
             // 批次1：供应商名一次建映射，替代逐配置 getProvider（N+1 修复）。
             val provNames = container.providerDao.allProviders().associate { it.id to it.name }
@@ -1124,6 +1126,7 @@ fun ChatScreen(
     val streamingContent by vm.streamingContent.collectAsStateWithLifecycle()
     val streamingReasoning by vm.streamingReasoning.collectAsStateWithLifecycle()
     val reasoningDurMs by vm.reasoningDurationMs.collectAsStateWithLifecycle() // A1-P1-3
+    val convLocked by vm.convLocked.collectAsStateWithLifecycle() // P1-6
     val isGenerating by vm.isGenerating.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val modelOptions by vm.modelOptions.collectAsStateWithLifecycle()
@@ -1266,7 +1269,7 @@ fun ChatScreen(
     Scaffold(
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0), // P1-37：内层 Scaffold 不再重复应用系统栏 inset
         containerColor = MaterialTheme.colorScheme.background, topBar = {
-        TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, windowInsets = WindowInsets(0),
+        TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), title = { Row(verticalAlignment = Alignment.CenterVertically) { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis); if (convLocked) { Spacer(Modifier.width(6.dp)); Icon(Icons.Filled.Lock, contentDescription = "会话已锁定", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) } } }, // P1-6 顶栏锁标识 windowInsets = WindowInsets(0),
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") } },
             actions = {
                 Surface(shape = RoundedCornerShape(14.dp), color = if (currentModelId == null) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
@@ -1592,7 +1595,7 @@ fun ChatScreen(
                         )
                     }
                     MenuRow(Icons.Filled.ContentCopy, "复制", { clipboard.setText(AnnotatedString(msg.content)); menuFor = null; menuAnchor = null })
-                    MenuRow(Icons.Filled.Edit, "编辑", { editFor = msg; menuFor = null; menuAnchor = null })
+                    if (!convLocked) MenuRow(Icons.Filled.Edit, "编辑", { editFor = msg; menuFor = null; menuAnchor = null }) // P1-6：锁定会话只读
                     if (!msg.isUser && !msg.partial) MenuRow(Icons.Filled.Refresh, "重新生成", { vm.regenerateMessage(msg.messageId); menuFor = null; menuAnchor = null })
                     if (!msg.isUser && !msg.partial) MenuRow(Icons.Filled.PlayArrow, "继续", { vm.continueGeneration(msg.messageId); menuFor = null; menuAnchor = null })
                     MenuRow(Icons.Filled.Add, "插入消息", { insertAfter = msg; menuFor = null; menuAnchor = null })
@@ -1605,7 +1608,7 @@ fun ChatScreen(
                     )
                     if (msg.versionCount > 1) MenuRow(Icons.Filled.History, "版本(${msg.versionCount})", { versionsFor = msg; menuFor = null; menuAnchor = null })
                     if (!msg.isUser) MenuRow(Icons.Filled.OpenInNew, "在画布中打开", { onOpenCanvas(msg.messageId); menuFor = null; menuAnchor = null })
-                    MenuRow(Icons.Filled.Delete, "删除", { deleteMsgFor = msg; menuFor = null; menuAnchor = null }, danger = true)
+                    if (!convLocked) MenuRow(Icons.Filled.Delete, "删除", { deleteMsgFor = msg; menuFor = null; menuAnchor = null }, danger = true) // P1-6：锁定会话只读
                 }
             }
         }
