@@ -1052,9 +1052,10 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 val provider = container.providerRouter.newProvider(resolved)
                 currentProvider = provider
                 _speakingAgent.value = ch.name // P1-10：群聊回合进度「某某正在发言」
-                val text = try {
+                val turnT0 = System.nanoTime() // A-2：轮次耗时
+                val gen = try {
                     withContext(Dispatchers.IO) {
-                        provider.generate(ChatRequest(built.messages, modelConfigId = resolved.model, params = params))
+                        provider.generateWithUsage(ChatRequest(built.messages, modelConfigId = resolved.model, params = params)) // A-2：usage 实测（群聊统计修复）
                     }
                 } catch (e: Exception) {
                     if (e is CancellationException || e.message?.contains("Canceled") == true) break
@@ -1075,6 +1076,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     _error.value = e.message ?: e.javaClass.simpleName
                     break
                 }
+                val text = gen.content
+                val turnUsage = gen.usage
                 if (text.isNotBlank()) {
                     withContext(Dispatchers.IO) {
                         container.insertDelete.appendMessage(
@@ -1082,6 +1085,22 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                             speakerId = ch.id, source = VersionSource.AI_GENERATION,
                             branchId = conv.activeBranchId, // W0-01：轮次任务用会话当前分支（runAgentRound 由 autoGenerate 启动时传入）
                         )
+                        // A-2：群聊轮次统计记录（usage 实测；缺失回退估算）——此前成功路径零统计
+                        val completionTokens = turnUsage?.completionTokens ?: TokenEstimator.estimate(text)
+                        val durationMs = (System.nanoTime() - turnT0) / 1_000_000
+                        container.statsDao.insert(GenerationStatsEntity(
+                            id = UUID.randomUUID().toString(), conversationId = conversationId, messageId = null,
+                            providerId = resolved.providerId,
+                            providerName = container.providerDao.getProvider(resolved.providerId)?.name ?: resolved.providerId,
+                            vendor = vendorOf(resolved.model), model = resolved.model, modelConfigId = configId,
+                            reasoningLevel = level ?: "default",
+                            promptTokens = turnUsage?.promptTokens, completionTokens = completionTokens,
+                            reasoningTokens = turnUsage?.reasoningTokens,
+                            totalTokens = turnUsage?.totalTokens ?: completionTokens,
+                            durationMs = durationMs, firstTokenMs = null,
+                            tokensPerSec = if (durationMs > 0) completionTokens / (durationMs / 1000.0) else null,
+                            createdAt = System.currentTimeMillis(), errorCategory = null, errorMessage = null,
+                        ))
                     }
                     refresh()
                 }

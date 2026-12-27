@@ -27,6 +27,10 @@ object ModelEventAdapter {
             onEvent(ModelEvent.Failed(e.message ?: e.javaClass.simpleName, e))
             throw e
         }
+        // A-2：Provider 解析出的工具调用 → ToolCallRequested 事件（W2 工具循环消费）
+        result.toolCalls.forEach { tc ->
+            onEvent(ModelEvent.ToolCallRequested(ToolCallRequest(id = tc.id, name = tc.name, argumentsJson = tc.arguments)))
+        }
         result.usage?.let { onEvent(ModelEvent.UsageEvent(it)) }
         onEvent(ModelEvent.Done())
         return result

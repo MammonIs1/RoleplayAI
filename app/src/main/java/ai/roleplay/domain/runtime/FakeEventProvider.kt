@@ -3,6 +3,7 @@ package ai.roleplay.domain.runtime
 import ai.roleplay.domain.provider.ChatRequest
 import ai.roleplay.domain.provider.ModelProvider
 import ai.roleplay.domain.provider.StreamResult
+import ai.roleplay.domain.provider.ToolCall
 import ai.roleplay.domain.provider.Usage
 
 /**
@@ -13,6 +14,7 @@ import ai.roleplay.domain.provider.Usage
 class FakeEventProvider(
     private val script: List<ModelEvent> = emptyList(),
     private val failWith: Exception? = null,
+    private val toolCalls: List<ToolCall> = emptyList(), // A-2：stream 返回的工具调用
     override val providerId: String = "fake-event",
 ) : ModelProvider {
 
@@ -44,7 +46,7 @@ class FakeEventProvider(
                 else -> {} // ToolCallRequested/Failed/Done：回调模式不回放（事件模式经 Adapter 消费脚本）
             }
         }
-        return StreamResult(content, reasoning, usage)
+        return StreamResult(content, reasoning, usage, toolCalls)
     }
 
     override fun cancel() {

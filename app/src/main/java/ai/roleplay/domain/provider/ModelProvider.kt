@@ -26,10 +26,24 @@ data class Usage(
     val totalTokens: Int?,
 )
 
-/** 流式结果：回答全文 + 推理全文 + 用量。 */
+/** 工具调用（聚合形态：id/name/完整 arguments——模型流式请求工具调用时发出；W1-A-2）。 */
+data class ToolCall(
+    val id: String,
+    val name: String,
+    val arguments: String,
+)
+
+/** 流式结果：回答全文 + 推理全文 + 用量 + 工具调用（A-2：默认空列表，旧构造点向后兼容）。 */
 data class StreamResult(
     val content: String,
     val reasoning: String,
+    val usage: Usage?,
+    val toolCalls: List<ToolCall> = emptyList(),
+)
+
+/** 同步生成结果（含 usage——A-2 群聊统计修复）。 */
+data class GenerateResult(
+    val content: String,
     val usage: Usage?,
 )
 
@@ -42,6 +56,9 @@ interface ModelProvider {
 
     /** 同步完整响应（裁判/记忆提取等内部调用）。 */
     fun generate(request: ChatRequest): String
+
+    /** 同步生成（含 usage；W1-A-2）。默认回退 generate（usage=null）——能取到 usage 的 Provider 覆写。 */
+    fun generateWithUsage(request: ChatRequest): GenerateResult = GenerateResult(generate(request), null)
 
     /**
      * 流式响应：逐 chunk 回调 (回答增量, 推理增量)，任一可为空串；

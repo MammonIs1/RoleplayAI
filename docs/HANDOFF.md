@@ -1,10 +1,10 @@
 # 会话交接说明（新会话接手用）
 
-> ## ⚡ 恢复信息（2026-12-28 07:50）
+> ## ⚡ 恢复信息（2026-12-28 07:57）
 > **⏱ 时间戳纪律**：版本/时间标注一律取执行时 `date`/文件 mtime，严禁编造（06:53 用户发现造假已纠正，规则详见 PROJECT_STATE「时间戳纪律」）。
 > **Git**：github.com/MammonIs1/RoleplayAI（main，**sha256 格式勿改**，凭据 ~/.git-credentials 仓库外）；自主推送生效中。
-> **基线**：214 单测全绿；**W0 全清**；A1 P1 主线清账；**W1 已启动：A-1 契约核心落地**（runtime/ 三件套=GenerationContext+StreamSupervisor+ModelEvent/Adapter/Fake，W2 地基齐）。
-> **下一步**：A-2（OpenAiCompat tool_calls 解析→ToolCallRequested 事件；群聊 usage 修复）→ A-3 表设计（契约即蓝本）。P1-2 工具状态条排 W2。
+> **基线**：222 单测全绿；A-1+A-2 完成（W2 事件管道就位）；**W0 全清**；A1 P1 主线清账；**W1 已启动：A-1 契约核心落地**（runtime/ 三件套=GenerationContext+StreamSupervisor+ModelEvent/Adapter/Fake，W2 地基齐）。
+> **下一步**：A-3 设计稿（W2 Agent 闭环表 v13——AgentRun/RunStep 契约即蓝本）→ A-4 第三步（可选）。P1-2 工具状态条排 W2。
 > **红线**：D7（REPLACE+CASCADE）/D8（mikepenz 边界）。
 
 

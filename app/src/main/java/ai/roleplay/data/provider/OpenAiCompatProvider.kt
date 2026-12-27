@@ -3,6 +3,8 @@ package ai.roleplay.data.provider
 import ai.roleplay.domain.provider.ChatRequest
 import ai.roleplay.domain.provider.ModelProvider
 import ai.roleplay.domain.provider.StreamResult
+import ai.roleplay.domain.provider.GenerateResult
+import ai.roleplay.domain.provider.ToolCall
 import ai.roleplay.domain.provider.Usage
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -48,6 +50,19 @@ class OpenAiCompatProvider(
         }
     }
 
+    override fun generateWithUsage(request: ChatRequest): GenerateResult {
+        // A-2：与 generate 同路径，额外解析 usage（群聊统计修复的数据源）
+        val body = buildRequestBody(request, stream = false).toString()
+        return withRetry {
+            val call = client.newCall(client.buildRequest(body))
+            activeCall.set(call)
+            call.execute().use { resp ->
+                if (!resp.isSuccessful) error("HTTP ${resp.code}: ${resp.body?.string()?.take(200)}")
+                parseNonStreamFull(resp.body?.string() ?: "")
+            }
+        }
+    }
+
     override fun stream(request: ChatRequest, onChunk: (content: String, reasoning: String) -> Unit): StreamResult {
         val body = buildRequestBody(request, stream = true).toString()
         var attempt = 0
@@ -55,6 +70,7 @@ class OpenAiCompatProvider(
             val content = StringBuilder()
             val reasoning = StringBuilder()
             var usage: Usage? = null
+            val toolFragments = ArrayList<ToolCallDelta>() // A-2：tool_calls 片段收集
             try {
                 client.newSseRequest(body).forEach { delta ->
                     if (delta.content.isNotEmpty() || delta.reasoning.isNotEmpty()) {
@@ -63,8 +79,9 @@ class OpenAiCompatProvider(
                         onChunk(delta.content, delta.reasoning)
                     }
                     delta.usage?.let { usage = it }
+                    if (delta.toolCalls.isNotEmpty()) toolFragments += delta.toolCalls // A-2
                 }
-                return StreamResult(content.toString(), reasoning.toString(), usage)
+                return StreamResult(content.toString(), reasoning.toString(), usage, accumulateToolCalls(toolFragments))
             } catch (e: Exception) {
                 val started = content.isNotEmpty() || reasoning.isNotEmpty() || usage != null
                 if (started || attempt >= maxRetries || !isRetryable(e)) throw e
@@ -236,6 +253,16 @@ class OpenAiCompatProvider(
         val content: String,
         val reasoning: String,
         val usage: Usage?,
+        /** A-2：本行 tool_calls 片段（index 定位；arguments 跨行分片，需 accumulateToolCalls 聚合）。 */
+        val toolCalls: List<ToolCallDelta> = emptyList(),
+    )
+
+    /** A-2：tool_calls 单行片段（OpenAI 流式协议 delta.tool_calls[].{index,id,function.{name,arguments}}）。 */
+    internal data class ToolCallDelta(
+        val index: Int,
+        val id: String?,
+        val name: String?,
+        val arguments: String,
     )
 
     /** 纯函数：SSE 行解析（data: {...} / [DONE]），提取 content + reasoning_content|reasoning + usage。 */
@@ -254,8 +281,41 @@ class OpenAiCompatProvider(
                 ?: str(delta, "reasoning")
                 ?: str(message, "reasoning_content")
                 ?: ""
-            SseDelta(content, reasoning, parseUsage(obj.optJSONObject("usage")))
+            // A-2：delta.tool_calls 片段提取（无 tool_calls 的行 → 空列表，行为不变）
+            val toolCalls = delta?.optJSONArray("tool_calls")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i ->
+                    val tc = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val fn = tc.optJSONObject("function")
+                    ToolCallDelta(
+                        index = tc.optInt("index", i),
+                        id = str(tc, "id"),
+                        name = str(fn, "name"),
+                        arguments = str(fn, "arguments") ?: "",
+                    )
+                }
+            } ?: emptyList()
+            SseDelta(content, reasoning, parseUsage(obj.optJSONObject("usage")), toolCalls)
         }.getOrNull()
+    }
+
+    /** A-2：纯函数——按 index 聚合 tool_calls 片段（id/name 取首个非空；arguments 依到达顺序拼接；缺 id/name 的残缺调用丢弃）。 */
+    internal fun accumulateToolCalls(fragments: List<ToolCallDelta>): List<ToolCall> {
+        if (fragments.isEmpty()) return emptyList()
+        val order = ArrayList<Int>()
+        val idMap = HashMap<Int, String>()
+        val nameMap = HashMap<Int, String>()
+        val argMap = HashMap<Int, StringBuilder>()
+        for (f in fragments) {
+            if (!argMap.containsKey(f.index)) { order += f.index; argMap[f.index] = StringBuilder() }
+            if (!f.id.isNullOrEmpty()) idMap.putIfAbsent(f.index, f.id)
+            if (!f.name.isNullOrEmpty()) nameMap.putIfAbsent(f.index, f.name)
+            argMap[f.index]!!.append(f.arguments)
+        }
+        return order.mapNotNull { idx ->
+            val id = idMap[idx] ?: return@mapNotNull null
+            val name = nameMap[idx] ?: return@mapNotNull null
+            ToolCall(id = id, name = name, arguments = argMap[idx].toString())
+        }
     }
 
     /** 纯函数：usage 解析（含 reasoning_tokens 明细）。 */
@@ -274,6 +334,14 @@ class OpenAiCompatProvider(
         val obj = JSONObject(body)
         return obj.optJSONArray("choices")?.optJSONObject(0)
             ?.optJSONObject("message")?.optString("content", "") ?: ""
+    }
+
+    /** A-2：纯函数——非流式响应全量解析（content + usage）；严格语义与 parseNonStream 一致（坏 JSON 抛）。 */
+    internal fun parseNonStreamFull(body: String): GenerateResult {
+        val obj = JSONObject(body)
+        val content = obj.optJSONArray("choices")?.optJSONObject(0)
+            ?.optJSONObject("message")?.optString("content", "") ?: ""
+        return GenerateResult(content, parseUsage(obj.optJSONObject("usage")))
     }
 
     private fun str(o: JSONObject?, key: String): String? {

@@ -218,7 +218,7 @@
 | ID | 任务 | 期 | 量 |
 |---|---|---|---|
 | A-1 | W1 Runtime Contracts | ✅ 核心完成（07:50）——契约全类型落地（ModelEvent 五态/Tool 三件/ResolvedModelConfig/RunStatus 六态对齐 tool_runs/AgentRun/RunStep/ApprovalRequest/ArtifactRef）+ModelEventAdapter（Failed 先发后重抛）+FakeEventProvider（脚本化替身）+测试 ×7（含 W2 轮次骨架烟测三件套协同）；细节设计按台账要点重建（原报告未落盘） | W1 | M/L |
-| A-2 | OpenAiCompat parseSseLine 增补 tool_calls 解析（现仅 Codex 私有 parseFunctionCalls）；群聊 generate() 路径 usage 丢失修复（stats 全 null） | W1 | S-M |
+| A-2 | OpenAiCompat tool_calls 解析+群聊 usage 修复 | ✅ 已完成并验证（07:56）——parseSseLine tool_calls 片段提取+accumulateToolCalls 纯函数聚合（跨行拼接/多 index/残缺丢弃）；StreamResult.toolCalls+generateWithUsage（默认回退+覆写+parseNonStreamFull）；群聊成功路径统计从零到真实 usage+耗时+tps；Adapter ToolCallRequested 桥；测试 ×8 | W1 | S-M |
 | A-3 | W2 Agent 闭环：tasks/agent_runs/run_steps/approvals/artifacts 表（v13+，**分批建表**：先 runs/steps/invocations 后 artifacts/projects——phase2-gap 建议）+AgentRunUseCase 状态机+循环上限+中断恢复（RUNNING→INTERRUPTED 启动扫描） | W2 | L |
 | A-4 | 分层重构前置：ChatScreen god screen 抽取——✅ 第一步 GenerationContext（快照类型化×5 测）✅ 第二步 StreamSupervisor（流式机制纯化×11 测，VM 机制块→桥接）；🔜 第三步（可选）VM 编排层抽取；AppContainer 按域拆分随 W1 演进 | W1 前置 | M/L |
 | A-5 | Orchestrator visibilityJson 缺失默认 seeAll=true（可见性隔离默认敞开）——收紧默认 | W2 | S |
