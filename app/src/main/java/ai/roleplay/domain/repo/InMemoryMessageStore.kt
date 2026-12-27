@@ -116,6 +116,11 @@ class InMemoryMessageStore : MessageStore {
         versions.values.filter { it.messageId == messageId }
 
     // ---- 分支有效历史 ----
+    override fun findOrphanMessages(): List<MessageRow> {
+        val inBranch = branchRows.values.flatten().map { it.messageId }.toSet()
+        return messages.values.filter { it.id !in inBranch }
+    }
+
     override fun appendToBranch(branchId: String, messageId: String, versionId: String): Int {
         val rows = branchRows[branchId] ?: error("branch not found: $branchId")
         val pos = (rows.maxOfOrNull { it.position } ?: 0) + 1

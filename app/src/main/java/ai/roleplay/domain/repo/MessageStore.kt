@@ -61,6 +61,9 @@ interface MessageStore {
 
     // ---- 分支有效历史 ----
     /** 追加到分支末尾，返回新 position。 */
+    /** 孤儿消息：有消息/版本行但无任何分支行（历史 REPLACE+CASCADE 缺陷遗留，W0-09 已修根因）。 */
+    fun findOrphanMessages(): List<MessageRow>
+
     fun appendToBranch(branchId: String, messageId: String, versionId: String): Int
     /** 在指定 position 插入（原位置及之后整体后移）。 */
     fun insertIntoBranch(branchId: String, position: Int, messageId: String, versionId: String)

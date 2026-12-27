@@ -163,6 +163,13 @@ class RoomMessageStore(
         dao.versionsOf(messageId).map { it.toRow() }
 
     // ---- 分支有效历史 ----
+    override fun findOrphanMessages(): List<MessageRow> = dao.orphanMessages().map {
+        MessageRow(
+            id = it.id, conversationId = it.conversationId, speakerId = it.speakerId,
+            speakerType = runCatching { SpeakerType.valueOf(it.speakerType) }.getOrDefault(SpeakerType.USER),
+        )
+    }
+
     override fun appendToBranch(branchId: String, messageId: String, versionId: String): Int {
         val pos = dao.maxPosition(branchId) + 1
         dao.insertBranchMessage(BranchMessageEntity(branchId, pos, messageId, versionId, false, clock()))

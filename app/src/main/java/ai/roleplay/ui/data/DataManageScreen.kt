@@ -77,6 +77,7 @@ class DataViewModel(private val container: AppContainer) : ViewModel() {
         val conversations: Int, val messages: Int, val versions: Int,
         val characters: Int, val worlds: Int, val memories: Int,
         val agents: Int, val knowledge: Int, val stats: Int,
+        val orphans: Int = 0, // 孤儿消息数（数据修复卡）
     )
 
     data class UiState(
@@ -118,10 +119,20 @@ class DataViewModel(private val container: AppContainer) : ViewModel() {
                     agents = container.agentDao.all().size,
                     knowledge = container.knowledgeDao.all().size,
                     stats = container.statsDao.all().size,
+                    orphans = container.messageStore.findOrphanMessages().size,
                 )
                 _state.value = _state.value.copy(counts = counts)
             }
             }.onFailure { e -> android.util.Log.e("DataVM", "计数刷新失败", e) }
+        }
+    }
+
+    /** 孤儿消息修复执行（确认框在 UI 层；修复后刷新计数）。 */
+    fun repairOrphans(onDone: (ai.roleplay.domain.usecase.InsertDeleteUseCase.RepairReport) -> Unit) {
+        viewModelScope.launch {
+            val report = withContext(Dispatchers.IO) { container.insertDelete.repairOrphanMessages() }
+            refreshCounts()
+            onDone(report)
         }
     }
 
@@ -883,6 +894,57 @@ fun DataManageScreen(container: AppContainer, onBack: () -> Unit) {
                     }
                     Switch(checked = diagFull, onCheckedChange = { diagFull = it; container.appSettings.diagKeepFullPrompts = it })
                 }
+            }
+            // 孤儿消息修复（W0-09 后续：历史 CASCADE 缺陷遗留数据；根因已修，此处修复存量）
+            val orphanCount = state.counts?.orphans ?: 0
+            var showRepairConfirm by remember { mutableStateOf(false) }
+            var repairReport by remember { mutableStateOf<ai.roleplay.domain.usecase.InsertDeleteUseCase.RepairReport?>(null) }
+            Card(
+                shape = RoundedCornerShape(RRadii.card),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = RSpacing.x4, vertical = RSpacing.x2),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("孤儿消息修复", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            if (orphanCount > 0) "检测到 $orphanCount 条孤儿消息（有内容但未挂接任何分支——历史缺陷遗留数据，已修复）"
+                            else "无孤儿消息，数据结构健康",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (orphanCount > 0) {
+                        Button(onClick = { showRepairConfirm = true }) { Text("修复") }
+                    }
+                }
+            }
+            if (showRepairConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showRepairConfirm = false },
+                    title = { Text("修复孤儿消息？", style = MaterialTheme.typography.titleSmall) },
+                    text = {
+                        Text("将把 $orphanCount 条孤儿消息按生成时间顺序接回各自会话的当前分支末尾。\n\n修复可逆：如需撤销，在聊天中删除被修复的消息即可（软删，可恢复）。", style = MaterialTheme.typography.bodyMedium)
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showRepairConfirm = false
+                            vm.repairOrphans { r -> repairReport = r }
+                        }) { Text("修复") }
+                    },
+                    dismissButton = { TextButton(onClick = { showRepairConfirm = false }) { Text("取消") } },
+                )
+            }
+            repairReport?.let { r ->
+                AlertDialog(
+                    onDismissRequest = { repairReport = null },
+                    title = { Text("修复完成", style = MaterialTheme.typography.titleSmall) },
+                    text = { Text("已接回 ${r.fixed} 条消息（跳过 ${r.skipped} 条）。请到对应会话末尾查看。", style = MaterialTheme.typography.bodyMedium) },
+                    confirmButton = { TextButton(onClick = { repairReport = null }) { Text("好") } },
+                )
             }
             state.counts?.let { c ->
                 // 批次3阶段1：L3 强调卡（强调色浅底，突出「当前数据」）。

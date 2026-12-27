@@ -77,6 +77,41 @@ class InsertDeleteUseCase(
         return mid to vid
     }
 
+    /** 孤儿消息修复报告。 */
+    data class RepairReport(val fixed: Int, val byConversation: Map<String, Int>, val skipped: Int)
+
+    /**
+     * 孤儿消息修复（W0-09 后续，主代理自主决策 2026-12-28）：
+     * 有版本但无分支行的消息（历史 REPLACE+CASCADE 缺陷遗留，根因已修）按版本时间序接回
+     * 会话当前分支（无活跃分支回退主线）末尾。修复可逆：聊天中软删即撤销。
+     * 会话已删/无版本者跳过并计入 skipped。
+     */
+    fun repairOrphanMessages(): RepairReport {
+        val orphans = store.findOrphanMessages()
+        if (orphans.isEmpty()) return RepairReport(0, emptyMap(), 0)
+        var fixed = 0
+        var skipped = 0
+        val byConv = mutableMapOf<String, Int>()
+        orphans.map { m -> m to (store.versionsOf(m.id).maxByOrNull { it.createdAt }?.createdAt ?: 0L) }
+            .sortedBy { it.second }
+            .forEach { (m, _) ->
+                runCatching {
+                    val conv = store.getConversation(m.conversationId)
+                    val branchId = conv?.activeBranchId
+                        ?: conv?.let { c -> store.branchesOf(c.id).firstOrNull { it.isMain }?.id }
+                    val v = store.versionsOf(m.id).maxByOrNull { it.createdAt }
+                    if (branchId == null || v == null) {
+                        skipped++
+                    } else {
+                        store.appendToBranch(branchId, m.id, v.id)
+                        fixed++
+                        byConv[m.conversationId] = (byConv[m.conversationId] ?: 0) + 1
+                    }
+                }.onFailure { skipped++ }
+            }
+        return RepairReport(fixed, byConv, skipped)
+    }
+
     /** 软删：仅标记，行保留，可撤销；不触碰其他消息。 */
     fun delete(conversationId: String, messageId: String) {
         store.softDeleteBranchMessage(activeBranch(conversationId), messageId)

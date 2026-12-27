@@ -79,6 +79,10 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE id = :id")
     fun getMessage(id: String): MessageEntity?
 
+    // 孤儿消息（有消息无分支行）——数据管理页修复工具用
+    @Query("SELECT * FROM messages WHERE id NOT IN (SELECT messageId FROM branch_messages)")
+    fun orphanMessages(): List<MessageEntity>
+
     @Query("SELECT COUNT(*) FROM messages")
     fun messageCount(): Int
 

@@ -1,7 +1,7 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-28 06:05（第 3 轮：W0-10 单测/W0-08 取消桥接/W0-05b 减敏 + **GitHub 仓库建立**）
+> 最后更新：2026-12-28 06:35（第 4 轮：**孤儿消息修复工具**上线 + 设备信息入档；基线 170 测）
 >
 > **Git 仓库**：https://github.com/MammonIs1/RoleplayAI.git（main 分支，664 文件，HEAD=2f2dd7f 已推送验证）。
 > ⚠️ **仓库为 SHA-256 对象格式**（远程初始提交即 sha256）——切勿用 sha1 重新 init，否则算法不匹配无法推送。
@@ -32,13 +32,18 @@
 - ✅ **GitHub 仓库建立**：检查（密钥扫描干净）→ init（sha256）→ 首传 664 文件 → 远程验证（HEAD 一致/工作区干净/token 零落盘）
 - ✅ APK：roleplayai-debug-20261228-0600.apk（164 测绿基线）
 
+## 本轮完成（第 4 轮，06:05-06:35）
+
+- ✅ **孤儿消息修复工具**（用户搁置两项之一的落地）：MessageStore.findOrphanMessages（接口+Room+InMemory 三实现）+ InsertDeleteUseCase.repairOrphanMessages（时间序接回当前分支/主线回退/跳过计数）+ 数据管理页「孤儿消息修复」卡（计数显示/确认框/结果报告/软删可逆）+ OrphanRepairTest ×6——**170 测全绿**。用户装机后一键修回设备上那 8 条孤儿消息。
+- ✅ 设备信息入档：iQOO 15 Ultra / Android 17(API 37) / OriginOS 7 / arm64-v8a（ENVIRONMENT §7 + HANDOFF 同步，已推送）
+
 ## 下一批任务（按优先级）
 
-1. **孤儿消息修复工具**（自主决策已立）：数据管理页「修复孤儿消息」（扫描有版本无分支行 AGENT 消息→按 createdAt 接回主分支，确认框+可撤销）
-2. **W0-13 残留**：RichImage/MarkdownText file:// 直读收口（SAF/资产引用）
-3. 研究整合：A1/A2 审查→蓝图整合（A1 实机证据逐条核）；四份并行方报告缺口已登记（用户确认自行重建）
-4. W1 前置 A-4：ChatScreen god screen 拆分（W0-01 快照模式已打基础）
-5. W0-03（Agent memoryScope/ownerOnly，P1）
+1. **W0-13 残留**：RichImage/MarkdownText file:// 直读收口（SAF/资产引用）
+2. 研究整合：A1/A2 审查→蓝图整合（A1 实机证据逐条核）；四份并行方报告缺口已登记（用户确认自行重建）
+3. W1 前置 A-4：ChatScreen god screen 拆分（W0-01 快照模式已打基础）
+4. W0-03（Agent memoryScope/ownerOnly，P1）
+5. W0-12 取消单测补齐
 
 ## ⚠️ 缺口登记（宪章 §11.8）
 

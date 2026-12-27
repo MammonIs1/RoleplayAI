@@ -1,10 +1,10 @@
 # 会话交接说明（新会话接手用）
 
-> ## ⚡ 恢复信息（2026-12-28 06:05，第 3 轮）
-> **Git**：github.com/MammonIs1/RoleplayAI（main，sha256 格式勿改，凭据 ~/.git-credentials 仓库外）；**自主推送政策**：验证批次完成即 push。
-> **基线**：164 单测全绿；W0 ✅×10 / 🔶×3（W0-12 取消单测/W0-13 file:// 收口/W0-05 已完）/ 未开始×1（W0-03）。详见 PROJECT_STATE.md（首选恢复入口）。
-> **下一步**：孤儿消息修复工具 → W0-13 → A1/A2 整合 → A-4 ChatScreen 拆分。
-> **红线**：D7（REPLACE+CASCADE）/D8（mikepenz 边界）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`。
+> ## ⚡ 恢复信息（2026-12-28 06:35，第 4 轮）
+> **Git**：github.com/MammonIs1/RoleplayAI（main，**sha256 格式勿改**，凭据 ~/.git-credentials 仓库外）；自主推送政策生效中。
+> **基线**：170 单测全绿；W0 ✅×10 / 🔶×3 / 未开始×1（W0-03）。详见 PROJECT_STATE.md（首选恢复入口）。
+> **下一步**：W0-13 file:// 收口 → A1/A2 整合 → A-4 ChatScreen 拆分 → W0-03。
+> **红线**：D7（REPLACE+CASCADE）/D8（mikepenz 边界）。
 
 
 

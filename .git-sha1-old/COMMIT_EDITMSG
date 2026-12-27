@@ -1,9 +1,0 @@
-初始提交：RoleplayAI 完整源码+构建配置+设计文档体系
-
-- Android Kotlin/Compose AI 客户端与智能体平台（通用定位，非 RP 专用）
-- 消息系统：版本/分支/锁定/编辑/重生成/流式/分页/搜索/画布 v0.1
-- 渲染管线：FoldParser 折叠 + mikepenz 0.27.0 + 自研表格(TextMeasurer 列宽/排版规范)/图表/卡片/内联渲染
-- 数据层：Room v12（迁移链 1→12 全注册）+ 备份导出导入
-- 多 Provider：OpenAI 兼容/Gemini/Anthropic/Codex + 搜索工具(SSRF 防护) + W0 正确性台账(14 项,10 项已验证)
-- 文档：charters 总纲×5 / HANDOFF / MASTER_TASKS 统一总账 / DECISIONS D1-D10 / CANVAS_DESIGN / ENVIRONMENT / research×13 / specs(Phase2 架构包+原生输出规范+表格排版规范)
-- 测试：164 单测全绿基线
