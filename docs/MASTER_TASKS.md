@@ -185,7 +185,7 @@
 | W0-06 | 诊断日志正文（=E-05） | ✅ 已完成并验证（0445） | 只记 role/字数 |
 | W0-08 | 搜索超时（=E-06） | ✅ 部分（timeout+2MB 上限已修；**残留**：协程取消→call.cancel() 桥接未做） |
 | W0-09 | REPLACE/CASCADE 审计（=D7） | ✅ 已完成（6 路径路由 @Update；残余全量审计随 W1 复查） |
-| W0-03 | Agent memoryScope/ownerOnly（=E-02） | ✅ 已完成并验证（07:2x 读侧闭环）——①runAgentRound 接线 agent.memoryScopeJson+agentId（此前死配置）②ownerOnly 实现（裁决记录：true=仅无主+自己严格隔离；默认=无主+角色+自己，其他 agent 互隔离）③隔离测试 ×3（scopes 过滤/严格态/默认态）；**写侧 agent 归属（agent 写记忆 ownerId=agentId）登记 W2 前置**（当前记忆仅单聊写入，ownerId=characterId，无 agent 记忆可误归） |
+| W0-03 | Agent memoryScope/ownerOnly（=E-02） | ✅ 已完成并验证（07:22 读侧闭环）——①runAgentRound 接线 agent.memoryScopeJson+agentId（此前死配置）②ownerOnly 实现（裁决记录：true=仅无主+自己严格隔离；默认=无主+角色+自己，其他 agent 互隔离）③隔离测试 ×3（scopes 过滤/严格态/默认态）；**写侧 agent 归属（agent 写记忆 ownerId=agentId）登记 W2 前置**（当前记忆仅单聊写入，ownerId=characterId，无 agent 记忆可误归） |
 | W0-04 | 预算漏算 prefix/suffix（=E-04） | ✅ 已完成并验证（0530，156 测）——prefix/suffix 计数与实际拼接严格一致（最后一条为 user 才计）；fixedExtraTokens（作者注释）计入预算；返回 total=最终消息真实估算；PromptBudgetTest×5 |
 | W0-07 | SSRF（=E-07） | ✅ 已完成并验证（0530，SsrfGuardTest×4）——validatePublicUrl（DNS 全记录校验：loopback/私网/link-local/组播/ULA fc00::7（含 fd00:ec2::254）/CGNAT 100.64/10（含阿里元数据）/0-8）+手动重定向逐跳复验（≤3 跳）；残余：DNS TOCTOU（IP pinning 未做，代码注释在案）；局域网开关随 v13 |
 | W0-10 | tool_runs 生命周期 | ✅ 已完成并验证（0545：专属单测 ×8 全绿——状态机全路径/容错/runCatching/failStaleRuns 语义/并发独立；164 测基线；真机冒烟仍列设备清单）——ToolRunRecorder（startToolRun→running→success/failure/cancelled，全程 runCatching 不影响主流程）；两调用点接线（搜索注入+服务测试）；启动清扫 failStaleRuns（进程死亡遗留 pending/running→failed）；conversationId 关联待 W2 Run 体系补 |
