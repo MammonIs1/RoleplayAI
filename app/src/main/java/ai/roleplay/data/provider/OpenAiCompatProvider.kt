@@ -28,7 +28,7 @@ class OpenAiCompatProvider(
 ) : ModelProvider {
 
     /** 进行中的请求，供「停止生成」取消。 */
-    private val activeCall = AtomicReference<okhttp3.Call?>()
+    internal val activeCall = AtomicReference<okhttp3.Call?>() // W0-12：internal 供取消语义单测注入 fake Call
 
     override fun cancel() {
         activeCall.getAndSet(null)?.cancel()

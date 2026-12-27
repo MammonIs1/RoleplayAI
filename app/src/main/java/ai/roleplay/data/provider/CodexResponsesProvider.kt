@@ -39,7 +39,7 @@ class CodexResponsesProvider(
     override val providerId: String = "codex"
 
     /** 进行中的请求，供「停止生成」取消。 */
-    private val activeCall = AtomicReference<okhttp3.Call?>()
+    internal val activeCall = AtomicReference<okhttp3.Call?>() // W0-12：internal 供取消语义单测注入 fake Call
 
     /** `x-codex-turn-state` 粘性路由令牌：从响应头捕获，后续请求回放（官方 client.rs 行为）。 */
     private val turnState = AtomicReference<String?>(null)

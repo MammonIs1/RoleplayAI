@@ -24,7 +24,7 @@ class AnthropicProvider(
     private val apiVersion: String = "2023-06-01",
 ) : ModelProvider {
 
-    private val activeCall = AtomicReference<okhttp3.Call?>()
+    internal val activeCall = AtomicReference<okhttp3.Call?>() // W0-12：internal 供取消语义单测注入 fake Call
 
     override val providerId: String = "anthropic"
 
