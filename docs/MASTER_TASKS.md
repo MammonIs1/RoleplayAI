@@ -191,7 +191,7 @@
 | W0-10 | tool_runs 生命周期 | ✅ 已完成并验证（0545：专属单测 ×8 全绿——状态机全路径/容错/runCatching/failStaleRuns 语义/并发独立；164 测基线；真机冒烟仍列设备清单）——ToolRunRecorder（startToolRun→running→success/failure/cancelled，全程 runCatching 不影响主流程）；两调用点接线（搜索注入+服务测试）；启动清扫 failStaleRuns（进程死亡遗留 pending/running→failed）；conversationId 关联待 W2 Run 体系补 |
 | W0-11 | parallel 伪装 | ✅ 已完成并验证（0540）——**核验修正**：UI 策略选择器仅 fixed/轮流/随机/导演 四项，parallel 根本不可达（仅备份导入可触）；修复=Orchestrator 注释诚实化（标明当前串行现状+W2 预留契约）；真并发归 W2/A-3 |
 | W0-12 | 取消/连接复用 | ✅ 基本在位（四 Provider cancel+共享连接池+stopGeneration 桥接；缺专门取消单测） |
-| W0-13 | 附件/图片安全 | 部分——头像/知识导入已 SAF；**残留**：Markdown 图片任意 file:// 直读（RichMarkdown/MarkdownText）；无资产引用模型；W2 文件工具前置 |
+| W0-13 | 附件/图片安全 | ✅ 已完成并验证（0645）——UriGuard 安全门：file:///裸路径仅限应用私有沙箱（canonical 包含判定防 ../ 与符号链接逃逸），data/http/content 放行（SAF 系统授权即边界）；RichImage 加载+点开双收口；AvatarImage 越界回落首字母（导入角色卡半可信路径）；死代码 MarkdownText.kt 删除（decodeSampled 迁移至 RichMarkdown）；UriGuardTest×5 |
 | W0-14 | 状态文档单一源 | ✅ 本轮收尾（STATUS.md 已废止指向本表；PROJECT_STATE.md 为恢复文档） |
 
 ### B. 用户直接要求（历史继承）

@@ -67,7 +67,7 @@ import org.intellij.markdown.ast.findChildOfType
 import org.intellij.markdown.IElementType
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.getTextInNode
-import ai.roleplay.ui.components.markdown.decodeSampled
+import ai.roleplay.ui.components.UriGuard
 import java.io.File
 import java.net.URL
 import java.util.Base64
@@ -251,7 +251,11 @@ private fun RichImage(model: MarkdownComponentModel) {
                         conn.connectTimeout = 8000; conn.readTimeout = 15000
                         conn.inputStream.use { it.readBytes() }
                     }
-                    else -> File(url.removePrefix("file://")).readBytes()
+                    else -> {
+                        // W0-13：file/裸路径仅限应用私有沙箱，其余拦截（落入失败态可见反馈）
+                        if (!UriGuard.isReadable(context, url)) error("图片地址在应用沙箱外，已被安全策略拦截")
+                        File(url.removePrefix("file://")).readBytes()
+                    }
                 }
                 decodeSampled(bytes)
             }.getOrNull()?.let { bitmap = it } ?: run { failed = true }
@@ -276,7 +280,7 @@ private fun RichImage(model: MarkdownComponentModel) {
                 }) {
                     if (url.startsWith("http")) {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                    } else {
+                    } else if (UriGuard.isReadable(context, url)) {
                         val f = File(url.removePrefix("file://"))
                         runCatching {
                             context.startActivity(
@@ -314,4 +318,20 @@ private fun ASTNode.findDescendant(type: IElementType): ASTNode? {
         if (found != null) return found
     }
     return null
+}
+
+/** 批次1：按目标宽/高降采样解码（气泡 ~340dp≈1020px 宽、2048px 高；复查 P3：纵图也约束）。
+ *  自已删除的 MarkdownText.kt 迁移（W0-13 死代码清理时发现唯一存活依赖）。 */
+private fun decodeSampled(bytes: ByteArray?): android.graphics.Bitmap? {
+    if (bytes == null || bytes.isEmpty()) return null
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val w = bounds.outWidth
+    val h = bounds.outHeight
+    var sample = 1
+    while (w / (sample * 2) >= 1020 || h / (sample * 2) >= 2048) sample *= 2
+    return android.graphics.BitmapFactory.decodeByteArray(
+        bytes, 0, bytes.size,
+        android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
+    )
 }

@@ -48,6 +48,10 @@ fun AvatarImage(
     LaunchedEffect(avatarUri) {
         bitmap = if (avatarUri.isNullOrBlank()) null else withContext(Dispatchers.IO) {
             runCatching {
+                // W0-13：头像 URI 可能来自导入角色卡（半可信）——非 content:// 仅限应用私有沙箱，越界回落首字母
+                if (!avatarUri.startsWith("content://") && !UriGuard.isReadable(context, avatarUri)) {
+                    return@runCatching null
+                }
                 val target = (size.value * 3).toInt().coerceIn(48, 256) // ~3x 密度
                 val opts0 = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 if (avatarUri.startsWith("content://")) {
