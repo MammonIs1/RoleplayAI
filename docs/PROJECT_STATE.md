@@ -1,7 +1,7 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-28 07:10（A1-P1-3 推理折叠收尾落地；P1-2 工具状态条排 W2；基线 179 测）
+> 最后更新：2026-12-28 07:16（A-4 第一步：GenerationContext 快照类型化落地；基线 184 测）
 >
 > **Git 仓库**：https://github.com/MammonIs1/RoleplayAI.git（main 分支，664 文件，HEAD=2f2dd7f 已推送验证）。
 > ⚠️ **仓库为 SHA-256 对象格式**（远程初始提交即 sha256）——切勿用 sha1 重新 init，否则算法不匹配无法推送。
@@ -48,6 +48,7 @@
 - ✅ **时间戳完整性纠正**（06:53 用户发现造假）：今日 10 个 APK 按真实 mtime+秒重命名；立时间戳纪律；本文档/HANDOFF 编造时刻全部修正
 - ✅ **A1-P1-3 推理折叠收尾**（2026-12-28 07:10）：①推理结束自动折叠（remember(startExpanded) 重初始化，手动展开态不扰动）②耗时标签「思考过程 · Ns」——VM 实测计量（streamAccept 首 chunk 起点/正文到达定格/仅推理兜底），**历史消息不编造耗时**（无实测就不显示）③展开限高 360dp+卡内滚动（折叠 UX 先例一致）
 - ⏸ **A1-P1-2 工具状态条排 W2**（诚实排期）：当前搜索=手动注入对话框（已有「搜索中…」在途态），**无生成中自动工具调用循环**——ChatGPT 式工具状态条属 W2 Agent Runtime（真 tool-calling）交付物，提前做是空壳
+- ✅ **A-4 第一步**（2026-12-28 07:16）：`domain/generation/GenerationContext` 快照类型落地——capture 冻结会话行（branchId/modelConfigId/reasoningLevel/isGroupRound 派生），autoGenerate/regenerate/continue 三路径绑定（`val conv = ctx.conversation` 最小差分，语义中性）；GenerationContextTest ×5（切分支/改配置不漂移=W0-01 类型级保证）。后续步：GenerationSupervisor 抽取（流式机制+落库编排）→ ChatViewModel 瘦身
 
 ## 下一批任务（按优先级）
 

@@ -56,6 +56,7 @@ import ai.roleplay.data.provider.OpenAiCompatProvider
 import ai.roleplay.data.provider.ReasoningSpecs
 import ai.roleplay.di.AppContainer
 import ai.roleplay.data.db.entity.ToolServiceEntity
+import ai.roleplay.domain.generation.GenerationContext
 import ai.roleplay.domain.tools.SearchExecutor
 import ai.roleplay.domain.tools.startToolRun
 import ai.roleplay.domain.tools.SearchOutcome
@@ -317,13 +318,14 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     }
 
     private fun autoGenerate() { viewModelScope.launch {
-        val conv = withContext(Dispatchers.IO) { container.messageStore.getConversation(conversationId) } ?: return@launch
-        // W0-01：生成启动时快照分支——本任务全部落库走此分支，生成中用户切换分支不漂移
-        val genBranchId = conv.activeBranchId
-        if (conv.mode == ConversationMode.GROUP || conv.mode == ConversationMode.ARENA) {
+        // A-4：生成上下文快照（W0-01 类型化统一）——本任务全部落库走 ctx.branchId，生成中切换分支/配置不漂移
+        val ctx = withContext(Dispatchers.IO) { GenerationContext.capture(container.messageStore, conversationId) } ?: return@launch
+        val conv = ctx.conversation
+        val genBranchId = ctx.branchId
+        if (ctx.isGroupRound) {
             runAgentRound(conv); refresh(); return@launch
         }
-        val primaryConfigId = conv.modelConfigId
+        val primaryConfigId = ctx.modelConfigId
         if (primaryConfigId == null) { _error.value = "未配置模型：点右上角芯片选择模型后再发送"; return@launch }
         val targets = withContext(Dispatchers.IO) { container.providerRouter.resolveChain(primaryConfigId, maxHops = 4) }
         if (targets.isEmpty()) { _error.value = "模型配置不可用（供应商已停用或密钥缺失）"; return@launch }
@@ -657,10 +659,11 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         onReady(text)
     } }
     fun regenerateMessage(messageId: String) { viewModelScope.launch {
-        val conv = withContext(Dispatchers.IO) { container.messageStore.getConversation(conversationId) } ?: return@launch
-        // W0-01：生成启动时快照分支——本任务全部落库走此分支，生成中用户切换分支不漂移
-        val genBranchId = conv.activeBranchId
-        val configId = conv.modelConfigId
+        // A-4：生成上下文快照（W0-01 类型化统一）——本任务全部落库走 ctx.branchId
+        val ctx = withContext(Dispatchers.IO) { GenerationContext.capture(container.messageStore, conversationId) } ?: return@launch
+        val conv = ctx.conversation
+        val genBranchId = ctx.branchId
+        val configId = ctx.modelConfigId
         if (configId == null) { _error.value = "未配置模型"; return@launch }
         val cfg = withContext(Dispatchers.IO) { container.providerDao.getModelConfig(configId) }
         val resolved = withContext(Dispatchers.IO) { container.providerRouter.resolve(configId) }
@@ -765,10 +768,11 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         _isGenerating.value = false; currentProvider = null; refresh() } }
     /** 批次2「继续生成」：以目标 AI 消息为上下文尾部，流式生成续写并插入其后为新 AI 消息。 */
     fun continueGeneration(messageId: String) { viewModelScope.launch {
-        val conv = withContext(Dispatchers.IO) { container.messageStore.getConversation(conversationId) } ?: return@launch
-        // W0-01：生成启动时快照分支——本任务全部落库走此分支，生成中用户切换分支不漂移
-        val genBranchId = conv.activeBranchId
-        val configId = conv.modelConfigId
+        // A-4：生成上下文快照（W0-01 类型化统一）——本任务全部落库走 ctx.branchId
+        val ctx = withContext(Dispatchers.IO) { GenerationContext.capture(container.messageStore, conversationId) } ?: return@launch
+        val conv = ctx.conversation
+        val genBranchId = ctx.branchId
+        val configId = ctx.modelConfigId
         if (configId == null) { _error.value = "未配置模型：点右上角芯片选择模型后再发送"; return@launch }
         val resolved = withContext(Dispatchers.IO) { container.providerRouter.resolve(configId) }
         if (resolved == null) { _error.value = "模型配置不可用"; return@launch }
