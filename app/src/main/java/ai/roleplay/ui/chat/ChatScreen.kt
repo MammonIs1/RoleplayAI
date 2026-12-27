@@ -108,8 +108,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     private val _title = MutableStateFlow("会话"); val title = _title.asStateFlow()
     private val _streamingContent = MutableStateFlow<String?>(null); val streamingContent = _streamingContent.asStateFlow()
     private val _streamingReasoning = MutableStateFlow<String?>(null); val streamingReasoning = _streamingReasoning.asStateFlow()
-    // A1-P1-3：推理耗时计量（仅本次生成实测；历史消息不编造）
-    private var reasoningStartAt = 0L
+    // A1-P1-3：推理耗时（A-4：计量移入 StreamSupervisor；此处仅 UI 桥接 Flow）
     private val _reasoningDurationMs = MutableStateFlow<Long?>(null)
     val reasoningDurationMs = _reasoningDurationMs.asStateFlow()
     private val _isGenerating = MutableStateFlow(false); val isGenerating = _isGenerating.asStateFlow()
@@ -148,40 +147,27 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     private val _regeneratingId = MutableStateFlow<String?>(null)
     val regeneratingId = _regeneratingId.asStateFlow()
     // T-PERF：流式 100ms 节流（长回复避免每 token 全量重解析/重组）
-    private val streamBufC = StringBuilder()
-    private val streamBufR = StringBuilder()
+    // A-4 第二步：缓冲/节流/TTFT/推理计时移入 StreamSupervisor（纯可测，W2 按轮复用）；VM 只驱动节奏与状态桥接
+    private val streamSup = ai.roleplay.domain.generation.StreamSupervisor(
+        onFlush = { c, r ->
+            _streamingContent.value = c
+            _streamingReasoning.value = r
+        },
+    )
     private var streamFlushJob: kotlinx.coroutines.Job? = null
     private fun startStreamFlush() {
         streamFlushJob?.cancel()
-        synchronized(streamBufC) { streamBufC.setLength(0) }
-        synchronized(streamBufR) { streamBufR.setLength(0) }
         streamFlushJob = viewModelScope.launch {
             while (isActive) {
                 kotlinx.coroutines.delay(100)
-                val (c, r) = streamSnapshot()
-                _streamingContent.value = c
-                _streamingReasoning.value = r
+                streamSup.tick()
+                _reasoningDurationMs.value = streamSup.reasoningDurationMs // A-4：耗时桥接（tick 节奏同步）
             }
         }
     }
-    private fun streamAccept(c: String, r: String) {
-        if (r.isNotEmpty()) {
-            if (reasoningStartAt == 0L) reasoningStartAt = System.currentTimeMillis() // A1-P1-3：推理起点
-            synchronized(streamBufR) { streamBufR.append(r) }
-        }
-        if (c.isNotEmpty()) {
-            // A1-P1-3：正文流到达 = 推理结束，定格耗时
-            if (reasoningStartAt > 0 && _reasoningDurationMs.value == null) {
-                _reasoningDurationMs.value = System.currentTimeMillis() - reasoningStartAt
-            }
-            synchronized(streamBufC) { streamBufC.append(c) }
-        }
-    }
-    private fun streamSnapshot(): Pair<String, String> =
-        synchronized(streamBufC) { streamBufC.toString() } to synchronized(streamBufR) { streamBufR.toString() }
     private fun stopStreamFlush() {
         streamFlushJob?.cancel(); streamFlushJob = null
-        val (c, r) = streamSnapshot()
+        val (c, r) = streamSup.drain()
         _streamingContent.value = c
         _streamingReasoning.value = r
     }
@@ -336,7 +322,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         if (targets.isEmpty()) { _error.value = "模型配置不可用（供应商已停用或密钥缺失）"; return@launch }
 
         _isGenerating.value = true; _error.value = null
-        _streamingContent.value = ""; _streamingReasoning.value = ""; reasoningStartAt = 0L; _reasoningDurationMs.value = null // A1-P1-3
+        _streamingContent.value = ""; _streamingReasoning.value = ""; streamSup.start(); _reasoningDurationMs.value = null // A1-P1-3+A-4
         var history: List<ChatMessage> = emptyList()
         try {
             history = withContext(Dispatchers.IO) { container.contextBuilder.buildRequestMessages(conversationId) }
@@ -401,10 +387,10 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                         characterGenParams = charGenParams,
                     )
                 )
-                _streamingContent.value = ""; _streamingReasoning.value = ""; reasoningStartAt = 0L; _reasoningDurationMs.value = null // A1-P1-3
+                _streamingContent.value = ""; _streamingReasoning.value = ""; streamSup.start(); _reasoningDurationMs.value = null // A1-P1-3+A-4
                 val provider = container.providerRouter.newProvider(resolved); currentProvider = provider
                 startStreamFlush() // T-PERF
-                val t0 = System.nanoTime(); var firstDelta: Long? = null
+                val t0 = System.nanoTime() // A-4：firstDelta/TTFT 移入 StreamSupervisor
                 // P0-8 流式增量持久化：每 800ms 把部分内容落库（首次创建 partial 消息，之后原地更新版本）。
                 // 停止/出错/返回（VM 被清）时已生成内容不丢；返回场景用 NonCancellable 兜底保存。
                 var draftMid: String? = null; var draftVid: String? = null
@@ -430,20 +416,20 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 val flushJob = launch { while (isActive) { delay(800); flushPartial() } }
                 try {
                     val result = withContext(Dispatchers.IO) { provider.stream(ChatRequest(history, modelConfigId = resolved.model, params = params)) { c, r ->
-                        if (firstDelta == null && (c.isNotEmpty() || r.isNotEmpty())) firstDelta = System.nanoTime()
-                        streamAccept(c, r) // T-PERF：100ms 节流刷新
+                        streamSup.accept(c, r) // T-PERF：100ms 节流刷新（A-4：机制入 StreamSupervisor）
                     }}
                     flushJob.cancelAndJoin()
                     stopStreamFlush() // T-PERF：最终刷新
                     val content = result.content.ifEmpty { _streamingContent.value.orEmpty() }
                     val reasoning = result.reasoning.ifEmpty { _streamingReasoning.value.orEmpty() }
-                    // A1-P1-3：仅推理完成（无正文）兜底定格耗时
-                    if (reasoning.isNotEmpty() && _reasoningDurationMs.value == null && reasoningStartAt > 0) {
-                        _reasoningDurationMs.value = System.currentTimeMillis() - reasoningStartAt
+                    // A1-P1-3：仅推理完成（无正文）兜底定格耗时（A-4：计时入 StreamSupervisor）
+                    if (reasoning.isNotEmpty() && _reasoningDurationMs.value == null) {
+                        streamSup.sealReasoning()
+                        _reasoningDurationMs.value = streamSup.reasoningDurationMs
                     }
                     if (content.isNotEmpty() || reasoning.isNotEmpty()) {
                         val durationMs = (System.nanoTime() - t0) / 1_000_000
-                        val ttft = firstDelta?.let { (it - t0) / 1_000_000 }
+                        val ttft = streamSup.ttftMs // A-4
                         val completionTokens: Int = result.usage?.completionTokens ?: TokenEstimator.estimate(content + reasoning)
                         val promptTokens: Int? = result.usage?.promptTokens
                             ?: TokenEstimator.estimate(history.joinToString("\n") { it.content })
@@ -515,7 +501,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     val stopped = e is CancellationException ||
                         (e.message?.contains("Canceled") == true) ||
                         (e.javaClass.simpleName == "SocketException" && e.message?.contains("Socket closed") == true)
-                    val pcSnap = streamSnapshot(); val pc = pcSnap.first.ifEmpty { _streamingContent.value.orEmpty() }; val pr = pcSnap.second.ifEmpty { _streamingReasoning.value.orEmpty() }
+                    val pcSnap = streamSup.snapshot(); val pc = pcSnap.first.ifEmpty { _streamingContent.value.orEmpty() }; val pr = pcSnap.second.ifEmpty { _streamingReasoning.value.orEmpty() }
                     val hasPartial = pc.isNotEmpty() || pr.isNotEmpty()
                     // P0-8：先停掉周期 flush，再持久化部分内容（停止与出错都保存）。
                     // 返回键清 VM 时 coroutine 被取消，用 NonCancellable 保证保存能执行完。
@@ -710,13 +696,13 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             )
         )
         _isGenerating.value = true; _error.value = null
-        _streamingContent.value = ""; _streamingReasoning.value = ""; reasoningStartAt = 0L; _reasoningDurationMs.value = null // A1-P1-3
+        _streamingContent.value = ""; _streamingReasoning.value = ""; streamSup.start(); _reasoningDurationMs.value = null // A1-P1-3+A-4
         _streamingSpeaker.value = characterId?.let { cid ->
             withContext(Dispatchers.IO) { _characterNames.value[cid] ?: container.characterDao.get(cid)?.name }
         }
         _streamingSpeakerId.value = characterId
         _regeneratingId.value = messageId // 就地重生成标记
-        val t0 = System.nanoTime(); var firstDelta: Long? = null
+        val t0 = System.nanoTime() // A-4：firstDelta/TTFT 移入 StreamSupervisor
         val provider = container.providerRouter.newProvider(resolved); currentProvider = provider
         startStreamFlush() // T-PERF
         try {
@@ -735,8 +721,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             }
             val result = withContext(Dispatchers.IO) {
                 provider.stream(ChatRequest(history, modelConfigId = resolved.model, params = params)) { c, r ->
-                    if (firstDelta == null && (c.isNotEmpty() || r.isNotEmpty())) firstDelta = System.nanoTime()
-                    streamAccept(c, r) // T-PERF：100ms 节流刷新
+                    streamSup.accept(c, r) // T-PERF：100ms 节流刷新（A-4：机制入 StreamSupervisor）
                 }
             }
             stopStreamFlush() // T-PERF：最终刷新
@@ -744,7 +729,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             val reasoning = result.reasoning.ifEmpty { _streamingReasoning.value.orEmpty() }
             if (content.isNotEmpty() || reasoning.isNotEmpty()) {
                 val durationMs = (System.nanoTime() - t0) / 1_000_000
-                val ttft = firstDelta?.let { (it - t0) / 1_000_000 }
+                val ttft = streamSup.ttftMs // A-4
                 val completionTokens: Int = result.usage?.completionTokens ?: TokenEstimator.estimate(content + reasoning)
                 val meta = JSONObject().apply {
                     if (reasoning.isNotEmpty()) put("reasoning", reasoning)
@@ -767,7 +752,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         } catch (e: Exception) {
             val stopped = e is CancellationException || (e.message?.contains("Canceled") == true) ||
                 (e.javaClass.simpleName == "SocketException" && e.message?.contains("Socket closed") == true)
-            val pcSnap = streamSnapshot(); val pc = pcSnap.first.ifEmpty { _streamingContent.value.orEmpty() }; val pr = pcSnap.second.ifEmpty { _streamingReasoning.value.orEmpty() }
+            val pcSnap = streamSup.snapshot(); val pc = pcSnap.first.ifEmpty { _streamingContent.value.orEmpty() }; val pr = pcSnap.second.ifEmpty { _streamingReasoning.value.orEmpty() }
             if (pc.isNotEmpty() || pr.isNotEmpty()) {
                 // 批次1：停止/中断把部分内容写为目标消息新版本（NonCancellable：返回键清 VM 也保存）。
                 withContext(NonCancellable + Dispatchers.IO) {
@@ -842,19 +827,18 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         val prepared = (prepare?.invoke(baseHistory) ?: baseHistory) +
             ChatMessage("user", "（接着你上一条消息的末尾继续往下写。不要重复已有内容、不要总结、不要从头开始，直接从续写处输出正文。）")
         _isGenerating.value = true; _error.value = null
-        _streamingContent.value = ""; _streamingReasoning.value = ""; reasoningStartAt = 0L; _reasoningDurationMs.value = null // A1-P1-3
+        _streamingContent.value = ""; _streamingReasoning.value = ""; streamSup.start(); _reasoningDurationMs.value = null // A1-P1-3+A-4
         _streamingSpeakerId.value = target.speakerId
         _streamingSpeaker.value = target.speakerId?.let { sid ->
             withContext(Dispatchers.IO) { _characterNames.value[sid] ?: container.characterDao.get(sid)?.name }
         }
-        val t0 = System.nanoTime(); var firstDelta: Long? = null
+        val t0 = System.nanoTime() // A-4：firstDelta/TTFT 移入 StreamSupervisor
         val provider = container.providerRouter.newProvider(resolved); currentProvider = provider
         startStreamFlush() // T-PERF
         try {
             val result = withContext(Dispatchers.IO) {
                 provider.stream(ChatRequest(prepared, modelConfigId = resolved.model, params = params)) { c, r ->
-                    if (firstDelta == null && (c.isNotEmpty() || r.isNotEmpty())) firstDelta = System.nanoTime()
-                    streamAccept(c, r) // T-PERF：100ms 节流刷新
+                    streamSup.accept(c, r) // T-PERF：100ms 节流刷新（A-4：机制入 StreamSupervisor）
                 }
             }
             stopStreamFlush() // T-PERF：最终刷新
@@ -862,7 +846,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             val reasoning = result.reasoning.ifEmpty { _streamingReasoning.value.orEmpty() }
             if (content.isNotEmpty() || reasoning.isNotEmpty()) {
                 val durationMs = (System.nanoTime() - t0) / 1_000_000
-                val ttft = firstDelta?.let { (it - t0) / 1_000_000 }
+                val ttft = streamSup.ttftMs // A-4
                 val completionTokens: Int = result.usage?.completionTokens ?: TokenEstimator.estimate(content + reasoning)
                 val meta = JSONObject().apply {
                     if (reasoning.isNotEmpty()) put("reasoning", reasoning)
@@ -886,7 +870,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         } catch (e: Exception) {
             val stopped = e is CancellationException || (e.message?.contains("Canceled") == true) ||
                 (e.javaClass.simpleName == "SocketException" && e.message?.contains("Socket closed") == true)
-            val pcSnap = streamSnapshot(); val pc = pcSnap.first.ifEmpty { _streamingContent.value.orEmpty() }; val pr = pcSnap.second.ifEmpty { _streamingReasoning.value.orEmpty() }
+            val pcSnap = streamSup.snapshot(); val pc = pcSnap.first.ifEmpty { _streamingContent.value.orEmpty() }; val pr = pcSnap.second.ifEmpty { _streamingReasoning.value.orEmpty() }
             if (pc.isNotEmpty() || pr.isNotEmpty()) {
                 withContext(NonCancellable + Dispatchers.IO) {
                     val meta = JSONObject().apply {

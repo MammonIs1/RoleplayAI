@@ -220,7 +220,7 @@
 | A-1 | W1 Runtime Contracts：domain/runtime/ 纯数据契约（ModelEvent/ResolvedModelConfig/ToolDefinition/ToolCallRequest/ToolResult/RunStatus/AgentRun/RunStep/ApprovalRequest/ArtifactRef——报告含完整字段草案）+ModelEventAdapter 包现有 Provider+FakeEventProvider | W1 | M/L |
 | A-2 | OpenAiCompat parseSseLine 增补 tool_calls 解析（现仅 Codex 私有 parseFunctionCalls）；群聊 generate() 路径 usage 丢失修复（stats 全 null） | W1 | S-M |
 | A-3 | W2 Agent 闭环：tasks/agent_runs/run_steps/approvals/artifacts 表（v13+，**分批建表**：先 runs/steps/invocations 后 artifacts/projects——phase2-gap 建议）+AgentRunUseCase 状态机+循环上限+中断恢复（RUNNING→INTERRUPTED 启动扫描） | W2 | L |
-| A-4 | 分层重构前置：ChatScreen（1906 行 god screen）抽 GenerationSupervisor/ChatUseCase（绑定 branchId/modelConfig/params 快照）；AppContainer 按域拆分——**W1 前做**，否则竞态模式在 Agent Runtime 重演（phase2-gap 建议#5） | W1 前置 | M/L |
+| A-4 | 分层重构前置：ChatScreen god screen 抽取——✅ 第一步 GenerationContext（快照类型化×5 测）✅ 第二步 StreamSupervisor（流式机制纯化×11 测，VM 机制块→桥接）；🔜 第三步（可选）VM 编排层抽取；AppContainer 按域拆分随 W1 演进 | W1 前置 | M/L |
 | A-5 | Orchestrator visibilityJson 缺失默认 seeAll=true（可见性隔离默认敞开）——收紧默认 | W2 | S |
 | A-6 | W4：Skills（2-3 天）/MCP HTTP 只读（3-5 天，**W0-07 前置**）/Hooks（1-2 天） | W4 | M |
 
