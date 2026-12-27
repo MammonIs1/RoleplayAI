@@ -80,3 +80,24 @@ android.aapt2FromMavenOverride=/usr/lib/android-sdk/build-tools/debian/aapt2
 4. **androidTest 必须打包 kotlin-stdlib**：否则测试 APK 启动即 NoClassDefFoundError: kotlin/Unit（依赖里已声明，注释在案）。
 5. **Kotlin 编译用 in-process 策略**：proot/低内存环境 gradle daemon 的 Kotlin daemon 易挂，in-process 更稳。
 6. **Room schema**：`app/schemas/` 有导出历史；改实体必须走迁移链（当前 v12），禁止动版本。
+## 7. 真机环境（2026-12-28 adb 实证核验）
+
+| 项 | 值 | 核验方式 |
+|---|---|---|
+| 设备 | iQOO 15 Ultra（24GB RAM + 1TB 存储） | 用户提供；model 属性 ROM 未上报 |
+| 系统 | **Android 17（API 37）/ OriginOS 7** | `getprop ro.build.version.sdk`=37 ✓ |
+| ABI | **arm64-v8a**（64 位） | `ro.product.cpu.abilist` ✓ |
+| 应用 | ai.roleplay 已安装（debug 签名） | `pm list packages` ✓ |
+| adb | 直连可用；screencap/input 免授权；**装机需用户屏幕确认** | 会话实证 |
+
+### 对项目的影响（按波次）
+
+1. **targetSdk 34 在 API 37 设备上运行**：兼容模式正常；非commercial sideload 无 Play targetSdk 要求。未来若升 compileSdk（受 aapt2 限制）需同步处理：edge-to-edge 强制（targetSdk 35+）、FGS 类型强制、photo picker 变更。
+2. **W2 Agent 后台执行的关键约束**（Android 14→17 持续收紧 + OriginOS 厂商杀后台激进）：
+   - 前台服务必须声明类型（dataSync 有每 24h 6 小时配额）或 specialUse；
+   - **必须**配合 WorkManager 分片 + Room 状态快照断点恢复（A-3 已规划，此设备上是硬需求非优化项）；
+   - 首次引导用户加电池优化白名单（OriginOS 设置路径写入引导文案）；
+   - 任务预算看门狗防厂商静默杀死后状态悬挂（failStaleRuns 模式已验证可行，W0-10）。
+3. **24GB RAM**：设备内存无虞；应用侧仍守保守预算（低端机兼容原则不废弃）。
+4. **arm64-v8a only**：未来原生依赖（sqlite-vec AAR / 向量检索等）按 arm64-v8a 选型，不再考虑 32 位兼容。
+5. **API 37 新特性机会**（研究项，非承诺）：预测性返回手势、更大共享内存空间、on-device AI API（NNAPI 演进）——W6 多模态波次时评估。
