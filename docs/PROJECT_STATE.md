@@ -1,7 +1,7 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-28 08:53（P2：单会话分享导出落地；基线 294 测）
+> 最后更新：2026-12-28 08:57（W2 真机前健壮性：工具循环 CE 传播修复；基线 295 测）
 >
 > **Git 仓库**：https://github.com/MammonIs1/RoleplayAI.git（main 分支，664 文件，HEAD=2f2dd7f 已推送验证）。
 > ⚠️ **仓库为 SHA-256 对象格式**（远程初始提交即 sha256）——切勿用 sha1 重新 init，否则算法不匹配无法推送。
@@ -48,6 +48,7 @@
 - ✅ **时间戳完整性纠正**（06:53 用户发现造假）：今日 10 个 APK 按真实 mtime+秒重命名；立时间戳纪律；本文档/HANDOFF 编造时刻全部修正
 - ✅ **A1-P1-3 推理折叠收尾**（2026-12-28 07:10）：①推理结束自动折叠（remember(startExpanded) 重初始化，手动展开态不扰动）②耗时标签「思考过程 · Ns」——VM 实测计量（streamAccept 首 chunk 起点/正文到达定格/仅推理兜底），**历史消息不编造耗时**（无实测就不显示）③展开限高 360dp+卡内滚动（折叠 UX 先例一致）
 - ⏸ **A1-P1-2 工具状态条排 W2**（诚实排期）：当前搜索=手动注入对话框（已有「搜索中…」在途态），**无生成中自动工具调用循环**——ChatGPT 式工具状态条属 W2 Agent Runtime（真 tool-calling）交付物，提前做是空壳
+- ✅ **W2 真机前健壮性自查+修复**（2026-12-28 08:57）：全链路走查发现 **CancellationException 被 runCatching 吞没**——工具执行中用户按停止，取消被当「工具失败」续跑，多烧一轮模型才停（结构化并发反模式）。修复：SearchToolRegistry+编排器工具执行 CE 显式透传（外层 catch 定格 CANCELLED+重抛）；测试 ×1（CE 传播断言）。自查其余路径无同类问题（VM 群聊分支 catch CE→break ✓/查询解析不涉 CE ✓）
 - ✅ **P2 单会话分享导出**（2026-12-28 08:53）：会话长按菜单→「分享导出」→SAF 选位置→Markdown（标题/导出时间/条数头+逐条说话人名·时间·内容，角色/智能体名解析，类型标签回落）；ConversationExporter 纯构建（domain/export，可单测）+VM 组装+UI 写入分层；ConversationExporterTest ×7——294 测全绿
 - ✅ **W2 硬化⑤Codex Responses 接线**（2026-12-28 08:49）：request.tools→扁平工具声明（passthrough 优先）；buildInput：role=tool→function_call_output 项+assistant toolCallsJson→function_call 项（call_id 关联回传上下文）；effectOf completed 复用 parseFunctionCalls（response 全量 output 提取，usage 不回归）；stream 收集→StreamResult.toolCalls（**真实 call_id 无合成**）；supportsTools=true——**四 Provider 工具协议全通**（OpenAI 系/Gemini/Anthropic/Codex）。CodexToolProtocolTest ×7
 - ✅ **W2 硬化④Anthropic 工具协议**（2026-12-28 08:44）：请求侧 tools→input_schema + assistant toolCallsJson→tool_use blocks（input 对象化）+ role=tool→tool_result blocks（**tool_use_id 真实 id 关联**）；响应侧 SseEvent+ToolUseEvent（Start/ArgsDelta，index 寻址累积 input_json_delta 片段）→StreamResult.toolCalls（真实 id 无合成）；supportsTools=true（能力测试更新——**仅剩 Codex 诚实降级**）；AnthropicToolProtocolTest ×9。工具协议覆盖：**OpenAI 系+Gemini+Anthropic 三家全通**

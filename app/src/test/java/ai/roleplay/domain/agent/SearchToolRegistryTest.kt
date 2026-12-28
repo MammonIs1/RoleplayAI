@@ -4,10 +4,12 @@ import ai.roleplay.data.db.entity.ToolServiceEntity
 import ai.roleplay.domain.runtime.ToolCallRequest
 import ai.roleplay.domain.tools.SearchOutcome
 import ai.roleplay.domain.tools.SearchResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /** W2 首个真实工具：SearchToolRegistry——参数解析/服务缺失/成功格式化/失败与异常（全注入 fake）。 */
@@ -80,6 +82,21 @@ class SearchToolRegistryTest {
         assertTrue(r.isError)
         assertTrue(r.content.contains("搜索执行异常"))
         assertTrue(r.content.contains("网络断开"))
+    }
+
+    @Test
+    fun cancellationPropagatesNotSwallowed() = runBlocking {
+        val reg = SearchToolRegistry(
+            serviceProvider = { service() },
+            apiKeyProvider = { "key" },
+            searchRunner = { _, _, _ -> throw CancellationException("已取消") },
+        )
+        try {
+            reg.execute(call())
+            fail("CE 必须透传（取消不是工具失败）")
+        } catch (e: CancellationException) {
+            // 预期路径
+        }
     }
 
     @Test

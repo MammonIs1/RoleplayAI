@@ -5,6 +5,7 @@ import ai.roleplay.domain.runtime.ToolCallRequest
 import ai.roleplay.domain.runtime.ToolDefinition
 import ai.roleplay.domain.runtime.ToolResult
 import ai.roleplay.domain.tools.SearchOutcome
+import kotlinx.coroutines.CancellationException
 import ai.roleplay.domain.tools.SearchResult
 import org.json.JSONObject
 
@@ -48,8 +49,14 @@ class SearchToolRegistry(
         if (query.isEmpty()) return ToolResult(request.id, "缺少 query 参数", isError = true)
         val service = serviceProvider()
             ?: return ToolResult(request.id, "未配置搜索服务（设置 → 工具服务）", isError = true)
-        val outcome = runCatching { searchRunner(service, apiKeyProvider(service), query) }.getOrElse {
-            return ToolResult(request.id, "搜索执行异常：${(it.message ?: it.javaClass.simpleName).take(200)}", isError = true)
+        // W2 健壮性：CancellationException 必须透传（取消不是工具失败——结构化并发纪律；
+        // runCatching 吞 CE 会让「停止」多烧一轮模型调用才生效）
+        val outcome = try {
+            searchRunner(service, apiKeyProvider(service), query)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            return ToolResult(request.id, "搜索执行异常：${(e.message ?: e.javaClass.simpleName).take(200)}", isError = true)
         }
         return when (outcome) {
             is SearchOutcome.Success -> {

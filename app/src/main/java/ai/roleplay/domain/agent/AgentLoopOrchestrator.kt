@@ -154,7 +154,14 @@ class AgentLoopOrchestrator(
                     val tStep = runUseCase.beginStep(run.id, "tool_call", tc.argumentsJson)
                     val execReq = tc.copy(runId = run.id, stepId = tStep.id)
                     // registry 优先（真实 IO 工具，suspend）；legacy executor 兜底（简单同步工具）
-                    val outcome = runCatching { toolRegistry?.execute(execReq) ?: toolExecutor.execute(execReq) }
+                    // W2 健壮性：CE 透传（取消经外层 catch 定格 CANCELLED；不得当作工具失败续跑）
+                    val outcome = try {
+                        Result.success(toolRegistry?.execute(execReq) ?: toolExecutor.execute(execReq))
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
                     val tr = outcome.getOrNull()
                     if (tr != null) {
                         runUseCase.finishStep(tStep.id, RunStatus.SUCCESS, outputJson = tr.content)
