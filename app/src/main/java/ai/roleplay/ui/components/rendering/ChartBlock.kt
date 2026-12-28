@@ -37,6 +37,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
+import ai.roleplay.domain.rendering.ChartRowParser
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.min
@@ -47,11 +49,17 @@ import kotlin.math.pow
  * AI 以 ```chart 围栏输出 JSON 规范；原生 Compose Canvas 绘制（无 WebView 依赖）。
  * 解析失败降级为代码块展示（内容不丢）。
  *
- * 规范：{"type":"line|bar|pie|donut","title":"...","categories":[...],
+ * 列式规范：{"type":"line|bar|pie|donut","title":"...","categories":[...],
  *       "series":[{"name":"...","values":[...]}]}（values/data 键皆兼容；type 支持中文别名）
+ * 行式规范（N-2b，specs/01 PART 7）：{"chartType":...,"xKey":...,"series":[...],"data":[...]}
+ *       → ChartRowParser 协议映射（缺失值=null 不置 0；scatter/band/横条=增量 2 显式降级）。
+ *
+ * 可空值模型（N-2b 增量 1，7.7「不丢弃缺失值」）：values 元素 Float?=null 表示缺失——
+ * 折线断线不跨接（不虚构趋势）、柱状无柱（类别标签仍在）、饼图无扇区（图例标「缺失」，
+ * 其余扇区按非缺失总和重归一）；列式旧数据的 JSON null/非数值亦映射 null（不再静默 0）。
  */
 
-data class ChartSeries(val name: String, val values: List<Float>)
+data class ChartSeries(val name: String, val values: List<Float?>)
 
 data class ChartSpec(
     val type: String,
@@ -66,6 +74,13 @@ fun parseChartSpec(raw: String): ChartSpec? = runCatching {
     val end = raw.lastIndexOf('}')
     if (start < 0 || end <= start) return null
     val o = JSONObject(raw.substring(start, end + 1))
+    // N-2b：行式（chartType，specs/01 PART 7）→ 协议映射；列式（type）→ 既有路径（旧数据零行为变化，
+    // 仅可空值升级：JSON null/缺失/非数值 → null，不再静默 0——7.7 不虚构数据）
+    if (ChartRowParser.isRowFormat(o)) parseRowChart(o) else parseColumnChart(o)
+}.getOrNull()
+
+/** 列式（既有协议）。 */
+private fun parseColumnChart(o: JSONObject): ChartSpec? {
     fun normType(t: String): String = when {
         t.contains("line") || t.contains("折线") -> "line"
         t.contains("bar") || t.contains("柱") -> "bar"
@@ -83,12 +98,45 @@ fun parseChartSpec(raw: String): ChartSpec? = runCatching {
             val vals = s.optJSONArray("values") ?: s.optJSONArray("data")
             ChartSeries(
                 name = s.optString("name").ifBlank { "系列${si + 1}" },
-                values = vals?.let { v -> (0 until v.length()).map { v.optDouble(it).toFloat() } } ?: emptyList(),
+                values = vals?.let { v ->
+                    (0 until v.length()).map { idx ->
+                        val ev = v.opt(idx)
+                        (ev as? Number)?.toFloat() // null/缺失/非数值 → null（可空值模型）
+                    }
+                } ?: emptyList(),
             )
         }
     } ?: emptyList()
-    ChartSpec(type, title, cats, series).takeIf { it.series.isNotEmpty() && it.series.any { s -> s.values.isNotEmpty() } }
-}.getOrNull()
+    return ChartSpec(type, title, cats, series).takeIf { it.series.isNotEmpty() && it.series.any { s -> s.values.isNotEmpty() } }
+}
+
+/**
+ * 行式（specs/01 PART 7）→ ChartSpec（N-2b 增量 1）。
+ * 显式降级（→null=代码块，内容不丢）：未知类型（7.8 雷达/热力/面积/桑基不得静默当成已支持）/
+ * 无数据/scatter/band/横条（layout=vertical）——后三者为 N-2b 增量 2（Canvas 散点/区间带/转置绘制）。
+ */
+private fun parseRowChart(o: JSONObject): ChartSpec? {
+    val row = ChartRowParser.fromJson(o)
+    if (!row.knownType || !row.hasData) return null
+    if (row.chartType == "scatter" || row.layoutVertical || row.series.any { it.hasBand }) return null
+    val spec = if (row.chartType == "pie" || row.chartType == "donut") {
+        // 饼图：缺失值行连同类别一并滤除（无数据的类别不进饼——渲染侧 null 安全双保险）
+        val rs = row.series.firstOrNull() ?: return null
+        val pairs = row.categories.mapIndexed { i, c -> c to rs.values.getOrElse(i) { null } }
+            .filter { it.second != null }
+        if (pairs.isEmpty()) return null
+        ChartSpec(
+            row.chartType, row.title, pairs.map { it.first },
+            listOf(ChartSeries(rs.label, pairs.map { it.second!!.toFloat() })),
+        )
+    } else {
+        ChartSpec(
+            row.chartType, row.title, row.categories,
+            row.series.map { s -> ChartSeries(s.label, s.values.map { it?.toFloat() }) },
+        )
+    }
+    return spec.takeIf { it.series.isNotEmpty() && it.series.any { s -> s.values.isNotEmpty() } }
+}
 
 /** 图表主题色板（首色=主题强调色，后续固定协调色）。 */
 @Composable
@@ -158,9 +206,15 @@ private fun CartesianChart(spec: ChartSpec, palette: List<Color>, isLine: Boolea
         val w = size.width; val h = size.height
         val padL = 38.dp.toPx(); val padR = 8.dp.toPx(); val padT = 8.dp.toPx(); val padB = 24.dp.toPx()
         val plotW = w - padL - padR; val plotH = h - padT - padB
-        val allVals = spec.series.flatMap { it.values }
+        // N-2b 增量 1：可空值（缺失不入轴域）+ 轴域泛化 [niceMin, niceMax]（负数基线，7.7；
+        // 无负数时 niceMin=0，与旧行为逐像素一致——向后兼容）
+        val allVals = spec.series.flatMap { it.values }.filterNotNull()
+        val minV = allVals.minOrNull() ?: 0f
         val maxV = (allVals.maxOrNull() ?: 1f).coerceAtLeast(0.0001f)
         val niceMax = niceCeil(maxV)
+        val niceMin = if (minV < 0f) -niceCeil(-minV) else 0f
+        val range = (niceMax - niceMin).coerceAtLeast(0.0001f)
+        fun yPos(v: Float) = padT + plotH * (1f - (v - niceMin) / range)
         // 文本绘制：Compose 1.7 无 DrawScope.drawText 公共扩展——官方路径 drawIntoCanvas+nativeCanvas+Paint
         val paintY = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 9.sp.toPx(); textAlign = android.graphics.Paint.Align.RIGHT
@@ -168,11 +222,11 @@ private fun CartesianChart(spec: ChartSpec, palette: List<Color>, isLine: Boolea
         val paintX = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 9.sp.toPx(); textAlign = android.graphics.Paint.Align.CENTER
         }.applyColor(labelColor)
-        // 网格 + Y 轴标签（4 等分）
+        // 网格 + Y 轴标签（4 等分，值域 [niceMin, niceMax]）
         for (g in 0..4) {
             val y = padT + plotH * (1f - g / 4f)
             drawLine(gridColor, Offset(padL, y), Offset(w - padR, y), strokeWidth = 1.dp.toPx())
-            val label = formatNum(niceMax * g / 4f)
+            val label = formatNum(niceMin + range * g / 4f)
             drawIntoCanvas { it.nativeCanvas.drawText(label, padL - 5.dp.toPx(), y, paintY) }
         }
         val n = spec.categories.size.coerceAtLeast(1)
@@ -185,39 +239,54 @@ private fun CartesianChart(spec: ChartSpec, palette: List<Color>, isLine: Boolea
             }
         }
         if (!isLine) {
-            // 柱状：分组柱
+            // 柱状：分组柱（零基线=零值线；缺失值无柱——不虚构；负值柱向下延伸）
             val groupW = slot * 0.72f
             val barW = groupW / spec.series.size
+            val yZero = yPos(0f)
             spec.series.forEachIndexed { si, s ->
                 val c = palette[si % palette.size]
                 s.values.forEachIndexed { ci, v ->
-                    val barH = plotH * (v / niceMax)
+                    if (v == null) return@forEachIndexed // 缺失 → 无柱（类别标签仍在 X 轴）
+                    val yV = yPos(v)
+                    val barH = abs(yV - yZero)
+                    if (barH <= 0f) return@forEachIndexed // 零值 → 零高度（诚实：值为 0 即无柱）
+                    val top = minOf(yV, yZero)
                     val left = padL + ci * slot + (slot - groupW) / 2f + si * barW
                     drawRoundRect(
                         color = c,
-                        topLeft = Offset(left + 1.dp.toPx(), padT + plotH - barH),
+                        topLeft = Offset(left + 1.dp.toPx(), top),
                         size = Size((barW - 2.dp.toPx()).coerceAtLeast(2.dp.toPx()), barH),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx()),
                     )
                 }
             }
         } else {
-            // 折线：路径 + 数据点
+            // 折线：缺失断线（连续非缺失 run 各画折线，不跨接缺失——不虚构趋势）+ 全部非缺失数据点
             spec.series.forEachIndexed { si, s ->
                 val c = palette[si % palette.size]
-                val pts = s.values.mapIndexed { ci, v ->
-                    Offset(padL + ci * slot + slot / 2f, padT + plotH * (1f - v / niceMax))
-                }
-                if (pts.size >= 2) {
-                    val path = Path().apply {
-                        moveTo(pts[0].x, pts[0].y)
-                        pts.drop(1).forEach { lineTo(it.x, it.y) }
+                var i = 0
+                while (i < s.values.size) {
+                    if (s.values[i] == null) { i++; continue }
+                    var j = i
+                    while (j < s.values.size && s.values[j] != null) j++
+                    val pts = (i until j).map { ci ->
+                        Offset(padL + ci * slot + slot / 2f, yPos(s.values[ci]!!))
                     }
-                    drawPath(path, color = c, style = Stroke(width = 2.dp.toPx()))
+                    if (pts.size >= 2) {
+                        val path = Path().apply {
+                            moveTo(pts[0].x, pts[0].y)
+                            pts.drop(1).forEach { lineTo(it.x, it.y) }
+                        }
+                        drawPath(path, color = c, style = Stroke(width = 2.dp.toPx()))
+                    }
+                    i = j
                 }
-                pts.forEach {
-                    drawCircle(color = scheme.surface, center = it, radius = 4.5.dp.toPx())
-                    drawCircle(color = c, center = it, radius = 3.dp.toPx())
+                s.values.forEachIndexed { ci, v ->
+                    if (v != null) {
+                        val pt = Offset(padL + ci * slot + slot / 2f, yPos(v))
+                        drawCircle(color = scheme.surface, center = pt, radius = 4.5.dp.toPx())
+                        drawCircle(color = c, center = pt, radius = 3.dp.toPx())
+                    }
                 }
             }
         }
@@ -233,7 +302,8 @@ private fun CartesianChart(spec: ChartSpec, palette: List<Color>, isLine: Boolea
 private fun PieChart(spec: ChartSpec, palette: List<Color>, donut: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val vals = spec.series.first().values
-    val total = vals.sum().coerceAtLeast(0.0001f)
+    // 缺失值不入总和（扇区按非缺失总和重归一；图例如实标「缺失」）
+    val total = vals.filterNotNull().sum().coerceAtLeast(0.0001f)
     Canvas(Modifier.fillMaxWidth().height(170.dp)) {
         val r = (min(size.width, size.height) / 2f - 10.dp.toPx())
         val cx = size.width / 2f; val cy = size.height / 2f
@@ -246,6 +316,7 @@ private fun PieChart(spec: ChartSpec, palette: List<Color>, donut: Boolean) {
         }.applyColor(scheme.onSurface)
         var start = -90f
         vals.forEachIndexed { i, v ->
+            if (v == null) return@forEachIndexed // 缺失 → 无扇区（palette 槽位保留，图例色彩对齐）
             val sweep = 360f * v / total
             val c = palette[i % palette.size]
             if (donut) {
@@ -283,16 +354,17 @@ private fun PieChart(spec: ChartSpec, palette: List<Color>, donut: Boolean) {
 private fun PieLegend(spec: ChartSpec, palette: List<Color>) {
     val scheme = MaterialTheme.colorScheme
     val vals = spec.series.first().values
-    val total = vals.sum().coerceAtLeast(0.0001f)
+    // 缺失值不入总和（其余扇区按非缺失总和重归一）；图例如实标「缺失」不虚构数字
+    val total = vals.filterNotNull().sum().coerceAtLeast(0.0001f)
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         spec.categories.forEachIndexed { i, cat ->
-            val v = vals.getOrElse(i) { 0f }
+            val v = vals.getOrElse(i) { null }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(palette[i % palette.size]))
                 Spacer(Modifier.width(6.dp))
                 Text(cat, style = MaterialTheme.typography.bodySmall, color = scheme.onSurface, modifier = Modifier.weight(1f))
                 Text(
-                    "${formatNum(v)} · ${(v / total * 100).toInt()}%",
+                    if (v == null) "$cat · 缺失" else "${formatNum(v)} · ${(v / total * 100).toInt()}%",
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onSurfaceVariant,
                 )
