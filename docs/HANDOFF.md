@@ -1,11 +1,11 @@
 # 会话交接说明（新会话接手用）
 
-> ## ⚡ 恢复信息（2026-12-29 05:48，N-1a 交付轮）
+> ## ⚡ 恢复信息（2026-12-29 06:51，N-1b 交付轮）
 > **⏱ 时间戳纪律**：版本/时间标注一律取执行时 `date`/文件 mtime，严禁编造（06:53 用户发现造假已纠正，规则详见 PROJECT_STATE「时间戳纪律」）。
-> **Git**：github.com/MammonIs1/RoleplayAI（main，**sha256 格式勿改**，凭据 ~/.git-credentials 仓库外）；自主推送生效中。HEAD=1348e0a（d0d99e8 W2 搜索架构 + ba76b42 N-0 JsxScanner + 1348e0a N-1a 注册表/校验/树）。
-> **基线**：**391 单测全绿**（338 + N-0 ×24 + N-1a ×29）。宪章文件三（原生输出规范 specs/01）进度：**N-0 扫描层 ✅ → N-1a 注册表+Schema+树 ✅（1348e0a：PART 4/5/6 全量组件白名单+renderableV1 对账 14 件+PART 18 降级全落地）→ N-1b FoldParser Kind.J 融合+Compose 静态渲染（下一大步）**。
-> **多 Agent 协作室**：room/eyhgq（用户指令 16-Agent 团队）——天枢=主代理/实际研发负责人；天衡&天鉴=独立监督员（ty5e0j 审查 1348e0a 中）；**NIM 五代理（星河/星云/星瀚/星尘/星轨）严禁图片/手机操控/截图**；ModelScope 四代理（星图/星瞳/星曜/星跃）=手机视觉操控专职；tp3tmo PART7-13 盘点待认领。
-> **装机状态**：设备仍装 roleplayai-debug-20261228-111134.apk（**不含 d0d99e8 内置搜索**）；新 APK 已构建并复制到 /sdcard/Download/DSH-Go/（roleplayai-debug-20261229-*.apk）——用户装机后即可做 W2 真机验证（OriginOS 安装需人工确认）。**教训：adb install -r 不重启进程，装后必须 force-stop 再验证**。
+> **Git**：github.com/MammonIs1/RoleplayAI（main，**sha256 格式勿改**，凭据 ~/.git-credentials 仓库外）；自主推送生效中。HEAD=362057c（W2 搜索 + N-0 扫描 + N-1a 注册表/树 + N-1b 原生渲染）。
+> **基线**：**414 单测全绿**（338 + N-0 ×24 + N-1a ×29 + N-1b ×23）。宪章文件三进度：**N-0 ✅ → N-1a ✅（1348e0a）→ N-1b ✅（362057c：FoldParser Kind.JSX 块检测 + NativeComponents 14 件 Compose 渲染 + R-3 网格模型 colSpan/rowSpan）→ N-2 chart 协议对齐（下一大步，A3 盘点报告已备 docs/research/phase1/A3-spec-parts7-13.md）**。
+> **多 Agent 协作室**：room/eyhgq 成员资格因 429 限流会话重启丢失（待负责人恢复）；任务现状 tx08iv ✅/tp3tmo ✅（A3 报告 ce7d048）/ty5e0j 天衡审查中（N-1a 预读已过：39 组件白名单忠实+构建器无问题；grid-item 空白名单小风险=N-2 观察）。**任务分配新规（负责人指示）：指定成员认领，不开放自由认领（防限流）**。NIM 五代理严禁图片/手机操控；ModelScope 四代理=手机操控专职。
+> **装机状态**：设备仍装 roleplayai-debug-20261228-111134.apk（不含 W2 搜索+渲染管线）；最新 APK=**roleplayai-debug-20261229-065056.apk**（/sdcard/Download/DSH-Go/）——装机可同验 W2 工具循环（T1-T11，Bing 兜底零配置）+ JSX 组件渲染目检。**教训：adb install -r 不重启进程，装后必须 force-stop**。
 > **真机验证进度**（docs/specs/03 §6.5）：✅T12 单聊/就地重生成/锚定菜单/Codex 协议真实对话/模型切换；⏳待验：联网搜索开关→群聊工具循环 T1-T11→T5/T6 取消→T14/T15。**T1-T10 不再需要外部 API Key**（d0d99e8 BuiltinSearchProvider Bing 兜底恒可用，零配置搜索解锁）。
 > **A-5 已裁决（D11）**：visibility 默认 seeAll=true 维持（群聊全可见语义，收紧=功能回退）；隔离能力=显式 per-agent 配置，无代码任务。
 > **设备**：在线（PD2546/V2546A 自报，实为 iQOO 15 Ultra，API 37）；设备上有 4 供应商 13 模型配置、角色「123」、智能体「搜索助手」（自定义，待开联网搜索）。

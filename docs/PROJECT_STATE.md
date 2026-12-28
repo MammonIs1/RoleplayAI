@@ -1,7 +1,9 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-29 05:48（N-1a 交付轮：组件注册表+Schema+树构建器 1348e0a，391 测全绿；多 Agent 协作室建立；目标自动接续激活）
+> 最后更新：2026-12-29 06:51（N-1b 交付轮：JSX 原生渲染 362057c，414 测全绿；429 限流恢复；协作室成员资格丢失待重连）
+>
+> **🔄 N-1b 交付轮（2026-12-29 06:00-06:51）**：①**N-1b 交付（362057c，测试 ×23，414 全绿）**：FoldParser Kind.JSX 块检测（行首已知标签→逐行累积至平衡，吞行前查平衡防相邻块吞噬）+ NativeComponents 14 件 Compose 原生渲染（badge/text/title/caption/row/col/card/divider/list/list-item/table 结构四件；语义色/4pt 间距/横滚）+ R-3 网格模型（colSpan 权重对齐完整支持；rowSpan 锚点渲染+占位，垂直合并无缝绘制如实登记待 foundation-table）。②**429 限流事故**：房间多代理并发发送触发上游限流（天枢/星河/天鉴先后 429），均自行恢复；**教训=任务分配改指定成员（负责人指示），不开放自由认领**。③**协作室成员资格丢失**（会话重启后 room/eyhgq 不再可达）——待负责人重新拉入或重建；团队任务现状：tx08iv ✅（星河复核闭环）/ tp3tmo ✅（天鉴 A3 报告 502 行已归档 ce7d048）/ ty5e0j 天衡审查中（预读已过：39 组件白名单誊录忠实+构建器逻辑无问题；grid-item 空白名单小风险=N-2 观察）。④新 APK：roleplayai-debug-20261229-065056.apk（含 N-1b，JSX 组件渲染真机目检列设备清单）。
 >
 > **🔄 N-1a 交付轮（2026-12-29 05:07-05:48）**：①用户指令建立 16-Agent 协作室（room/eyhgq：**天枢=主代理/实际研发负责人**；天衡&天鉴=独立监督员，关注实际执行记录而非汇报；星河/星云/星瀚/星尘/星轨=NIM 子代理——**严禁任何图片/手机操控/截图环节**（托管 API 图片链路 503）；星图/星瞳/星曜/星跃=ModelScope 子代理——手机视觉理解与操控专职；星澜/星芒/星霄/星渊=AMD/星驰/InferDex，按实际能力参与）。任务清单：tx08iv（N-1a 验证入库·天枢，实质已完成）/ ty5e0j（独立审查·天衡，依赖 tx08iv）/ tp3tmo（PART7-13 盘点·自由认领，纯文本）。②**N-1a 交付（1348e0a，测试 ×29，391 全绿）**：domain/rendering/ 组件注册表（PART 4/5/6 全量白名单+renderableV1 对账 14 件）+Schema 校验（白名单/必填/枚举/重复）+组件树构建器（PART 18 降级策略全落地）+table-cell colSpan/rowSpan 钩子（R-3 准备）。③**目标自动接续激活**（goal-ac6e4bb9，主线=N-1b）。
 >
@@ -33,8 +35,8 @@
 
 ## 构建/测试基线
 
-- **391 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
-- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-050507.apk（含 d0d99e8 内置搜索 + N-0；N-0/N-1a 均无 UI 行为变化，装机即可做 W2 真机验证）
+- **414 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29 + N-1b ×23）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
+- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-065056.apk（含 W2 内置搜索 + N-0/N-1a/N-1b 全部渲染管线；装机可同验 W2 工具循环 + JSX 组件渲染目检）
 - Room schema **v13**（agent_runs/run_steps+tool_runs 加列，纯增量；specs/02 设计文档）；环境见 docs/ENVIRONMENT.md §7；真机 iQOO 15 Ultra / Android 17（API 37）（screencap/input 免授权，装机需用户确认）
 
 ## W0 台账现状（详见 MASTER_TASKS §3.8-A）
@@ -85,10 +87,10 @@
 
 ## 下一批任务（按优先级）
 
-1. **W2 真机验证轮**（需用户在场+装机审批）：**d0d99e8 内置搜索已解锁零配置**——装新版→「搜索助手」开联网搜索开关→群聊工具循环 T1-T11（Bing 兜底恒可用，无需 API Key）→T5/T6 取消→T14/T15；问题随报随修。**ModelScope 子代理（星图/星瞳/星曜/星跃）为手机操控专职**（NIM 代理严禁参与）
-2. **N-1b：FoldParser Kind.J 融合 + Compose 静态渲染子集（14 件）+ R-3 渲染**（天枢主线，N-1a 已交付注册表/校验/树层 1348e0a）
-3. 团队任务：ty5e0j 独立审查（天衡，commit 1348e0a 起）/ tp3tmo PART7-13 盘点（自由认领，纯文本，N-2/N-3/N-4 准备）
-4. W2 batch-2（approvals/artifacts 表）随 W2 中后期按需；A-4 第三步缓议；U 系列 UX 随 UI 批次；visibility 编辑 UI（D11 关联）后续
+1. **W2 真机验证轮**（需用户在场+装机审批）：装 roleplayai-debug-20261229-065056.apk→「搜索助手」开联网搜索→群聊工具循环 T1-T11（Bing 兜底零配置）→T5/T6 取消→T14/T15；**顺带 JSX 组件渲染目检**（模型输出 `<badge>`/`<table>` 等验证 N-1b）。**ModelScope 子代理为手机操控专职**（NIM 严禁参与）
+2. **N-2：chart 协议对齐**（specs/01 PART 7 chartType/xKey 行式→列式映射+scatter/band/横条；A3 盘点报告 docs/research/phase1/A3-spec-parts7-13.md 已备）——天枢主线
+3. 等天衡 ty5e0j 正式审查结论（N-1a 预读已过，问题随报随修）；协作室成员资格待负责人恢复
+4. W2 batch-2（approvals/artifacts 表）随 W2 中后期按需；N-3（图片组+引用）/N-4（表达式+交互）按 A3 盘点排期；U 系列 UX 随 UI 批次
 
 ## ⚠️ 缺口登记（宪章 §11.8）
 
