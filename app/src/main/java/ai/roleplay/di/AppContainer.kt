@@ -41,19 +41,31 @@ class AppContainer(val context: Context) {
     val toolDao by lazy { database.toolDao() }
     val agentRunDao by lazy { database.agentRunDao() } // A-3 v13
 
-    /** W2 ③：web_search 工具注册表组装——第一个可用搜索服务 + SecretCipher 解密 + SearchExecutor（SSRF/2MB/超时防护全在位）。 */
+    /** 阅读器模式抓取器（web_fetch + 内置搜索引擎取原始 HTML 共用；SSRF/2MB/超时/重定向复验全在位）。 */
+    val webFetcher: ai.roleplay.domain.tools.WebFetcher by lazy { ai.roleplay.domain.tools.WebFetcher() }
+
+    /**
+     * W2 搜索架构统一版：web_search 多提供方路由（API 主路径 → BUILTIN 兜底）+ web_fetch 阅读器模式。
+     * 「所有搜索方式都暴露给 AI」——未配置搜索服务时内置兜底恒可用（解锁零配置搜索/真机验证）。
+     */
     val searchToolRegistry: ai.roleplay.domain.agent.SearchToolRegistry by lazy {
         ai.roleplay.domain.agent.SearchToolRegistry(
-            serviceProvider = {
-                // W2：默认搜索服务优先（defaultSearchServiceId——既有字段首次接线），无效回落第一个启用服务
-                runCatching {
-                    ai.roleplay.domain.agent.SearchToolRegistry.resolveService(
-                        toolDao.byKind("search"), toolDao.getDefaults()?.defaultSearchServiceId,
-                    )
-                }.getOrNull()
-            },
-            apiKeyProvider = { svc -> svc.apiKeyEnc?.let { enc -> runCatching { secretCipher.decrypt(enc) }.getOrNull() } },
-            searchRunner = { svc, key, q -> ai.roleplay.domain.tools.SearchExecutor().execute(svc, key, q) },
+            searchProviders = listOf(
+                ai.roleplay.domain.agent.ServiceSearchProvider(
+                    serviceProvider = {
+                        // W2：默认搜索服务优先（defaultSearchServiceId），无效回落第一个启用服务
+                        runCatching {
+                            ai.roleplay.domain.agent.ServiceSearchProvider.resolveService(
+                                toolDao.byKind("search"), toolDao.getDefaults()?.defaultSearchServiceId,
+                            )
+                        }.getOrNull()
+                    },
+                    apiKeyProvider = { svc -> svc.apiKeyEnc?.let { enc -> runCatching { secretCipher.decrypt(enc) }.getOrNull() } },
+                    searchRunner = { svc, key, q -> ai.roleplay.domain.tools.SearchExecutor().execute(svc, key, q) },
+                ),
+                ai.roleplay.domain.tools.BuiltinSearchProvider(httpGet = { url -> webFetcher.downloadHtml(url) }),
+            ),
+            webFetcher = { url -> webFetcher.fetch(url) },
         )
     }
     val characterDao by lazy { database.characterDao() }

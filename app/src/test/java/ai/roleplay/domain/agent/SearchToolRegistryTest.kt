@@ -1,10 +1,12 @@
 package ai.roleplay.domain.agent
 
 import ai.roleplay.data.db.entity.ToolServiceEntity
-import ai.roleplay.domain.agent.SearchToolRegistry
 import ai.roleplay.domain.runtime.ToolCallRequest
 import ai.roleplay.domain.tools.SearchOutcome
+import ai.roleplay.domain.tools.SearchProvider
+import ai.roleplay.domain.tools.SearchProviderKind
 import ai.roleplay.domain.tools.SearchResult
+import ai.roleplay.domain.tools.WebFetchOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -14,87 +16,125 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-/** W2 首个真实工具：SearchToolRegistry——参数解析/服务缺失/成功格式化/失败与异常（全注入 fake）。 */
+/**
+ * W2 搜索架构统一版——SearchToolRegistry 多提供方路由/降级/来源透明 + web_fetch（全注入 fake）。
+ * 内置搜索引擎解析见 BuiltinSearchTest；阅读器提取见 WebFetchTest。
+ */
 class SearchToolRegistryTest {
 
-    private fun service() = ToolServiceEntity("s1", "search", "测试搜索")
+    /** 可编程 fake 提供方（结果/异常/可用性注入）。 */
+    private class FakeProvider(
+        override val id: String,
+        override val label: String = id,
+        override val available: Boolean = true,
+        private val outcome: SearchOutcome = SearchOutcome.Success(listOf(SearchResult("标题A", "https://u1", "摘要A")), 10),
+        private val boom: Exception? = null,
+    ) : SearchProvider {
+        override val kind = SearchProviderKind.API
+        var calls = 0
+        override suspend fun search(query: String, maxResults: Int): SearchOutcome {
+            calls++
+            boom?.let { throw it }
+            return outcome
+        }
+    }
 
-    private fun registry(
-        service: ToolServiceEntity? = service(),
-        outcome: SearchOutcome = SearchOutcome.Success(listOf(SearchResult("标题A", "https://u1", "摘要A")), 10),
-        boom: Exception? = null,
-    ) = SearchToolRegistry(
-        serviceProvider = { service },
-        apiKeyProvider = { "key" },
-        searchRunner = { _, _, _ -> boom?.let { throw it }; outcome },
-    )
+    private val okFetch: suspend (String) -> WebFetchOutcome =
+        { url -> WebFetchOutcome.Success(url, "页面标题", "页面正文内容") }
 
-    private fun call(args: String = """{"query":"测试"}""") = ToolCallRequest("c1", "web_search", args)
+    private fun registry(vararg providers: SearchProvider, fetch: suspend (String) -> WebFetchOutcome = okFetch) =
+        SearchToolRegistry(providers.toList(), fetch)
+
+    private fun search(args: String = """{"query":"测试"}""") = ToolCallRequest("c1", "web_search", args)
+    private fun fetchCall(args: String = """{"url":"https://example.com"}""") = ToolCallRequest("c2", "web_fetch", args)
 
     @Test
-    fun definitionsDeclareWebSearch() {
-        val defs = registry().definitions()
-        assertEquals(1, defs.size)
+    fun definitionsDeclareSearchAndFetch() {
+        val defs = registry(FakeProvider("p")).definitions()
+        assertEquals(2, defs.size)
         assertEquals("web_search", defs[0].name)
+        assertEquals("web_fetch", defs[1].name)
         assertTrue(defs[0].parametersJson.contains("query"))
+        assertTrue(defs[1].parametersJson.contains("url"))
     }
 
     @Test
     fun missingQueryIsError() = runBlocking {
-        val r = registry().execute(call("{}"))
+        val r = registry(FakeProvider("p")).execute(search("{}"))
         assertTrue(r.isError)
         assertTrue(r.content.contains("query"))
     }
 
     @Test
-    fun noServiceIsError() = runBlocking {
-        val r = registry(service = null).execute(call())
+    fun noAvailableProviderIsError() = runBlocking {
+        val r = registry(FakeProvider("p", available = false)).execute(search())
         assertTrue(r.isError)
-        assertTrue(r.content.contains("未配置"))
+        assertTrue(r.content.contains("无可用搜索方式"))
     }
 
     @Test
-    fun successFormatsResults() = runBlocking {
-        val r = registry().execute(call())
+    fun successFormatsResultsWithSource() = runBlocking {
+        val r = registry(FakeProvider("api", label = "Tavily")).execute(search())
         assertFalse(r.isError)
         assertTrue(r.content.contains("1 条"))
         assertTrue(r.content.contains("标题A"))
         assertTrue(r.content.contains("https://u1"))
-        assertTrue(r.content.contains("摘要A"))
+        assertTrue("来源透明", r.content.contains("via Tavily"))
     }
 
     @Test
     fun emptyResultsHandled() = runBlocking {
-        val r = registry(outcome = SearchOutcome.Success(emptyList(), 5)).execute(call())
+        val p = FakeProvider("p", outcome = SearchOutcome.Success(emptyList(), 5))
+        val r = registry(p).execute(search())
         assertFalse(r.isError)
         assertTrue(r.content.contains("未找到"))
     }
 
     @Test
-    fun failureMarksError() = runBlocking {
-        val r = registry(outcome = SearchOutcome.Failure("HTTP 500")).execute(call())
-        assertTrue(r.isError)
-        assertTrue(r.content.contains("搜索失败"))
-        assertTrue(r.content.contains("HTTP 500"))
+    fun apiFailureFallsBackToBuiltin() = runBlocking {
+        val api = FakeProvider("api", label = "API服务", outcome = SearchOutcome.Failure("HTTP 500"))
+        val builtin = FakeProvider("builtin", label = "内置搜索（尽力而为）")
+        val r = registry(api, builtin).execute(search())
+        assertFalse("API 失败应降级到内置", r.isError)
+        assertTrue(r.content.contains("via 内置搜索"))
+        assertEquals(1, api.calls)
+        assertEquals(1, builtin.calls)
     }
 
     @Test
-    fun runnerExceptionIsError() = runBlocking {
-        val r = registry(boom = IllegalStateException("网络断开")).execute(call())
+    fun unavailableApiSkippedBuiltinUsed() = runBlocking {
+        val api = FakeProvider("api", available = false)
+        val builtin = FakeProvider("builtin", label = "内置")
+        val r = registry(api, builtin).execute(search())
+        assertFalse(r.isError)
+        assertEquals(0, api.calls) // 不可用提供方被跳过
+        assertEquals(1, builtin.calls)
+    }
+
+    @Test
+    fun allProvidersFailIsError() = runBlocking {
+        val api = FakeProvider("api", label = "API", outcome = SearchOutcome.Failure("HTTP 500"))
+        val builtin = FakeProvider("builtin", label = "内置", outcome = SearchOutcome.Failure("被反爬拦截"))
+        val r = registry(api, builtin).execute(search())
         assertTrue(r.isError)
-        assertTrue(r.content.contains("搜索执行异常"))
-        assertTrue(r.content.contains("网络断开"))
+        assertTrue(r.content.contains("已尝试 2 种方式"))
+        assertTrue(r.content.contains("被反爬拦截"))
+    }
+
+    @Test
+    fun providerExceptionIsRecordedAndFallsBack() = runBlocking {
+        val api = FakeProvider("api", label = "API", boom = IllegalStateException("网络断开"))
+        val builtin = FakeProvider("builtin", label = "内置")
+        val r = registry(api, builtin).execute(search())
+        assertFalse(r.isError) // 异常提供方降级，内置成功
+        assertTrue(r.content.contains("via 内置"))
     }
 
     @Test
     fun cancellationPropagatesNotSwallowed() = runBlocking {
-        val reg = SearchToolRegistry(
-            serviceProvider = { service() },
-            apiKeyProvider = { "key" },
-            searchRunner = { _, _, _ -> throw CancellationException("已取消") },
-        )
+        val reg = registry(FakeProvider("p", boom = CancellationException("已取消")))
         try {
-            reg.execute(call())
+            reg.execute(search())
             fail("CE 必须透传（取消不是工具失败）")
         } catch (e: CancellationException) {
             // 预期路径
@@ -103,11 +143,44 @@ class SearchToolRegistryTest {
 
     @Test
     fun malformedArgumentsJsonIsError() = runBlocking {
-        val r = registry().execute(call("not-json"))
+        val r = registry(FakeProvider("p")).execute(search("not-json"))
         assertTrue(r.isError) // runCatching 回落空 query → 缺参数错误
     }
 
-    // ---- W2：resolveService 纯函数（默认服务优先/回落）----
+    // ---- web_fetch ----
+
+    @Test
+    fun fetchSuccessFormats() = runBlocking {
+        val r = registry(FakeProvider("p")).execute(fetchCall())
+        assertFalse(r.isError)
+        assertTrue(r.content.contains("页面标题"))
+        assertTrue(r.content.contains("页面正文内容"))
+    }
+
+    @Test
+    fun fetchMissingUrlIsError() = runBlocking {
+        val r = registry(FakeProvider("p")).execute(fetchCall("{}"))
+        assertTrue(r.isError)
+        assertTrue(r.content.contains("url"))
+    }
+
+    @Test
+    fun fetchFailureIsError() = runBlocking {
+        val reg = registry(FakeProvider("p")) { _ -> WebFetchOutcome.Failure("HTTP 403") }
+        val r = reg.execute(fetchCall())
+        assertTrue(r.isError)
+        assertTrue(r.content.contains("抓取失败"))
+        assertTrue(r.content.contains("HTTP 403"))
+    }
+
+    @Test
+    fun unknownToolIsError() = runBlocking {
+        val r = registry(FakeProvider("p")).execute(ToolCallRequest("c9", "nonexistent", "{}"))
+        assertTrue(r.isError)
+        assertTrue(r.content.contains("未知工具"))
+    }
+
+    // ---- ServiceSearchProvider.resolveService 纯函数（默认服务优先/回落）----
 
     private fun svc(id: String, enabled: Boolean = true) =
         ToolServiceEntity(id = id, kind = "search", name = "服务$id", enabled = enabled)
@@ -115,24 +188,37 @@ class SearchToolRegistryTest {
     @Test
     fun resolveServicePrefersDefault() {
         val services = listOf(svc("s1"), svc("s2"))
-        assertEquals("s2", SearchToolRegistry.resolveService(services, "s2")!!.id)
+        assertEquals("s2", ServiceSearchProvider.resolveService(services, "s2")!!.id)
     }
 
     @Test
     fun resolveServiceFallsBackWhenDefaultInvalid() {
         val services = listOf(svc("s1"), svc("s2"))
-        assertEquals("s1", SearchToolRegistry.resolveService(services, "nope")!!.id) // 不存在
-        assertEquals("s1", SearchToolRegistry.resolveService(services, null)!!.id)   // 未配置
+        assertEquals("s1", ServiceSearchProvider.resolveService(services, "nope")!!.id) // 不存在
+        assertEquals("s1", ServiceSearchProvider.resolveService(services, null)!!.id)   // 未配置
     }
 
     @Test
     fun resolveServiceFallsBackWhenDefaultDisabled() {
         val services = listOf(svc("s1"), svc("s2", enabled = false))
-        assertEquals("s1", SearchToolRegistry.resolveService(services, "s2")!!.id) // 默认已停用 → 回落启用者
+        assertEquals("s1", ServiceSearchProvider.resolveService(services, "s2")!!.id) // 默认已停用 → 回落启用者
     }
 
     @Test
     fun resolveServiceEmptyListNull() {
-        assertNull(SearchToolRegistry.resolveService(emptyList(), "s1"))
+        assertNull(ServiceSearchProvider.resolveService(emptyList(), "s1"))
+    }
+
+    @Test
+    fun serviceProviderAvailableReflectsService() = runBlocking {
+        val withService = ServiceSearchProvider(
+            serviceProvider = { ToolServiceEntity(id = "s1", kind = "search", name = "我的搜索") },
+            apiKeyProvider = { "key" },
+            searchRunner = { _, _, _ -> SearchOutcome.Success(listOf(SearchResult("t", "https://u", "s")), 1) },
+        )
+        assertTrue(withService.available)
+        assertEquals("我的搜索", withService.label)
+        val noService = ServiceSearchProvider(serviceProvider = { null }, apiKeyProvider = { null }, searchRunner = { _, _, _ -> SearchOutcome.Failure("x") })
+        assertFalse(noService.available)
     }
 }
