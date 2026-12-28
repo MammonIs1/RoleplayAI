@@ -407,7 +407,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     withContext(Dispatchers.IO) {
                         val mid = draftMid
                         if (mid == null) {
-                            val ids = container.insertDelete.appendMessage(conversationId, c, SpeakerType.AGENT, source = VersionSource.AI_GENERATION, metadataJson = meta, branchId = genBranchId)
+                            val ids = container.insertDelete.appendMessage(conversationId, c, SpeakerType.AGENT, source = VersionSource.AI_GENERATION, metadataJson = meta, branchId = genBranchId, modelConfigId = resolved.model)
                             draftMid = ids.first; draftVid = ids.second
                         } else {
                             container.messageStore.updateVersionContent(draftVid!!, c, meta)
@@ -450,7 +450,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                                 container.messageStore.updateVersionContent(draftVid!!, content, meta)
                                 mid to draftVid!!
                             } else {
-                                container.insertDelete.appendMessage(conversationId, content, SpeakerType.AGENT, source = VersionSource.AI_GENERATION, metadataJson = meta, branchId = genBranchId)
+                                container.insertDelete.appendMessage(conversationId, content, SpeakerType.AGENT, source = VersionSource.AI_GENERATION, metadataJson = meta, branchId = genBranchId, modelConfigId = resolved.model)
                             }
                         }
                         withContext(Dispatchers.IO) {
@@ -515,7 +515,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                             }.toString()
                             val mid = draftMid
                             if (mid != null) container.messageStore.updateVersionContent(draftVid!!, pc, meta)
-                            else container.insertDelete.appendMessage(conversationId, pc, SpeakerType.AGENT, source = VersionSource.AI_GENERATION, metadataJson = meta, branchId = genBranchId)
+                            else container.insertDelete.appendMessage(conversationId, pc, SpeakerType.AGENT, source = VersionSource.AI_GENERATION, metadataJson = meta, branchId = genBranchId, modelConfigId = resolved.model)
                         }
                     }
                     if (stopped) { cancelled = true; break }
@@ -868,6 +868,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                         conversationId, target.position + 1, content,
                         speakerId = target.speakerId, metadataJson = meta,
                         branchId = genBranchId,
+                        modelConfigId = resolved.model,
                     )
                 }
             } else {
@@ -884,7 +885,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                         put("partial", true)
                     }.toString()
                     runCatching {
-                        container.insertDelete.insertAgentMessage(conversationId, target.position + 1, pc, speakerId = target.speakerId, metadataJson = meta, branchId = genBranchId)
+                        container.insertDelete.insertAgentMessage(conversationId, target.position + 1, pc, speakerId = target.speakerId, metadataJson = meta, branchId = genBranchId, modelConfigId = resolved.model)
                     }
                 }
             }
@@ -1122,6 +1123,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                             conversationId, text, SpeakerType.CHARACTER,
                             speakerId = ch.id, source = VersionSource.AI_GENERATION,
                             branchId = conv.activeBranchId, // W0-01：轮次任务用会话当前分支（runAgentRound 由 autoGenerate 启动时传入）
+                            modelConfigId = resolved.model, // 版本模型归属（与 regenerate/continue 路径对齐）
                         )
                         // A-2：群聊轮次统计记录（usage 实测；缺失回退估算）——此前成功路径零统计
                         val completionTokens = turnUsage?.completionTokens ?: TokenEstimator.estimate(text)
@@ -1502,11 +1504,7 @@ fun ChatScreen(
                         versionSwitch = if (!regen && !msg.isUser && msg.versionCount > 1) ({ d -> vm.switchVersionRelative(msg.messageId, msg.versionId, d) }) else null,
                         // 页码格式：{上一页}/{当前}/{下一页}（端点省略）
                         versionLabel = if (regen) null else vm.versionPos[msg.messageId]?.let { pos ->
-                            buildString {
-                                if (pos.cur > 1) append("${'$'}{pos.cur - 1}/")
-                                append(pos.cur)
-                                if (pos.cur < pos.total) append("/${'$'}{pos.cur + 1}")
-                            }
+                            versionPageLabel(pos.cur, pos.total)
                         },
                         // 批次：消息进入/重排平滑动画（LazyItemScope.animateItem，滚动不复动画）
                         modifier = Modifier.animateItem(),
@@ -2166,6 +2164,16 @@ internal fun dayLabel(ts: Long): String {
         today - 86400000L -> "昨天"
         else -> java.text.SimpleDateFormat("MM-dd", java.util.Locale.US).format(java.util.Date(key))
     }
+}
+
+/**
+ * 版本页码标签：{上一页}/{当前}/{下一页}（端点省略）。例：1/2 → "1/2"；2/2 → "1/2"；2/3 → "1/2/3"。
+ * 纯函数（真机曾暴露 `${'$'}` 转义误用输出字面量 bug——转义模式只适用于原始字符串，勿过度套用）。
+ */
+internal fun versionPageLabel(cur: Int, total: Int): String = buildString {
+    if (cur > 1) append("${cur - 1}/")
+    append(cur)
+    if (cur < total) append("/${cur + 1}")
 }
 
 @Composable

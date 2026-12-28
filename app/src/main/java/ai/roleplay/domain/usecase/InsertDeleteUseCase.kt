@@ -50,11 +50,12 @@ class InsertDeleteUseCase(
         speakerId: String? = null,
         metadataJson: String = "{}",
         branchId: String? = null, // W0-01：生成任务传启动时快照分支
+        modelConfigId: String? = null, // 版本模型归属（AI 生成路径传入；静态开场白等无模型场景留空）
     ): Pair<String, String> {
         val mid = idGen()
         val vid = idGen()
         store.createMessage(MessageRow(mid, conversationId, speakerId, SpeakerType.AGENT))
-        store.createVersion(MessageVersionRow(vid, mid, content, VersionSource.AI_GENERATION, null, metadataJson = metadataJson))
+        store.createVersion(MessageVersionRow(vid, mid, content, VersionSource.AI_GENERATION, null, modelConfigId = modelConfigId, metadataJson = metadataJson))
         store.insertIntoBranch(branchId ?: activeBranch(conversationId), position, mid, vid)
         return mid to vid
     }
@@ -68,11 +69,12 @@ class InsertDeleteUseCase(
         source: VersionSource = VersionSource.USER_INPUT,
         metadataJson: String = "{}",
         branchId: String? = null, // W0-01：生成任务传启动时快照分支（flushPartial/完成/异常保存全路径）
+        modelConfigId: String? = null, // 版本模型归属（AI 生成路径传入 resolved.model；用户消息/静态插入留空）
     ): Pair<String, String> {
         val mid = idGen()
         val vid = idGen()
         store.createMessage(MessageRow(mid, conversationId, speakerId, speakerType))
-        store.createVersion(MessageVersionRow(vid, mid, content, source, null, metadataJson = metadataJson))
+        store.createVersion(MessageVersionRow(vid, mid, content, source, null, modelConfigId = modelConfigId, metadataJson = metadataJson))
         store.appendToBranch(branchId ?: activeBranch(conversationId), mid, vid)
         return mid to vid
     }
