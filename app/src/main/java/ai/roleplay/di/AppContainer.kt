@@ -40,6 +40,15 @@ class AppContainer(val context: Context) {
     val statsDao by lazy { database.statsDao() }
     val toolDao by lazy { database.toolDao() }
     val agentRunDao by lazy { database.agentRunDao() } // A-3 v13
+
+    /** W2 ③：web_search 工具注册表组装——第一个可用搜索服务 + SecretCipher 解密 + SearchExecutor（SSRF/2MB/超时防护全在位）。 */
+    val searchToolRegistry: ai.roleplay.domain.agent.SearchToolRegistry by lazy {
+        ai.roleplay.domain.agent.SearchToolRegistry(
+            serviceProvider = { runCatching { toolDao.byKind("search").firstOrNull { it.enabled } }.getOrNull() },
+            apiKeyProvider = { svc -> svc.apiKeyEnc?.let { enc -> runCatching { secretCipher.decrypt(enc) }.getOrNull() } },
+            searchRunner = { svc, key, q -> ai.roleplay.domain.tools.SearchExecutor().execute(svc, key, q) },
+        )
+    }
     val characterDao by lazy { database.characterDao() }
     val worldDao by lazy { database.worldDao() }
     val memoryDao by lazy { database.memoryDao() }

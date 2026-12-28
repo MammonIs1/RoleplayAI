@@ -206,4 +206,45 @@ class AgentLoopOrchestratorTest {
         assertTrue(run.inputJson.contains("你好"))  // checkpointer 恢复素材
         assertTrue(run.inputJson.contains("\"role\":\"user\""))
     }
+
+    @Test
+    fun cancellationMarksCancelledAndRethrows() = runBlocking {
+        val dao = FakeAgentRunDao()
+        val cancelProvider = object : ModelProvider {
+            override val providerId = "cancel"
+            override fun generate(request: ChatRequest) = ""
+            override fun stream(request: ChatRequest, onChunk: (String, String) -> Unit): StreamResult {
+                throw kotlinx.coroutines.CancellationException("已取消")
+            }
+            override fun cancel() {}
+        }
+        val orch = AgentLoopOrchestrator(
+            runUseCase = AgentRunUseCase(dao),
+            toolExecutor = ToolExecutor { ToolResult("x", "y") },
+        )
+        var rethrown = false
+        try {
+            orch.runTurn("conv1", null, emptyList(), cancelProvider)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            rethrown = true
+        }
+        assertTrue("取消异常应原样重抛（上层取消语义不被吞）", rethrown)
+        assertEquals("cancelled", dao.runs.values.single().status)
+        assertEquals("cancelled", dao.steps.values.single().status) // 在途步骤定格 cancelled
+    }
+
+    @Test
+    fun toolEventCallbackFiresAndClears() = runBlocking {
+        val dao = FakeAgentRunDao()
+        val provider = QueuedProvider(
+            StreamResult("", "", null, listOf(ToolCall("c1", "web_search", "{}"))),
+            StreamResult("最终答案", "", null),
+        )
+        val events = mutableListOf<String?>()
+        newOrchestrator(dao, RecordingExecutor(ToolResult("c1", "结果"))).runTurn(
+            "conv1", "ag1", history, provider, onToolEvent = { events += it },
+        )
+        assertTrue("工具轮状态应含工具名", events.any { it?.contains("web_search") == true })
+        assertNull("工具轮结束应 null 清理", events.last())
+    }
 }

@@ -34,6 +34,7 @@ import java.util.UUID
 data class AgentUi(
     val id: String, val name: String, val role: String,
     val prompt: String, val modelName: String, val modelConfigId: String?,
+    val toolIdsJson: String = "[]", // W2 ⑤：配置的工具 ID（如 ["web_search"]）
 )
 
 class AgentsViewModel(private val container: AppContainer) : ViewModel() {
@@ -54,14 +55,14 @@ class AgentsViewModel(private val container: AppContainer) : ViewModel() {
             withContext(Dispatchers.IO) {
                 val models = container.providerDao.allModelConfigs().associate { it.id to it.model }
                 val list = container.agentDao.all().map {
-                    AgentUi(it.id, it.name, it.role, it.prompt, models[it.modelConfigId] ?: "默认模型", it.modelConfigId)
+                    AgentUi(it.id, it.name, it.role, it.prompt, models[it.modelConfigId] ?: "默认模型", it.modelConfigId, it.toolIdsJson)
                 }
                 _state.update { UiState(list, models.map { (mid, m) -> mid to m }, false) }
             }
         }
     }
 
-    fun save(id: String?, name: String, role: String, prompt: String, modelConfigId: String?) {
+    fun save(id: String?, name: String, role: String, prompt: String, modelConfigId: String?, webSearch: Boolean = false) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 val old = id?.let { container.agentDao.get(it) }
@@ -72,7 +73,7 @@ class AgentsViewModel(private val container: AppContainer) : ViewModel() {
                         prompt = prompt, modelConfigId = modelConfigId,
                         memoryScopeJson = old?.memoryScopeJson ?: "{}",
                         visibilityJson = old?.visibilityJson ?: "{}",
-                        toolIdsJson = old?.toolIdsJson ?: "[]",
+                        toolIdsJson = if (webSearch) """["web_search"]""" else "[]", // W2 ⑤：v1 单工具开关（其他 toolIds 预留扩展轮）
                         behaviorRulesJson = old?.behaviorRulesJson ?: "[]",
                         genParamsJson = old?.genParamsJson ?: "{}",
                         schedulingJson = old?.schedulingJson,
@@ -182,8 +183,8 @@ fun AgentsScreen(container: AppContainer, onBack: () -> Unit) {
             editing = editing,
             modelOptions = state.modelOptions,
             onDismiss = { showCreate = false; editFor = null },
-            onSave = { id, name, role, prompt, modelId ->
-                vm.save(id, name, role, prompt, modelId)
+            onSave = { id, name, role, prompt, modelId, webSearch ->
+                vm.save(id, name, role, prompt, modelId, webSearch)
                 showCreate = false; editFor = null
             },
         )
@@ -203,12 +204,13 @@ private fun AgentEditDialog(
     editing: AgentUi?,
     modelOptions: List<Pair<String, String>>,
     onDismiss: () -> Unit,
-    onSave: (String?, String, String, String, String?) -> Unit,
+    onSave: (String?, String, String, String, String?, Boolean) -> Unit,
 ) {
     var name by remember { mutableStateOf(editing?.name ?: "") }
     var role by remember { mutableStateOf(editing?.role ?: "narrator") }
     var prompt by remember { mutableStateOf(editing?.prompt ?: "") }
     var modelId by remember { mutableStateOf(editing?.modelConfigId) }
+    var webSearch by remember { mutableStateOf(editing?.toolIdsJson?.contains("web_search") == true) } // W2 ⑤
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -234,6 +236,13 @@ private fun AgentEditDialog(
                         FilterChip(selected = modelId == id, onClick = { modelId = id }, label = { Text(label, style = MaterialTheme.typography.labelSmall) })
                     }
                 }
+                Text("工具", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(RSpacing.x1)) {
+                    FilterChip(selected = webSearch, onClick = { webSearch = !webSearch }, label = { Text("联网搜索", style = MaterialTheme.typography.labelSmall) })
+                }
+                if (webSearch) {
+                    Text("启用后该智能体回合可调用 web_search（需已配置搜索服务：设置 → 工具服务）", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 OutlinedTextField(
                     value = prompt, onValueChange = { prompt = it },
                     label = { Text("提示词（角色设定/职责说明）") },
@@ -242,7 +251,7 @@ private fun AgentEditDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(editing?.id, name.trim().ifBlank { "未命名智能体" }, role, prompt.trim(), modelId) }) { Text("保存") }
+            TextButton(onClick = { onSave(editing?.id, name.trim().ifBlank { "未命名智能体" }, role, prompt.trim(), modelId, webSearch) }) { Text("保存") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )

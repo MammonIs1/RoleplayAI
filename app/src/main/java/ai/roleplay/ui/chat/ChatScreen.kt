@@ -134,6 +134,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     private val _loadError = MutableStateFlow<String?>(null); val loadError = _loadError.asStateFlow()
     fun clearLoadError() { _loadError.value = null }
     private val _speakingAgent = MutableStateFlow<String?>(null); val speakingAgent = _speakingAgent.asStateFlow()
+    private val _toolStatus = MutableStateFlow<String?>(null); val toolStatus = _toolStatus.asStateFlow() // W2 ④：工具轮状态（进度条载体）
     // T-TOOLS：联网搜索一次性注入上下文（下一条消息用后即清）。
     private val _searchContext = MutableStateFlow<String?>(null); val searchContext = _searchContext.asStateFlow()
     private val _searchServices = MutableStateFlow<List<ToolServiceEntity>>(emptyList()); val searchServices = _searchServices.asStateFlow()
@@ -1053,9 +1054,35 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 currentProvider = provider
                 _speakingAgent.value = ch.name // P1-10：群聊回合进度「某某正在发言」
                 val turnT0 = System.nanoTime() // A-2：轮次耗时
+                // W2 ⑤：agent 配置 web_search → 编排循环（工具能力）；否则传统单次生成（未配置 agent 零行为变化）
+                val agentHasWebSearch = runCatching {
+                    val a = JSONArray(turn.agent.toolIdsJson)
+                    (0 until a.length()).any { i -> a.getString(i) == "web_search" }
+                }.getOrDefault(false)
                 val gen = try {
                     withContext(Dispatchers.IO) {
-                        provider.generateWithUsage(ChatRequest(built.messages, modelConfigId = resolved.model, params = params)) // A-2：usage 实测（群聊统计修复）
+                        if (agentHasWebSearch) {
+                            val orch = ai.roleplay.domain.agent.AgentLoopOrchestrator(
+                                runUseCase = ai.roleplay.domain.agent.AgentRunUseCase(container.agentRunDao),
+                                toolExecutor = ai.roleplay.domain.agent.ToolExecutor { tc ->
+                                    ai.roleplay.domain.runtime.ToolResult(tc.id, "工具未实现", isError = true)
+                                },
+                                toolRegistry = container.searchToolRegistry,
+                            )
+                            val lr = orch.runTurn(
+                                conversationId = conversationId, agentId = turn.agent.id,
+                                initialMessages = built.messages, provider = provider,
+                                onToolEvent = { s -> _toolStatus.value = s },
+                            )
+                            when (lr.status) {
+                                ai.roleplay.domain.runtime.RunStatus.SUCCESS,
+                                ai.roleplay.domain.runtime.RunStatus.TIMEOUT ->
+                                    ai.roleplay.domain.provider.GenerateResult(lr.finalContent, null) // 工具轮 usage=null：统计回退估算（诚实登记）
+                                else -> error(lr.error ?: "Agent 循环结束：${lr.status}")
+                            }
+                        } else {
+                            provider.generateWithUsage(ChatRequest(built.messages, modelConfigId = resolved.model, params = params)) // A-2：usage 实测（群聊统计修复）
+                        }
                     }
                 } catch (e: Exception) {
                     if (e is CancellationException || e.message?.contains("Canceled") == true) break
@@ -1110,6 +1137,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         }
         currentProvider = null
         _speakingAgent.value = null
+        _toolStatus.value = null // W2 ④
         _runningAgents.value = false
         _isGenerating.value = false
     }
@@ -1169,6 +1197,7 @@ fun ChatScreen(
     val mode by vm.mode.collectAsStateWithLifecycle()
     val characterNames by vm.characterNames.collectAsStateWithLifecycle()
     val speaking by vm.speakingAgent.collectAsStateWithLifecycle()
+    val toolStatus by vm.toolStatus.collectAsStateWithLifecycle() // W2 ④
     val streamingSpeaker by vm.streamingSpeaker.collectAsStateWithLifecycle()
     val streamingSpeakerId by vm.streamingSpeakerId.collectAsStateWithLifecycle()
     val loadError by vm.loadError.collectAsStateWithLifecycle()
@@ -1483,6 +1512,10 @@ fun ChatScreen(
                             CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(RSpacing.x2))
                             Text("${speaking} 正在发言…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            toolStatus?.let { ts -> // W2 ④：工具轮状态（P1-2 工具状态条载体）
+                                Spacer(Modifier.width(RSpacing.x2))
+                                Text(ts, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 }

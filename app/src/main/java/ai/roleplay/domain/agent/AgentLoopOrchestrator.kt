@@ -10,6 +10,9 @@ import ai.roleplay.domain.runtime.ModelEventAdapter
 import ai.roleplay.domain.runtime.RunStatus
 import ai.roleplay.domain.runtime.ToolCallRequest
 import ai.roleplay.domain.runtime.ToolResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -61,6 +64,7 @@ class AgentLoopOrchestrator(
         provider: ModelProvider,
         maxLoops: Int = 8,
         onDelta: (content: String, reasoning: String) -> Unit = { _, _ -> },
+        onToolEvent: (String?) -> Unit = { _ -> }, // W2 ④：工具轮状态回调（null=结束清理）
     ): LoopResult {
         val run = runUseCase.startRun(
             conversationId = conversationId, agentId = agentId,
@@ -75,6 +79,7 @@ class AgentLoopOrchestrator(
         var currentStepId: String? = null // Provider 失败时在途步骤定格 failed（审计一致）
         try {
             while (true) {
+                currentCoroutineContext().ensureActive() // W2 ③：取消桥——用户停止/VM 清除 → CANCELLED 定格
                 // ---- 模型调用步骤 ----
                 val step = runUseCase.beginStep(run.id, "model_call", snapshotJson(messages))
                 currentStepId = step.id
@@ -123,9 +128,11 @@ class AgentLoopOrchestrator(
 
                 // 协议完备性：assistant(tool_calls) 必须先于 tool 结果（tool_call_id 引用它）
                 messages += ChatMessage(role = "assistant", content = "", toolCallsJson = toolCallsProtocolJson(toolCalls))
+                onToolEvent("工具调用 ×${toolCalls.size}：${toolCalls.joinToString("、") { it.name }}") // W2 ④
 
                 // ---- 工具执行步骤 ×N ----
                 for (tc in toolCalls) {
+                    currentCoroutineContext().ensureActive() // W2 ③：工具间取消桥
                     toolCallCount++
                     val tStep = runUseCase.beginStep(run.id, "tool_call", tc.argumentsJson)
                     val execReq = tc.copy(runId = run.id, stepId = tStep.id)
@@ -141,7 +148,14 @@ class AgentLoopOrchestrator(
                         messages += ChatMessage(role = "tool", content = "[工具执行失败] $err", toolCallId = tc.id, toolName = tc.name)
                     }
                 }
+                onToolEvent(null) // W2 ④：工具轮完成清理
             }
+        } catch (ce: CancellationException) {
+            // W2 ③：取消语义——步骤与 run 定格 CANCELLED，异常原样重抛（上层取消不被吞）
+            val err = (ce.message ?: "已取消").take(200)
+            runCatching { currentStepId?.let { runUseCase.finishStep(it, RunStatus.CANCELLED, error = err) } }
+            runCatching { runUseCase.transition(run.id, RunStatus.CANCELLED, error = err) }
+            throw ce
         } catch (e: Exception) {
             val err = (e.message ?: e.javaClass.simpleName).take(200)
             runCatching { currentStepId?.let { runUseCase.finishStep(it, RunStatus.FAILED, error = err) } }
