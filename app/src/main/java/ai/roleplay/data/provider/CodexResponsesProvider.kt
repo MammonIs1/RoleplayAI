@@ -3,6 +3,7 @@ package ai.roleplay.data.provider
 import ai.roleplay.domain.provider.ChatRequest
 import ai.roleplay.domain.provider.ModelProvider
 import ai.roleplay.domain.provider.StreamResult
+import ai.roleplay.domain.provider.ToolCall
 import ai.roleplay.domain.provider.Usage
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -41,6 +42,8 @@ class CodexResponsesProvider(
     /** 进行中的请求，供「停止生成」取消。 */
     internal val activeCall = AtomicReference<okhttp3.Call?>() // W0-12：internal 供取消语义单测注入 fake Call
 
+    override val supportsTools: Boolean = true // W2：Responses API 工具接线完成（tools/function_call/function_call_output；真实 call_id）
+
     /** `x-codex-turn-state` 粘性路由令牌：从响应头捕获，后续请求回放（官方 client.rs 行为）。 */
     private val turnState = AtomicReference<String?>(null)
 
@@ -68,6 +71,7 @@ class CodexResponsesProvider(
             val content = StringBuilder()
             val reasoning = StringBuilder()
             var usage: Usage? = null
+            val toolCallsAcc = mutableListOf<FunctionCall>() // W2：completed 事件工具调用收集
             var failure: String? = null
             // 有的代理只发 done 事件不发 delta：sawContentDelta 用于去重（delta 已收则忽略 done 全文）。
             var sawContentDelta = false
@@ -89,13 +93,20 @@ class CodexResponsesProvider(
                                 onChunk(effect.text, "")
                             }
                         }
-                        is Effect.Completed -> effect.usage?.let { usage = it }
+                        is Effect.Completed -> {
+                            effect.usage?.let { usage = it }
+                            if (effect.functionCalls.isNotEmpty()) toolCallsAcc += effect.functionCalls // W2
+                        }
                         is Effect.Failed -> failure = effect.message
                         Effect.Ignored -> Unit
                     }
                 }
                 failure?.let { error(it) }
-                return StreamResult(content.toString(), reasoning.toString(), usage)
+                // W2：Responses API 提供真实 call_id（无合成）
+                return StreamResult(
+                    content.toString(), reasoning.toString(), usage,
+                    toolCallsAcc.map { ToolCall(it.callId, it.name, it.arguments) },
+                )
             } catch (e: Exception) {
                 val started = content.isNotEmpty() || reasoning.isNotEmpty() || usage != null
                 if (started || attempt >= maxRetries || !isRetryable(e)) throw e
@@ -128,7 +139,23 @@ class CodexResponsesProvider(
         // Responses API 用 max_output_tokens（非 chat 的 max_tokens）
         (params["max_tokens"] as? Number)?.let { body.put("max_output_tokens", it) }
         // 工具定义（协议层支持；编排属领域层）
-        (params["tools"] as? JSONArray)?.let { body.put("tools", it) }
+        val passthroughTools = params["tools"] as? JSONArray
+        when {
+            passthroughTools != null -> body.put("tools", passthroughTools) // 原始透传优先
+            request.tools.isNotEmpty() -> body.put( // W2：request.tools → Responses API 扁平声明
+                "tools", JSONArray().apply {
+                    request.tools.forEach { td ->
+                        put(
+                            JSONObject()
+                                .put("type", "function")
+                                .put("name", td.name)
+                                .put("description", td.description)
+                                .put("parameters", runCatching { JSONObject(td.parametersJson) }.getOrDefault(JSONObject())),
+                        )
+                    }
+                },
+            )
+        }
         // 思考档位 → reasoning.effort
         val rParam = params["reasoning_param"] as? String
         val rLevel = params["reasoning_level"] as? String
@@ -159,6 +186,34 @@ class CodexResponsesProvider(
         (request.params["input_items"] as? JSONArray)?.let { return it }
         val input = JSONArray()
         request.messages.forEach { m ->
+            // W2：role=tool → function_call_output 项（call_id 关联——Responses API 协议）
+            if (m.role == "tool" && m.toolCallId != null) {
+                input.put(
+                    JSONObject()
+                        .put("type", "function_call_output")
+                        .put("call_id", m.toolCallId)
+                        .put("output", m.content),
+                )
+                return@forEach
+            }
+            // W2：assistant toolCallsJson → function_call 项（回传上下文，模型可见自己的工具请求）
+            m.toolCallsJson?.let { tj ->
+                runCatching { JSONArray(tj) }.getOrNull()?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val tc = arr.optJSONObject(i) ?: continue
+                        val fn = tc.optJSONObject("function") ?: continue
+                        val name = fn.optString("name", "")
+                        if (name.isEmpty()) continue
+                        input.put(
+                            JSONObject()
+                                .put("type", "function_call")
+                                .put("call_id", tc.optString("id", ""))
+                                .put("name", name)
+                                .put("arguments", fn.optString("arguments", "{}")),
+                        )
+                    }
+                }
+            }
             val parts = JSONArray()
             if (m.content.isNotBlank()) {
                 val textType = if (m.role.equals("assistant", true)) "output_text" else "input_text"
@@ -214,7 +269,7 @@ class CodexResponsesProvider(
         data class ReasoningDelta(val text: String) : Effect()
         /** done 事件携带的全文（部分代理不发增量 delta，只发 done）。 */
         data class TextDone(val text: String) : Effect()
-        data class Completed(val usage: Usage?) : Effect()
+        data class Completed(val usage: Usage?, val functionCalls: List<FunctionCall> = emptyList()) : Effect()
         data class Failed(val message: String) : Effect()
         object Ignored : Effect()
     }
@@ -244,9 +299,14 @@ class CodexResponsesProvider(
             if (d.isNotEmpty()) Effect.ReasoningDelta(d) else Effect.Ignored
         }
         // 完成：取用量
-        "response.completed" -> Effect.Completed(
-            parseUsage(event.obj.optJSONObject("response")?.optJSONObject("usage")),
-        )
+        "response.completed" -> {
+            val resp = event.obj.optJSONObject("response")
+            Effect.Completed(
+                parseUsage(resp?.optJSONObject("usage")),
+                // W2：completed 事件全量 output 中的工具调用（复用 parseFunctionCalls——response 对象含 output 数组）
+                parseFunctionCalls(resp?.toString() ?: "{}"),
+            )
+        }
         // 失败 / 不完整
         "response.failed", "response.incomplete" -> Effect.Failed(extractResponseError(event.obj))
         // 顶层错误事件
