@@ -59,6 +59,10 @@ data class ToolRunEntity(
     val durationMs: Long = 0,
     val createdAt: Long = 0,
     val finishedAt: Long? = null,
+    /** A-3/v13：关联 Agent run（W2 工具循环写入；手动注入场景为 null）。 */
+    val runId: String? = null,
+    /** A-3/v13：关联 run 步骤。 */
+    val stepId: String? = null,
 )
 
 /**

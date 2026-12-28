@@ -26,7 +26,7 @@ class AppContainer(val context: Context) {
             .addMigrations(
                 AppDatabase.MIGRATE_1_2, AppDatabase.MIGRATE_2_3,
                 AppDatabase.MIGRATE_3_4, AppDatabase.MIGRATE_4_5,
-                AppDatabase.MIGRATE_5_6, AppDatabase.MIGRATE_6_7, AppDatabase.MIGRATE_7_8, AppDatabase.MIGRATE_8_9, AppDatabase.MIGRATE_9_10, AppDatabase.MIGRATE_10_11, AppDatabase.MIGRATE_11_12,
+                AppDatabase.MIGRATE_5_6, AppDatabase.MIGRATE_6_7, AppDatabase.MIGRATE_7_8, AppDatabase.MIGRATE_8_9, AppDatabase.MIGRATE_9_10, AppDatabase.MIGRATE_10_11, AppDatabase.MIGRATE_11_12, AppDatabase.MIGRATE_12_13,
             )
             .build()
     }
@@ -39,6 +39,7 @@ class AppContainer(val context: Context) {
 
     val statsDao by lazy { database.statsDao() }
     val toolDao by lazy { database.toolDao() }
+    val agentRunDao by lazy { database.agentRunDao() } // A-3 v13
     val characterDao by lazy { database.characterDao() }
     val worldDao by lazy { database.worldDao() }
     val memoryDao by lazy { database.memoryDao() }
@@ -61,6 +62,7 @@ class AppContainer(val context: Context) {
         runCatching { ai.roleplay.ui.components.rendering.TableStyleController.load(context) }
         // W0-10：启动清扫遗留 tool_runs（pending/running → failed，不伪装完成）
         runCatching { database.toolDao().failStaleRuns() }
+        runCatching { database.agentRunDao().failStaleRuns() } // A-3：Agent 运行启动清扫（D-R1 中断标记）
     }
 
     val appSettings: ai.roleplay.data.settings.AppSettings by lazy {

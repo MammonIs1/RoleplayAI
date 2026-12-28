@@ -41,6 +41,8 @@ import ai.roleplay.data.db.entity.PromptBuildEntity
 import ai.roleplay.data.db.entity.ToolServiceEntity
 import ai.roleplay.data.db.entity.ToolRunEntity
 import ai.roleplay.data.db.entity.AppDefaultsEntity
+import ai.roleplay.data.db.entity.AgentRunEntity // A-3 v13
+import ai.roleplay.data.db.entity.RunStepEntity // A-3 v13
 
 /**
  * 主数据库。消息系统五表 + 供应商/模型配置 + 生成统计。
@@ -77,8 +79,11 @@ import ai.roleplay.data.db.entity.AppDefaultsEntity
         ToolServiceEntity::class,
         ToolRunEntity::class,
         AppDefaultsEntity::class,
+        // A-3 v13 batch-1：W2 Agent Runtime 数据层（specs/02 设计文档）。
+        AgentRunEntity::class,
+        RunStepEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -94,6 +99,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun knowledgeDao(): KnowledgeDao
 
     abstract fun toolDao(): ai.roleplay.data.db.dao.ToolDao
+
+    abstract fun agentRunDao(): ai.roleplay.data.db.dao.AgentRunDao // A-3 v13
 
     companion object {
         const val NAME = "roleplay.db"
@@ -204,6 +211,50 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /** v11→v12：T-LOCK 消息锁定（增量，无损）。 */
+        /** v12→v13：W2 Agent Runtime 数据层（A-3 batch-1：agent_runs/run_steps 新表 + tool_runs 加列；纯增量，v12 数据零风险）。 */
+        val MIGRATE_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS agent_runs (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        conversationId TEXT,
+                        agentId TEXT,
+                        status TEXT NOT NULL,
+                        inputJson TEXT NOT NULL,
+                        resultJson TEXT,
+                        error TEXT,
+                        loopCount INTEGER NOT NULL,
+                        maxLoops INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        finishedAt INTEGER
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_agent_runs_conversationId ON agent_runs (conversationId)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS run_steps (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        runId TEXT NOT NULL,
+                        kind TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        inputJson TEXT NOT NULL,
+                        outputJson TEXT,
+                        error TEXT,
+                        startedAt INTEGER,
+                        finishedAt INTEGER,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_run_steps_runId ON run_steps (runId)")
+                db.execSQL("ALTER TABLE tool_runs ADD COLUMN runId TEXT")
+                db.execSQL("ALTER TABLE tool_runs ADD COLUMN stepId TEXT")
+            }
+        }
+
         val MIGRATE_11_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE branch_messages ADD COLUMN `locked` INTEGER NOT NULL DEFAULT 0")
