@@ -1,7 +1,9 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-29 05:01（重启轮：宪章恢复+基线核验+N-0 JsxScanner 交付+d0d99e8 状态补档+A-5 裁决 D11）
+> 最后更新：2026-12-29 05:48（N-1a 交付轮：组件注册表+Schema+树构建器 1348e0a，391 测全绿；多 Agent 协作室建立；目标自动接续激活）
+>
+> **🔄 N-1a 交付轮（2026-12-29 05:07-05:48）**：①用户指令建立 16-Agent 协作室（room/eyhgq：**天枢=主代理/实际研发负责人**；天衡&天鉴=独立监督员，关注实际执行记录而非汇报；星河/星云/星瀚/星尘/星轨=NIM 子代理——**严禁任何图片/手机操控/截图环节**（托管 API 图片链路 503）；星图/星瞳/星曜/星跃=ModelScope 子代理——手机视觉理解与操控专职；星澜/星芒/星霄/星渊=AMD/星驰/InferDex，按实际能力参与）。任务清单：tx08iv（N-1a 验证入库·天枢，实质已完成）/ ty5e0j（独立审查·天衡，依赖 tx08iv）/ tp3tmo（PART7-13 盘点·自由认领，纯文本）。②**N-1a 交付（1348e0a，测试 ×29，391 全绿）**：domain/rendering/ 组件注册表（PART 4/5/6 全量白名单+renderableV1 对账 14 件）+Schema 校验（白名单/必填/枚举/重复）+组件树构建器（PART 18 降级策略全落地）+table-cell colSpan/rowSpan 钩子（R-3 准备）。③**目标自动接续激活**（goal-ac6e4bb9，主线=N-1b）。
 >
 > **🔄 重启轮（2026-12-29 04:20-05:01）**：用户指令「根据 docs/charters 的所有内容，重启任务」。按宪章 04-§11.9 执行：①通读宪章 01-05 + PROJECT_STATE/HANDOFF/MASTER_TASKS/DECISIONS ②真实基线核验——**338 测全绿 @ d0d99e8**（测试结果生成 12-28 12:26=提交时刻，工作区干净=可信进度节点，非口头声称）③设备在线（iQOO 15 Ultra/API 37），真机验证仍卡装机审批（需用户在场）。本轮成果：
 > - **N-0 JsxScanner**（ba76b42，测试 ×24，**362 全绿**）：宪章文件三（原生输出规范 specs/01）**首个代码交付**——`domain/rendering/JsxScanner.kt` 纯 Kotlin 扫描层：Text/Element/ElementClose/Expression 扁平 token 流（带原串下标供 N-5 派生身份）/属性三形态+花括号配对字符串感知/未闭合一律降级字面（无状态可随流重扫）/JsxTagClassifier 注入判定/`<escape>` 保留组件。N-1（注册表+Schema+FoldParser Kind.J 融合）= 下一步。
@@ -31,8 +33,8 @@
 
 ## 构建/测试基线
 
-- **362 单测全绿**（338 @d0d99e8 + N-0 ×24）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
-- 最新 APK：app/build/outputs/apk/debug/app-debug.apk（含 d0d99e8 内置搜索 + N-0；N-0 无 UI 变化，装机即可做 W2 真机验证——已复制到 /sdcard/Download/DSH-Go/ 供用户取用）
+- **391 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
+- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-050507.apk（含 d0d99e8 内置搜索 + N-0；N-0/N-1a 均无 UI 行为变化，装机即可做 W2 真机验证）
 - Room schema **v13**（agent_runs/run_steps+tool_runs 加列，纯增量；specs/02 设计文档）；环境见 docs/ENVIRONMENT.md §7；真机 iQOO 15 Ultra / Android 17（API 37）（screencap/input 免授权，装机需用户确认）
 
 ## W0 台账现状（详见 MASTER_TASKS §3.8-A）
@@ -83,10 +85,10 @@
 
 ## 下一批任务（按优先级）
 
-1. **W2 真机验证轮**（需用户在场+装机审批）：**d0d99e8 内置搜索已解锁零配置**——装新版→「搜索助手」开联网搜索开关→群聊工具循环 T1-T11（Bing 兜底恒可用，无需 API Key）→T5/T6 取消→T14/T15；问题随报随修
-2. **N-1 组件注册表+Schema 校验+静态组件子集**（N-0 后续，宪章文件三主体）：JsxTagClassifier 接真实注册表+FoldParser Kind.J 融合+badge/card/row/col/text/title/caption/divider/list/table 静态渲染（M 级，下一大步）
-3. W2 batch-2（approvals/artifacts 表）随 W2 中后期按需；A-4 第三步缓议（收口决策在案）；U 系列 UX 随 UI 批次；A1-P1-4 代码块头栏核对（≈达标，低优先）
-4. visibility 编辑 UI（seeRoles 显式配置）= 后续 UI 批次（D11 关联）
+1. **W2 真机验证轮**（需用户在场+装机审批）：**d0d99e8 内置搜索已解锁零配置**——装新版→「搜索助手」开联网搜索开关→群聊工具循环 T1-T11（Bing 兜底恒可用，无需 API Key）→T5/T6 取消→T14/T15；问题随报随修。**ModelScope 子代理（星图/星瞳/星曜/星跃）为手机操控专职**（NIM 代理严禁参与）
+2. **N-1b：FoldParser Kind.J 融合 + Compose 静态渲染子集（14 件）+ R-3 渲染**（天枢主线，N-1a 已交付注册表/校验/树层 1348e0a）
+3. 团队任务：ty5e0j 独立审查（天衡，commit 1348e0a 起）/ tp3tmo PART7-13 盘点（自由认领，纯文本，N-2/N-3/N-4 准备）
+4. W2 batch-2（approvals/artifacts 表）随 W2 中后期按需；A-4 第三步缓议；U 系列 UX 随 UI 批次；visibility 编辑 UI（D11 关联）后续
 
 ## ⚠️ 缺口登记（宪章 §11.8）
 
