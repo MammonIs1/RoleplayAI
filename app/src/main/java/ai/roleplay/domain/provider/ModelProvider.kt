@@ -9,9 +9,11 @@ data class ChatMessage(
     val images: List<String> = emptyList(),
     /** T-LOCK：锁定关键剧情——上下文预算裁剪时最高保留优先级（不发送给模型）。 */
     val pinned: Boolean = false,
-    /** W2：工具调用关联——role="tool" 结果消息携带 toolCallId（assistant tool_calls 扩展随工具接入轮）。 */
+    /** W2：工具调用关联——role="tool" 结果消息携带 toolCallId。 */
     val toolCallId: String? = null,
     val toolName: String? = null,
+    /** W2：assistant tool_calls 协议序列化（[{id,type,function.{name,arguments}}] 数组 JSON；置于 tool 结果消息之前）。 */
+    val toolCallsJson: String? = null,
 )
 
 /** 统一请求。modelConfigId 决定实际路由（见 docs/providers.md 路由规则）。 */
@@ -19,6 +21,8 @@ data class ChatRequest(
     val messages: List<ChatMessage>,
     val modelConfigId: String? = null,
     val params: Map<String, Any?> = emptyMap(),
+    /** W2 工具接入：可用工具定义（→ 协议 tools 参数；空=纯对话，行为不变）。 */
+    val tools: List<ai.roleplay.domain.runtime.ToolDefinition> = emptyList(),
 )
 
 /** Token 用量（usage 缺失时各字段可空，UI 标注估算）。 */

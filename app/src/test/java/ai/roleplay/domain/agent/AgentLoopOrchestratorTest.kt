@@ -9,6 +9,7 @@ import ai.roleplay.domain.provider.Usage
 import ai.roleplay.domain.runtime.RunStatus
 import ai.roleplay.domain.runtime.ToolCallRequest
 import ai.roleplay.domain.runtime.ToolResult
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -75,7 +76,7 @@ class AgentLoopOrchestratorTest {
     fun singleTurnNoToolsSucceeds() {
         val dao = FakeAgentRunDao()
         val provider = QueuedProvider(StreamResult("你好！", "思考", Usage(5, 3, 0, 8)))
-        val result = newOrchestrator(dao, RecordingExecutor()).runTurn("conv1", "ag1", history, provider)
+        val result = runBlocking { newOrchestrator(dao, RecordingExecutor()).runTurn("conv1", "ag1", history, provider) }
         assertEquals(RunStatus.SUCCESS, result.status)
         assertEquals("你好！", result.finalContent)
         assertEquals("思考", result.finalReasoning)
@@ -98,14 +99,19 @@ class AgentLoopOrchestratorTest {
             StreamResult("今天晴。", "", null),
         )
         val executor = RecordingExecutor(ToolResult("c1", "今日晴，25 度"))
-        val result = newOrchestrator(dao, executor).runTurn("conv1", "ag1", history, provider, maxLoops = 3)
+        val result = runBlocking { newOrchestrator(dao, executor).runTurn("conv1", "ag1", history, provider, maxLoops = 3) }
         assertEquals(RunStatus.SUCCESS, result.status)
         assertEquals("今天晴。", result.finalContent)
         assertEquals(1, result.loops)
         assertEquals(1, result.toolCallCount)
-        // 执行器收到正确请求
+        // 执行器收到正确请求（runId/stepId 关联由编排器写入——W2 协议轮新增）
         assertEquals(1, executor.received.size)
-        assertEquals(ToolCallRequest("c1", "search", """{"q":"天气"}"""), executor.received[0])
+        val received = executor.received[0]
+        assertEquals("c1", received.id)
+        assertEquals("search", received.name)
+        assertEquals("""{"q":"天气"}""", received.argumentsJson)
+        assertNotNull(received.runId)
+        assertNotNull(received.stepId)
         // 步骤：model_call → tool_call → model_call
         val steps = dao.stepsOf(result.runId)
         assertEquals(listOf("model_call", "tool_call", "model_call"), steps.map { it.kind })
@@ -127,7 +133,7 @@ class AgentLoopOrchestratorTest {
             StreamResult("工具挂了，我用其他方式回答。", "", null),
         )
         val executor = RecordingExecutor(boom = "连接超时")
-        val result = newOrchestrator(dao, executor).runTurn("conv1", null, history, provider, maxLoops = 3)
+        val result = runBlocking { newOrchestrator(dao, executor).runTurn("conv1", null, history, provider, maxLoops = 3) }
         assertEquals(RunStatus.SUCCESS, result.status) // 工具失败不终止循环
         val steps = dao.stepsOf(result.runId)
         assertEquals("failed", steps[1].status)
@@ -141,7 +147,7 @@ class AgentLoopOrchestratorTest {
     fun loopCapExhaustedTimesOut() {
         val dao = FakeAgentRunDao()
         val provider = AlwaysToolProvider()
-        val result = newOrchestrator(dao, RecordingExecutor()).runTurn("conv1", "ag1", history, provider, maxLoops = 2)
+        val result = runBlocking { newOrchestrator(dao, RecordingExecutor()).runTurn("conv1", "ag1", history, provider, maxLoops = 2) }
         assertEquals(RunStatus.TIMEOUT, result.status)
         assertEquals(2, result.loops)
         assertTrue(result.error!!.contains("循环上限"))
@@ -154,7 +160,7 @@ class AgentLoopOrchestratorTest {
         val dao = FakeAgentRunDao()
         val provider = QueuedProvider()
         provider.explodeWith = IllegalStateException("网络错误")
-        val result = newOrchestrator(dao, RecordingExecutor()).runTurn("conv1", null, history, provider)
+        val result = runBlocking { newOrchestrator(dao, RecordingExecutor()).runTurn("conv1", null, history, provider) }
         assertEquals(RunStatus.FAILED, result.status)
         assertTrue(result.error!!.contains("网络错误"))
         assertEquals("failed", dao.getRun(result.runId)!!.status)
@@ -178,14 +184,16 @@ class AgentLoopOrchestratorTest {
             override fun cancel() {}
         }
         val deltas = mutableListOf<Pair<String, String>>()
-        newOrchestrator(dao, RecordingExecutor()).runTurn(
-            "conv1", null, history, multi,
-            onDelta = { c, r -> deltas += c to r },
-        )
+        runBlocking {
+            newOrchestrator(dao, RecordingExecutor()).runTurn(
+                "conv1", null, history, multi,
+                onDelta = { c, r -> deltas += c to r },
+            )
+        }
         assertTrue("节流桥应有增量回调", deltas.isNotEmpty())
         assertTrue("回调数 <= chunk 数（节流生效）", deltas.size <= 6)
         // 最终 drain 兜底：finalContent 完整
-        val result = newOrchestrator(dao, RecordingExecutor()).runTurn("conv1", null, history, multi)
+        val result = runBlocking { newOrchestrator(dao, RecordingExecutor()).runTurn("conv1", null, history, multi) }
         assertEquals("abcdef", result.finalContent)
     }
 
@@ -193,7 +201,7 @@ class AgentLoopOrchestratorTest {
     fun inputSnapshotRecordedForRecovery() {
         val dao = FakeAgentRunDao()
         val provider = QueuedProvider(StreamResult("好", "", null))
-        val result = newOrchestrator(dao, RecordingExecutor()).runTurn("conv1", "ag1", history, provider)
+        val result = runBlocking { newOrchestrator(dao, RecordingExecutor()).runTurn("conv1", "ag1", history, provider) }
         val run = dao.getRun(result.runId)!!
         assertTrue(run.inputJson.contains("你好"))  // checkpointer 恢复素材
         assertTrue(run.inputJson.contains("\"role\":\"user\""))

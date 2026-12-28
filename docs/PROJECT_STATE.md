@@ -1,7 +1,7 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-28 08:14（**W2 编排循环骨架落地**——四件套组合全路径测试；基线 244 测）
+> 最后更新：2026-12-28 08:22（**W2 工具接入轮 ①② 完成**：协议序列化+web_search 真实工具；基线 257 测）
 >
 > **Git 仓库**：https://github.com/MammonIs1/RoleplayAI.git（main 分支，664 文件，HEAD=2f2dd7f 已推送验证）。
 > ⚠️ **仓库为 SHA-256 对象格式**（远程初始提交即 sha256）——切勿用 sha1 重新 init，否则算法不匹配无法推送。
@@ -48,6 +48,7 @@
 - ✅ **时间戳完整性纠正**（06:53 用户发现造假）：今日 10 个 APK 按真实 mtime+秒重命名；立时间戳纪律；本文档/HANDOFF 编造时刻全部修正
 - ✅ **A1-P1-3 推理折叠收尾**（2026-12-28 07:10）：①推理结束自动折叠（remember(startExpanded) 重初始化，手动展开态不扰动）②耗时标签「思考过程 · Ns」——VM 实测计量（streamAccept 首 chunk 起点/正文到达定格/仅推理兜底），**历史消息不编造耗时**（无实测就不显示）③展开限高 360dp+卡内滚动（折叠 UX 先例一致）
 - ⏸ **A1-P1-2 工具状态条排 W2**（诚实排期）：当前搜索=手动注入对话框（已有「搜索中…」在途态），**无生成中自动工具调用循环**——ChatGPT 式工具状态条属 W2 Agent Runtime（真 tool-calling）交付物，提前做是空壳
+- ✅ **W2 工具接入轮 ①②**（2026-12-28 08:22）：①**协议序列化**——ChatMessage.toolCallsJson+ChatRequest.tools；buildRequestBody：tools 参数（function schema 直通）/assistant.tool_calls/tool_call_id（空 tools=纯对话行为不变）；编排器补齐协议完备性（assistant(tool_calls) 消息先于 tool 结果——tool_call_id 引用链）+suspend 化+registry 优先执行+runId/stepId 关联写入 ②**web_search 真实工具**——ToolRegistry 接口+SearchToolRegistry（复用 SearchExecutor：SSRF 防护/2MB/超时全在位；结果格式化截断 8000；失败 isError 模型可见）；参数/服务/异常全路径 fake 测试。**测试 ×13**（协议序列化×4/编排协议序列×1/搜索注册表×8）。诚实边界：registry 生产组装（容器服务查询+密钥解密）随 ③ VM 接线轮
 - ✅ **W2 编排循环骨架**（2026-12-28 08:14）：`AgentLoopOrchestrator`——四件套组合闭环（model_call step→ToolCallRequested 检测→canLoop 闸门（超限=TIMEOUT）→tool_call step×N→role=tool 结果回填→下轮）；onDelta 时间驱动节流桥（同步循环无协程 flush job——clock 间隔驱动，UI 增量不风暴）；Provider 失败在途步骤定格 failed；输入快照 checkpointer 素材；ToolExecutor 接口+LoopResult；ChatMessage+toolCallId/toolName（增量字段）；**编排测试 ×7**（单轮/工具轮+终答/工具失败续跑/循环上限/Provider 失败/节流桥/快照）。诚实边界：provider 端工具协议序列化+真实工具注册表=下一增量（本轮 fake 全路径验证）
 - ✅ **W2 核心 AgentRunUseCase**（2026-12-28 08:08）：`domain/agent/` 落地——状态机驱动 transition（非法转移抛）/步骤记录 beginStep+finishStep（终态落 finishedAt/COALESCE 保旧值）/循环上限 canLoop+incrementLoop（maxLoops 钳制 1..64，计数不强制截断由闸门把关）/**中断恢复** findInterruptedRuns（D-R1 failed+进程中断标记）+resumePoint（最后非终态步骤=checkpointer 续跑点）；FakeAgentRunDao（镜像 SQL 语义，W2 测试标配）；AgentRunUseCaseTest ×10。**编排循环组合（provider 流式+工具循环+落库+UI）= W2 下一大步**
 - ✅ **A-3 batch-1**（2026-12-28 08:03）：设计文档 specs/02（表结构/状态机/批次划分/**决策 D-R1**：中断=failed+error 标记，不新增 INTERRUPTED 态——保 RunStatus 六态与 tool_runs 对齐）；v13 纯增量迁移（agent_runs/run_steps 新表+索引，tool_runs+runId/stepId 列）；AgentRunDao（runs/steps 全套+终态自动 finishedAt+failStaleRuns 启动清扫接线）；RunStateMachine（转移表+防御+DB 往返）+测试 ×5；**schema 13.json KSP 导出验证**（表/列/索引全对）
@@ -61,7 +62,7 @@
 
 ## 下一批任务（按优先级）
 
-1. **W2 工具接入轮**：①provider 端工具协议序列化（buildRequestBody tools 参数+assistant.tool_calls+role=tool 消息——OpenAiCompat 先行，Gemini/Anthropic 按需）②真实工具注册表（首接=搜索 as tool，复用 SearchExecutor+SSRF 防护）③VM 接线 runTurn（withContext IO+取消桥）④UI run 进度卡（P1-2 工具状态条真实载体）
+1. **W2 工具接入轮 ③④**：③VM 接线 runTurn（SearchToolRegistry 容器组装：tool_services 查询+secretCipher 密钥+SearchExecutor；runTurn 进 withContext(IO)+取消桥——stopGeneration/onCleared 断在途）④UI run 进度卡（P1-2 工具状态条真实载体：工具轮次/步骤状态实时显示）⑤群聊 agent 轮接入编排循环（toolIdsJson→registry 过滤）——行为变更项真机验证专轮
 2. A-4 第三步（可选）：VM 编排层抽取
 3. A1-P1-4 代码块头栏核对（≈达标，低优先）；P2 池
 4. 其余 Provider（Gemini/Anthropic）tool_calls/usage 覆写按需；batch-2 表随 W2 后期

@@ -189,6 +189,9 @@ class OpenAiCompatProvider(
                 put(
                     JSONObject().apply {
                         put("role", m.role)
+                        // W2 工具协议：tool 结果关联 + assistant tool_calls（协议直通）
+                        m.toolCallId?.let { put("tool_call_id", it) }
+                        m.toolCallsJson?.let { put("tool_calls", JSONArray(it)) }
                         if (m.images.isEmpty()) {
                             put("content", m.content)
                         } else {
@@ -212,6 +215,21 @@ class OpenAiCompatProvider(
         return JSONObject().apply {
             put("model", request.modelConfigId ?: "")
             put("messages", messages)
+            // W2 工具接入：tools 声明（空=省略键，纯对话行为不变）
+            if (request.tools.isNotEmpty()) {
+                put("tools", JSONArray().apply {
+                    request.tools.forEach { td ->
+                        put(
+                            JSONObject().put("type", "function").put(
+                                "function", JSONObject()
+                                    .put("name", td.name)
+                                    .put("description", td.description)
+                                    .put("parameters", runCatching { JSONObject(td.parametersJson) }.getOrDefault(JSONObject())),
+                            ),
+                        )
+                    }
+                })
+            }
             if (stream) {
                 put("stream", true)
                 put("stream_options", JSONObject().put("include_usage", true))

@@ -1,10 +1,10 @@
 # 会话交接说明（新会话接手用）
 
-> ## ⚡ 恢复信息（2026-12-28 08:14）
+> ## ⚡ 恢复信息（2026-12-28 08:22）
 > **⏱ 时间戳纪律**：版本/时间标注一律取执行时 `date`/文件 mtime，严禁编造（06:53 用户发现造假已纠正，规则详见 PROJECT_STATE「时间戳纪律」）。
 > **Git**：github.com/MammonIs1/RoleplayAI（main，**sha256 格式勿改**，凭据 ~/.git-credentials 仓库外）；自主推送生效中。
-> **基线**：244 单测全绿；W2 编排循环骨架落地（domain/agent/ 四件套组合+×7 测试）；schema **v13**（A-3 batch-1：agent_runs/run_steps+状态机，specs/02 设计文档+决策 D-R1）；A-1+A-2 完成；**W0 全清**；A1 P1 主线清账；**W1 已启动：A-1 契约核心落地**（runtime/ 三件套=GenerationContext+StreamSupervisor+ModelEvent/Adapter/Fake，W2 地基齐）。
-> **下一步**：W2 工具接入轮——①provider 工具协议序列化（OpenAiCompat 先行）②搜索 as tool（复用 SearchExecutor）③VM 接线 runTurn ④UI run 进度卡（P1-2 载体）。
+> **基线**：257 单测全绿；W2 工具接入①②完成（协议序列化+web_search 真实工具+编排协议序列）；schema **v13**（A-3 batch-1：agent_runs/run_steps+状态机，specs/02 设计文档+决策 D-R1）；A-1+A-2 完成；**W0 全清**；A1 P1 主线清账；**W1 已启动：A-1 契约核心落地**（runtime/ 三件套=GenerationContext+StreamSupervisor+ModelEvent/Adapter/Fake，W2 地基齐）。
+> **下一步**：W2 工具接入③④——VM 接线 runTurn（容器组装 registry+取消桥）+UI run 进度卡（P1-2 载体）+群聊接入（行为变更真机专轮）。
 > **红线**：D7（REPLACE+CASCADE）/D8（mikepenz 边界）。
 
 

@@ -37,6 +37,9 @@ data class ToolCallRequest(
     val id: String,
     val name: String,
     val argumentsJson: String = "{}",
+    /** W2：关联 agent run/step（编排器写入，工具台账/tool_runs 关联用）。 */
+    val runId: String? = null,
+    val stepId: String? = null,
 )
 
 /** 工具执行结果（回填模型）。 */

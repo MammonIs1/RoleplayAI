@@ -219,7 +219,7 @@
 |---|---|---|---|
 | A-1 | W1 Runtime Contracts | ✅ 核心完成（07:50）——契约全类型落地（ModelEvent 五态/Tool 三件/ResolvedModelConfig/RunStatus 六态对齐 tool_runs/AgentRun/RunStep/ApprovalRequest/ArtifactRef）+ModelEventAdapter（Failed 先发后重抛）+FakeEventProvider（脚本化替身）+测试 ×7（含 W2 轮次骨架烟测三件套协同）；细节设计按台账要点重建（原报告未落盘） | W1 | M/L |
 | A-2 | OpenAiCompat tool_calls 解析+群聊 usage 修复 | ✅ 已完成并验证（07:56）——parseSseLine tool_calls 片段提取+accumulateToolCalls 纯函数聚合（跨行拼接/多 index/残缺丢弃）；StreamResult.toolCalls+generateWithUsage（默认回退+覆写+parseNonStreamFull）；群聊成功路径统计从零到真实 usage+耗时+tps；Adapter ToolCallRequested 桥；测试 ×8 | W1 | S-M |
-| A-3 | W2 Agent 闭环 | 🔶 batch-1 完成（07:59）——设计文档 specs/02+决策 D-R1（中断=failed 标记不新增态）；v13 纯增量迁移（agent_runs/run_steps+tool_runs 加列）+AgentRunDao 全套+启动清扫接线；RunStateMachine+测试×5；schema 13 KSP 验证。**W2 实施进行中**：✅ AgentRunUseCase 核心（×10）+FakeAgentRunDao ✅ 编排循环骨架 AgentLoopOrchestrator（×7：闸门/失败定格/节流桥/快照）；🔜 工具接入轮（协议序列化+搜索 as tool+VM 接线+UI 进度卡） | W2 | L |
+| A-3 | W2 Agent 闭环 | 🔶 batch-1 完成（07:59）——设计文档 specs/02+决策 D-R1（中断=failed 标记不新增态）；v13 纯增量迁移（agent_runs/run_steps+tool_runs 加列）+AgentRunDao 全套+启动清扫接线；RunStateMachine+测试×5；schema 13 KSP 验证。**W2 实施进行中**：✅ AgentRunUseCase 核心（×10）+FakeAgentRunDao ✅ 编排循环骨架 AgentLoopOrchestrator（×7：闸门/失败定格/节流桥/快照）；✅ 工具接入轮①②（协议序列化+web_search 真实工具+registry 优先+runId/stepId 关联，测试×13）；🔜 ③VM 接线（容器组装+取消桥）④UI run 进度卡 ⑤群聊接入 | W2 | L |
 | A-4 | 分层重构前置：ChatScreen god screen 抽取——✅ 第一步 GenerationContext（快照类型化×5 测）✅ 第二步 StreamSupervisor（流式机制纯化×11 测，VM 机制块→桥接）；🔜 第三步（可选）VM 编排层抽取；AppContainer 按域拆分随 W1 演进 | W1 前置 | M/L |
 | A-5 | Orchestrator visibilityJson 缺失默认 seeAll=true（可见性隔离默认敞开）——收紧默认 | W2 | S |
 | A-6 | W4：Skills（2-3 天）/MCP HTTP 只读（3-5 天，**W0-07 前置**）/Hooks（1-2 天） | W4 | M |

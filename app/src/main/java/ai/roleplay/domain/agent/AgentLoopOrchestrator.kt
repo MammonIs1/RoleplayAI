@@ -47,12 +47,14 @@ data class LoopResult(
 class AgentLoopOrchestrator(
     private val runUseCase: AgentRunUseCase,
     private val toolExecutor: ToolExecutor,
+    /** W2 工具接入：非 null → 请求声明 tools 定义并优先执行（null=纯对话/旧执行器路径，行为不变）。 */
+    private val toolRegistry: ToolRegistry? = null,
     private val idGen: () -> String = { UUID.randomUUID().toString() },
     private val clock: () -> Long = System::currentTimeMillis,
     /** onDelta 节流间隔（ms）——与 VM 100ms flush 节奏同语义；同步循环内按时间驱动 tick。 */
     private val throttleMs: Long = 100,
 ) {
-    fun runTurn(
+    suspend fun runTurn(
         conversationId: String?,
         agentId: String?,
         initialMessages: List<ChatMessage>,
@@ -84,7 +86,7 @@ class AgentLoopOrchestrator(
                 })
                 var lastTick = 0L
                 val result: StreamResult = ModelEventAdapter.streamAsEvents(
-                    provider, ChatRequest(messages.toList())
+                    provider, ChatRequest(messages.toList(), tools = toolRegistry?.definitions() ?: emptyList())
                 ) { e ->
                     when (e) {
                         is ModelEvent.Delta -> {
@@ -119,11 +121,16 @@ class AgentLoopOrchestrator(
                 runUseCase.incrementLoop(run.id)
                 loops++
 
+                // 协议完备性：assistant(tool_calls) 必须先于 tool 结果（tool_call_id 引用它）
+                messages += ChatMessage(role = "assistant", content = "", toolCallsJson = toolCallsProtocolJson(toolCalls))
+
                 // ---- 工具执行步骤 ×N ----
                 for (tc in toolCalls) {
                     toolCallCount++
                     val tStep = runUseCase.beginStep(run.id, "tool_call", tc.argumentsJson)
-                    val outcome = runCatching { toolExecutor.execute(tc) }
+                    val execReq = tc.copy(runId = run.id, stepId = tStep.id)
+                    // registry 优先（真实 IO 工具，suspend）；legacy executor 兜底（简单同步工具）
+                    val outcome = runCatching { toolRegistry?.execute(execReq) ?: toolExecutor.execute(execReq) }
                     val tr = outcome.getOrNull()
                     if (tr != null) {
                         runUseCase.finishStep(tStep.id, RunStatus.SUCCESS, outputJson = tr.content)
@@ -141,6 +148,20 @@ class AgentLoopOrchestrator(
             runCatching { runUseCase.transition(run.id, RunStatus.FAILED, error = err) }
             return LoopResult(run.id, RunStatus.FAILED, finalContent, finalReasoning, loops, toolCallCount, e.message)
         }
+    }
+
+    /** assistant tool_calls 协议序列化（OpenAI 形态）。 */
+    private fun toolCallsProtocolJson(calls: List<ToolCallRequest>): String {
+        val arr = JSONArray()
+        calls.forEach { tc ->
+            arr.put(
+                JSONObject()
+                    .put("id", tc.id)
+                    .put("type", "function")
+                    .put("function", JSONObject().put("name", tc.name).put("arguments", tc.argumentsJson)),
+            )
+        }
+        return arr.toString()
     }
 
     /** 输入快照（checkpointer 恢复素材）：role+content 截断预览（防快照膨胀）。 */
