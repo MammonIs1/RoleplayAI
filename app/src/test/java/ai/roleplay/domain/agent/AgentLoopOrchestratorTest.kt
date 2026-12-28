@@ -10,6 +10,8 @@ import ai.roleplay.domain.runtime.RunStatus
 import ai.roleplay.domain.runtime.ToolCallRequest
 import ai.roleplay.domain.runtime.ToolResult
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -70,7 +72,7 @@ class AgentLoopOrchestratorTest {
             clock = { clock() },
         )
 
-    private val history = listOf(ChatMessage("user", "你好"))
+    private val history = ChatRequest(listOf(ChatMessage("user", "你好")), "selected-model", mapOf("temperature" to 0.4))
 
     @Test
     fun singleTurnNoToolsSucceeds() {
@@ -89,6 +91,7 @@ class AgentLoopOrchestratorTest {
         assertEquals(1, steps.size)
         assertEquals("model_call", steps[0].kind)
         assertEquals("success", steps[0].status)
+        assertEquals("""{"chars":3}""", steps[0].outputJson)
     }
 
     @Test
@@ -102,6 +105,11 @@ class AgentLoopOrchestratorTest {
         val result = runBlocking { newOrchestrator(dao, executor).runTurn("conv1", "ag1", history, provider, maxLoops = 3) }
         assertEquals(RunStatus.SUCCESS, result.status)
         assertEquals("今天晴。", result.finalContent)
+        assertEquals(2, provider.requests.size)
+        provider.requests.forEach {
+            assertEquals(history.modelConfigId, it.modelConfigId)
+            assertEquals(history.params, it.params)
+        }
         assertEquals(1, result.loops)
         assertEquals(1, result.toolCallCount)
         // 执行器收到正确请求（runId/stepId 关联由编排器写入——W2 协议轮新增）
@@ -252,7 +260,7 @@ class AgentLoopOrchestratorTest {
         )
         var rethrown = false
         try {
-            orch.runTurn("conv1", null, emptyList(), cancelProvider)
+            orch.runTurn("conv1", null, ChatRequest(emptyList()), cancelProvider)
         } catch (e: kotlinx.coroutines.CancellationException) {
             rethrown = true
         }
@@ -274,5 +282,45 @@ class AgentLoopOrchestratorTest {
         )
         assertTrue("工具轮状态应含工具名", events.any { it?.contains("web_search") == true })
         assertNull("工具轮结束应 null 清理", events.last())
+    }
+
+    @Test
+    fun stopDuringSearchCancelsOnlyActiveStep() = runBlocking {
+        val dao = FakeAgentRunDao()
+        val provider = AlwaysToolProvider()
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val registry = object : ToolRegistry {
+            override fun definitions() = emptyList<ai.roleplay.domain.runtime.ToolDefinition>()
+            override suspend fun execute(request: ToolCallRequest): ToolResult {
+                started.complete(Unit)
+                kotlinx.coroutines.awaitCancellation()
+            }
+        }
+        val events = mutableListOf<String?>()
+        val orch = AgentLoopOrchestrator(AgentRunUseCase(dao), RecordingExecutor(), registry)
+        val job = launch {
+            orch.runTurn("conv", "agent", history, provider, onToolEvent = { events += it })
+        }
+        kotlinx.coroutines.withTimeout(3000) { started.await() }
+        job.cancelAndJoin()
+        assertEquals(1, provider.calls)
+        assertEquals("cancelled", dao.runs.values.single().status)
+        assertEquals("success", dao.steps.values.single { it.kind == "model_call" }.status)
+        assertEquals("cancelled", dao.steps.values.single { it.kind == "tool_call" }.status)
+        assertNull(events.last())
+    }
+
+    @Test
+    fun failedSearchIsRecordedAndReturnedToModel() = runBlocking {
+        val dao = FakeAgentRunDao()
+        val provider = QueuedProvider(
+            StreamResult("", "", null, listOf(ToolCall("c1", "web_search", "{}"))),
+            StreamResult("已知信息不足", "", null),
+        )
+        val executor = RecordingExecutor(ToolResult("c1", "未配置搜索服务", isError = true))
+        val result = newOrchestrator(dao, executor).runTurn("conv", null, history, provider)
+        assertEquals(RunStatus.SUCCESS, result.status)
+        assertEquals("failed", dao.steps.values.single { it.kind == "tool_call" }.status)
+        assertEquals("未配置搜索服务", provider.requests.last().messages.last().content)
     }
 }

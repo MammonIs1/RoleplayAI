@@ -13,6 +13,7 @@ import ai.roleplay.domain.runtime.ToolResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -62,7 +63,7 @@ class AgentLoopOrchestrator(
     suspend fun runTurn(
         conversationId: String?,
         agentId: String?,
-        initialMessages: List<ChatMessage>,
+        request: ChatRequest,
         provider: ModelProvider,
         maxLoops: Int = 8,
         onDelta: (content: String, reasoning: String) -> Unit = { _, _ -> },
@@ -70,10 +71,10 @@ class AgentLoopOrchestrator(
     ): LoopResult {
         val run = runUseCase.startRun(
             conversationId = conversationId, agentId = agentId,
-            inputJson = snapshotJson(initialMessages), maxLoops = maxLoops,
+            inputJson = snapshotJson(request.messages), maxLoops = maxLoops,
         )
         runUseCase.transition(run.id, RunStatus.RUNNING)
-        val messages = initialMessages.toMutableList()
+        val messages = request.messages.toMutableList()
         var loops = 0
         var toolCallCount = 0
         var finalContent = ""
@@ -107,7 +108,7 @@ class AgentLoopOrchestrator(
                 })
                 var lastTick = 0L
                 val result: StreamResult = ModelEventAdapter.streamAsEvents(
-                    provider, ChatRequest(messages.toList(), tools = toolRegistry?.definitions() ?: emptyList())
+                    provider, request.copy(messages = messages.toList(), tools = toolRegistry?.definitions() ?: request.tools)
                 ) { e ->
                     when (e) {
                         is ModelEvent.Delta -> {
@@ -121,13 +122,15 @@ class AgentLoopOrchestrator(
                         else -> {}
                     }
                 }
+                currentCoroutineContext().ensureActive()
                 val (drainedC, drainedR) = sup.drain()
                 // result 权威（Provider 全文），supervisor 增量兜底（流中断场景）
                 val content = result.content.ifEmpty { drainedC }
                 val reasoning = result.reasoning.ifEmpty { drainedR }
                 finalContent = content
                 finalReasoning = reasoning
-                runUseCase.finishStep(step.id, RunStatus.SUCCESS, outputJson = """{"chars":$content.length}""")
+                runUseCase.finishStep(step.id, RunStatus.SUCCESS, outputJson = JSONObject().put("chars", content.length).toString())
+                currentStepId = null
 
                 if (toolCalls.isEmpty()) {
                     runUseCase.transition(run.id, RunStatus.SUCCESS)
@@ -152,6 +155,7 @@ class AgentLoopOrchestrator(
                     currentCoroutineContext().ensureActive() // W2 ③：工具间取消桥
                     toolCallCount++
                     val tStep = runUseCase.beginStep(run.id, "tool_call", tc.argumentsJson)
+                    currentStepId = tStep.id
                     val execReq = tc.copy(runId = run.id, stepId = tStep.id)
                     // registry 优先（真实 IO 工具，suspend）；legacy executor 兜底（简单同步工具）
                     // W2 健壮性：CE 透传（取消经外层 catch 定格 CANCELLED；不得当作工具失败续跑）
@@ -162,29 +166,32 @@ class AgentLoopOrchestrator(
                     } catch (e: Exception) {
                         Result.failure(e)
                     }
+                    currentCoroutineContext().ensureActive()
                     val tr = outcome.getOrNull()
                     if (tr != null) {
-                        runUseCase.finishStep(tStep.id, RunStatus.SUCCESS, outputJson = tr.content)
+                        if (tr.isError) runUseCase.finishStep(tStep.id, RunStatus.FAILED, error = tr.content.take(200))
+                        else runUseCase.finishStep(tStep.id, RunStatus.SUCCESS, outputJson = tr.content)
                         messages += ChatMessage(role = "tool", content = tr.content, toolCallId = tc.id, toolName = tc.name)
                     } else {
                         val err = (outcome.exceptionOrNull()?.message ?: "工具执行失败").take(200)
                         runUseCase.finishStep(tStep.id, RunStatus.FAILED, error = err)
                         messages += ChatMessage(role = "tool", content = "[工具执行失败] $err", toolCallId = tc.id, toolName = tc.name)
                     }
+                    currentStepId = null
                 }
                 onToolEvent(null) // W2 ④：工具轮完成清理
             }
-        } catch (ce: CancellationException) {
-            // W2 ③：取消语义——步骤与 run 定格 CANCELLED，异常原样重抛（上层取消不被吞）
-            val err = (ce.message ?: "已取消").take(200)
-            runCatching { currentStepId?.let { runUseCase.finishStep(it, RunStatus.CANCELLED, error = err) } }
-            runCatching { runUseCase.transition(run.id, RunStatus.CANCELLED, error = err) }
-            throw ce
         } catch (e: Exception) {
+            // OkHttp 取消也可能表现为 IOException，以协程状态为准。
+            val cancelled = e is CancellationException || !currentCoroutineContext().isActive
+            val status = if (cancelled) RunStatus.CANCELLED else RunStatus.FAILED
             val err = (e.message ?: e.javaClass.simpleName).take(200)
-            runCatching { currentStepId?.let { runUseCase.finishStep(it, RunStatus.FAILED, error = err) } }
-            runCatching { runUseCase.transition(run.id, RunStatus.FAILED, error = err) }
-            return LoopResult(run.id, RunStatus.FAILED, finalContent, finalReasoning, loops, toolCallCount, e.message, usage = builtUsage())
+            runCatching { currentStepId?.let { runUseCase.finishStep(it, status, error = err) } }
+            runCatching { runUseCase.transition(run.id, status, error = err) }
+            onToolEvent(null)
+            if (e is CancellationException) throw e
+            currentCoroutineContext().ensureActive()
+            return LoopResult(run.id, status, finalContent, finalReasoning, loops, toolCallCount, e.message, usage = builtUsage())
         }
     }
 

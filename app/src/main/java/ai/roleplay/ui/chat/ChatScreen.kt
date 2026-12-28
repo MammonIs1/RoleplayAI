@@ -549,12 +549,17 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         }
         stopStreamFlush(); _regeneratingId.value = null; _streamingContent.value = null; _streamingReasoning.value = null; _streamingSpeaker.value = null; _streamingSpeakerId.value = null; _isGenerating.value = false; currentProvider = null; refresh()
     }}
-    fun stopGeneration() { currentProvider?.cancel() }
+    private var agentRoundJob: kotlinx.coroutines.Job? = null
+
+    fun stopGeneration() {
+        agentRoundJob?.cancel()
+        currentProvider?.cancel()
+    }
 
     // W0-08 残留修复：VM 清除（离开页面/会话销毁）→ 显式取消在途 HTTP 调用。
     // 阻塞式 SSE 流无法被协程取消打断——无桥接时持续耗配额直至模型完成。
     override fun onCleared() {
-        runCatching { currentProvider?.cancel() }
+        runCatching { stopGeneration() }
         super.onCleared()
     }
     fun clearError() { _error.value = null }
@@ -954,6 +959,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     /** 群聊/对抗：编排器规划本轮发言者，逐角色独立上下文 + 专属模型生成。 */
     private suspend fun runAgentRound(conv: ai.roleplay.domain.repo.ConversationRow) {
         if (_runningAgents.value) return
+        agentRoundJob = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
         _runningAgents.value = true
         _isGenerating.value = true
         _error.value = null
@@ -1059,6 +1065,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     val a = JSONArray(turn.agent.toolIdsJson)
                     (0 until a.length()).any { i -> a.getString(i) == "web_search" }
                 }.getOrDefault(false)
+                val request = ChatRequest(built.messages, modelConfigId = resolved.model, params = params)
                 val gen = try {
                     withContext(Dispatchers.IO) {
                         if (agentHasWebSearch && provider.supportsTools) {
@@ -1071,7 +1078,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                             )
                             val lr = orch.runTurn(
                                 conversationId = conversationId, agentId = turn.agent.id,
-                                initialMessages = built.messages, provider = provider,
+                                request = request, provider = provider,
                                 onToolEvent = { s -> _toolStatus.value = s },
                             )
                             when (lr.status) {
@@ -1085,7 +1092,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                                 // W2：诚实降级提示（该模型协议未接工具循环；轮末自动清理）——杜绝静默降级
                                 _toolStatus.value = "该模型暂不支持工具协议，本轮纯生成（未调用 web_search）"
                             }
-                            provider.generateWithUsage(ChatRequest(built.messages, modelConfigId = resolved.model, params = params)) // A-2：usage 实测（群聊统计修复）
+                            provider.generateWithUsage(request) // A-2：usage 实测（群聊统计修复）
                         }
                     }
                 } catch (e: Exception) {
@@ -1136,14 +1143,18 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     refresh()
                 }
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             _error.value = e.message ?: e.javaClass.simpleName
+        } finally {
+            agentRoundJob = null
+            currentProvider = null
+            _speakingAgent.value = null
+            _toolStatus.value = null
+            _runningAgents.value = false
+            _isGenerating.value = false
         }
-        currentProvider = null
-        _speakingAgent.value = null
-        _toolStatus.value = null // W2 ④
-        _runningAgents.value = false
-        _isGenerating.value = false
     }
 
     companion object { const val HISTORY_PAGE = 200

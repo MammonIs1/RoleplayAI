@@ -113,7 +113,7 @@ class W2ToolProtocolTest {
             toolExecutor = ToolExecutor { tc -> legacyCalls += tc.name; ToolResult(tc.id, "legacy") },
             toolRegistry = registry,
         )
-        val result = orch.runTurn("conv1", "ag1", listOf(ChatMessage("user", "你好")), proto)
+        val result = orch.runTurn("conv1", "ag1", ChatRequest(listOf(ChatMessage("user", "你好"))), proto)
         assertEquals(RunStatus.SUCCESS, result.status)
 
         // tools 定义随请求声明

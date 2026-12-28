@@ -2,6 +2,10 @@ package ai.roleplay.domain.tools
 
 import ai.roleplay.data.db.entity.ToolServiceEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -106,17 +110,24 @@ class SearchExecutor {
     companion object { private const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024 } // E-06
 
     /** W0-07：手动重定向跟随——逐跳 validatePublicUrl，最多 3 跳。 */
-    private fun executeWithRedirects(req: Request, timeoutMs: Long): okhttp3.Response {
+    private suspend fun executeWithRedirects(
+        req: Request, timeoutMs: Long, consume: (okhttp3.Response) -> SearchOutcome,
+    ): SearchOutcome {
         var current = req
         var hops = 0
         while (true) {
+            currentCoroutineContext().ensureActive()
             val call = client.newCall(current)
             call.timeout().timeout(timeoutMs.coerceIn(3_000L, 120_000L), TimeUnit.MILLISECONDS)
-            val resp = call.execute()
-            if (resp.code !in 300..399 || hops >= 3) return resp
-            val loc = resp.header("Location") ?: return resp
-            resp.close()
-            val next = current.url.resolve(loc)?.toString() ?: return resp
+            var redirect: String? = null
+            val outcome = call.consumeCancellable { resp ->
+                if (resp.code in 300..399 && hops < 3) {
+                    redirect = resp.header("Location")?.let { current.url.resolve(it)?.toString() }
+                }
+                if (redirect == null) consume(resp) else null
+            }
+            if (outcome != null) return outcome
+            val next = checkNotNull(redirect)
             validatePublicUrl(next) // 逐跳复验（防重定向绕过 SSRF 防护）
             current = current.newBuilder().url(next).build()
             hops++
@@ -142,7 +153,7 @@ class SearchExecutor {
                 validatePublicUrl(service.baseUrl)
                 val req = buildRequest(service, apiKey, query)
                 // W0-07：手动重定向（逐跳复验）；E-06：整 Call 超时生效
-                executeWithRedirects(req, service.timeoutMs).use { resp ->
+                executeWithRedirects(req, service.timeoutMs) { resp ->
                     // E-06 修复：响应体 2MB 上限，超限立即中止（防超大响应耗尽内存）
                     val body = resp.body?.let { b ->
                         val ins = b.byteStream()
@@ -158,7 +169,7 @@ class SearchExecutor {
                         out.toString("UTF-8")
                     }.orEmpty()
                     if (!resp.isSuccessful) {
-                        return@runCatching SearchOutcome.Failure("HTTP ${resp.code}：${body.take(200)}")
+                        return@executeWithRedirects SearchOutcome.Failure("HTTP ${resp.code}：${body.take(200)}")
                     }
                     val root = Jparse(body)
                     val parse = runCatching { JSONObject(service.responseParseJson) }.getOrNull() ?: JSONObject()
@@ -174,7 +185,8 @@ class SearchExecutor {
                 }
             }.fold(
                 onSuccess = { it as SearchOutcome },
-                onFailure = { SearchOutcome.Failure(it.message ?: it.javaClass.simpleName) },
+                onFailure = { if (it is CancellationException) throw it
+                    SearchOutcome.Failure(it.message ?: it.javaClass.simpleName) },
             )
         }
 
@@ -247,3 +259,11 @@ internal fun isBlockedAddress(addr: InetAddress): Boolean {
     }
     return false
 }
+
+
+/** 在 IO 线程执行，取消钩子覆盖连接和读取响应体的整个过程。 */
+internal suspend fun <T> okhttp3.Call.consumeCancellable(consume: (okhttp3.Response) -> T): T =
+    suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        if (continuation.isActive) continuation.resumeWith(runCatching { execute().use(consume) })
+    }
