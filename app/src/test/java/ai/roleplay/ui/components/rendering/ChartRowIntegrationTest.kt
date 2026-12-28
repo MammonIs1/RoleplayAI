@@ -1,13 +1,15 @@
 package ai.roleplay.ui.components.rendering
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * N-2b 增量 1 · 行式协议端到端集成测试——parseChartSpec 双通道（行式 chartType / 列式 type）：
- * 行式夹具 = 规范 PART 7.2-7.5 原文；显式降级（7.8 未知类型 / 增量 2 未交付类型）→ null=代码块。
+ * N-2b · 行式协议端到端集成测试——parseChartSpec 双通道（行式 chartType / 列式 type）：
+ * 行式夹具 = 规范 PART 7.2-7.5 原文；显式降级（7.8 未知类型 / 无数据）→ null=代码块。
+ * 增量 2b/2c 后 scatter/band/横条已交付（不再降级）。
  * 可空值模型：缺失 → null 不置 0（7.7 不虚构数据）。
  */
 class ChartRowIntegrationTest {
@@ -113,13 +115,35 @@ class ChartRowIntegrationTest {
     }
 
     @Test
-    fun rowVerticalLayoutDegradeToNull() {
-        // 增量 2c 未交付：横条（layout=vertical）→ null（诚实降级，不假装渲染）
+    fun rowVerticalBarNowParsesAsHorizontal() {
+        // 增量 2c：横条（layout=vertical）已交付——horizontal 标志（转置渲染）
         val vertical = """
             {"chartType":"bar","xKey":"k","layout":"vertical","series":[{"dataKey":"v"}],
-             "data":[{"k":"a","v":1}]}
+             "data":[{"k":"a","v":1},{"k":"b","v":2}]}
         """.trimIndent()
-        assertNull(parseChartSpec(vertical))
+        val spec = parseChartSpec(vertical)!!
+        assertEquals("bar", spec.type)
+        assertTrue(spec.horizontal)
+        assertEquals(listOf("a", "b"), spec.categories)
+        assertEquals(listOf(1f, 2f), spec.series[0].values)
+    }
+
+    @Test
+    fun verticalLayoutIgnoredForNonBar() {
+        // layout=vertical 仅对 bar 有意义（7.3）；line 带该字段 → horizontal=false（不假装转置）
+        val src = """
+            {"chartType":"line","xKey":"m","layout":"vertical","series":[{"dataKey":"v"}],
+             "data":[{"m":"x","v":1}]}
+        """.trimIndent()
+        assertFalse(parseChartSpec(src)!!.horizontal)
+    }
+
+    @Test
+    fun regularBarNotHorizontal() {
+        val src = """
+            {"chartType":"bar","xKey":"k","series":[{"dataKey":"v"}],"data":[{"k":"a","v":1}]}
+        """.trimIndent()
+        assertFalse(parseChartSpec(src)!!.horizontal)
     }
 
     @Test
