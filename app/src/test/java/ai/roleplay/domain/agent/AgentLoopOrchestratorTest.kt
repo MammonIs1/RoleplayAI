@@ -208,6 +208,34 @@ class AgentLoopOrchestratorTest {
     }
 
     @Test
+    fun usageAccumulatesAcrossModelCalls() = runBlocking {
+        val dao = FakeAgentRunDao()
+        val provider = QueuedProvider(
+            StreamResult("", "", ai.roleplay.domain.provider.Usage(5, 8, 2, 15),
+                listOf(ToolCall("c1", "web_search", "{}"))),
+            StreamResult("最终", "", ai.roleplay.domain.provider.Usage(10, 20, 4, 34)),
+        )
+        val result = runBlocking {
+            newOrchestrator(dao, RecordingExecutor(ToolResult("c1", "结果"))).runTurn(
+                "conv1", "ag1", history, provider, maxLoops = 3,
+            )
+        }
+        assertEquals(RunStatus.SUCCESS, result.status)
+        assertEquals(15, result.usage?.promptTokens)   // 5+10
+        assertEquals(28, result.usage?.completionTokens) // 8+20
+        assertEquals(6, result.usage?.reasoningTokens)   // 2+4
+        assertEquals(49, result.usage?.totalTokens)      // 15+34
+    }
+
+    @Test
+    fun usageNullWhenProviderSilent() = runBlocking {
+        val dao = FakeAgentRunDao()
+        val provider = QueuedProvider(StreamResult("好", "", null))
+        val result = newOrchestrator(dao, RecordingExecutor()).runTurn("conv1", null, history, provider)
+        assertNull("provider 未上报 → usage null（统计回退估算）", result.usage)
+    }
+
+    @Test
     fun cancellationMarksCancelledAndRethrows() = runBlocking {
         val dao = FakeAgentRunDao()
         val cancelProvider = object : ModelProvider {

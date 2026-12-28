@@ -1077,7 +1077,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                             when (lr.status) {
                                 ai.roleplay.domain.runtime.RunStatus.SUCCESS,
                                 ai.roleplay.domain.runtime.RunStatus.TIMEOUT ->
-                                    ai.roleplay.domain.provider.GenerateResult(lr.finalContent, null) // 工具轮 usage=null：统计回退估算（诚实登记）
+                                    ai.roleplay.domain.provider.GenerateResult(lr.finalContent, lr.usage) // W2 硬化：工具轮 usage 跨调用累计透传（null 时统计回退估算）
                                 else -> error(lr.error ?: "Agent 循环结束：${lr.status}")
                             }
                         } else {

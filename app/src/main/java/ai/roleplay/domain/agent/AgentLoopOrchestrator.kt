@@ -32,6 +32,8 @@ data class LoopResult(
     val loops: Int,
     val toolCallCount: Int,
     val error: String? = null,
+    /** W2 硬化：多次模型调用 usage 累计（全 null=provider 未上报，调用方回退估算）。 */
+    val usage: ai.roleplay.domain.provider.Usage? = null,
 )
 
 /**
@@ -77,6 +79,20 @@ class AgentLoopOrchestrator(
         var finalContent = ""
         var finalReasoning = ""
         var currentStepId: String? = null // Provider 失败时在途步骤定格 failed（审计一致）
+        // W2 硬化：usage 跨模型调用累计（null 安全）
+        var sumPrompt: Int? = null
+        var sumCompletion: Int? = null
+        var sumReasoning: Int? = null
+        var sumTotal: Int? = null
+        fun accumulateUsage(u: ai.roleplay.domain.provider.Usage) {
+            u.promptTokens?.let { sumPrompt = (sumPrompt ?: 0) + it }
+            u.completionTokens?.let { sumCompletion = (sumCompletion ?: 0) + it }
+            u.reasoningTokens?.let { sumReasoning = (sumReasoning ?: 0) + it }
+            u.totalTokens?.let { sumTotal = (sumTotal ?: 0) + it }
+        }
+        fun builtUsage(): ai.roleplay.domain.provider.Usage? =
+            if (sumPrompt == null && sumCompletion == null && sumReasoning == null && sumTotal == null) null
+            else ai.roleplay.domain.provider.Usage(sumPrompt, sumCompletion, sumReasoning, sumTotal)
         try {
             while (true) {
                 currentCoroutineContext().ensureActive() // W2 ③：取消桥——用户停止/VM 清除 → CANCELLED 定格
@@ -101,6 +117,7 @@ class AgentLoopOrchestrator(
                             if (now - lastTick >= throttleMs) { lastTick = now; sup.tick() }
                         }
                         is ModelEvent.ToolCallRequested -> toolCalls += e.request
+                        is ModelEvent.UsageEvent -> accumulateUsage(e.usage) // W2 硬化：每次模型调用 usage 累计
                         else -> {}
                     }
                 }
@@ -114,14 +131,14 @@ class AgentLoopOrchestrator(
 
                 if (toolCalls.isEmpty()) {
                     runUseCase.transition(run.id, RunStatus.SUCCESS)
-                    return LoopResult(run.id, RunStatus.SUCCESS, content, reasoning, loops, toolCallCount)
+                    return LoopResult(run.id, RunStatus.SUCCESS, content, reasoning, loops, toolCallCount, usage = builtUsage())
                 }
 
                 // ---- 循环上限闸门（先查后增：maxLoops=工具轮次上限）----
                 val current = runUseCase.getRun(run.id)!!
                 if (!runUseCase.canLoop(current)) {
                     runUseCase.transition(run.id, RunStatus.TIMEOUT, error = "循环上限（$maxLoops 轮）仍有未决工具调用")
-                    return LoopResult(run.id, RunStatus.TIMEOUT, content, reasoning, loops, toolCallCount, "循环上限")
+                    return LoopResult(run.id, RunStatus.TIMEOUT, content, reasoning, loops, toolCallCount, "循环上限", usage = builtUsage())
                 }
                 runUseCase.incrementLoop(run.id)
                 loops++
@@ -160,7 +177,7 @@ class AgentLoopOrchestrator(
             val err = (e.message ?: e.javaClass.simpleName).take(200)
             runCatching { currentStepId?.let { runUseCase.finishStep(it, RunStatus.FAILED, error = err) } }
             runCatching { runUseCase.transition(run.id, RunStatus.FAILED, error = err) }
-            return LoopResult(run.id, RunStatus.FAILED, finalContent, finalReasoning, loops, toolCallCount, e.message)
+            return LoopResult(run.id, RunStatus.FAILED, finalContent, finalReasoning, loops, toolCallCount, e.message, usage = builtUsage())
         }
     }
 
