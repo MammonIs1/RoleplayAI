@@ -71,6 +71,9 @@ class AgentRunUseCase(
         )
     }
 
+    /** 读取 run 现值（编排循环 canLoop 闸门用）。 */
+    fun getRun(runId: String): AgentRunEntity? = runDao.getRun(runId)
+
     /** 循环是否可继续（loopCount < maxLoops）。 */
     fun canLoop(run: AgentRunEntity): Boolean = run.loopCount < run.maxLoops
 

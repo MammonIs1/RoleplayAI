@@ -9,6 +9,9 @@ data class ChatMessage(
     val images: List<String> = emptyList(),
     /** T-LOCK：锁定关键剧情——上下文预算裁剪时最高保留优先级（不发送给模型）。 */
     val pinned: Boolean = false,
+    /** W2：工具调用关联——role="tool" 结果消息携带 toolCallId（assistant tool_calls 扩展随工具接入轮）。 */
+    val toolCallId: String? = null,
+    val toolName: String? = null,
 )
 
 /** 统一请求。modelConfigId 决定实际路由（见 docs/providers.md 路由规则）。 */

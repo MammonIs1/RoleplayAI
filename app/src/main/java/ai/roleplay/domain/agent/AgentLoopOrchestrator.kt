@@ -1,0 +1,154 @@
+package ai.roleplay.domain.agent
+
+import ai.roleplay.domain.generation.StreamSupervisor
+import ai.roleplay.domain.provider.ChatMessage
+import ai.roleplay.domain.provider.ChatRequest
+import ai.roleplay.domain.provider.ModelProvider
+import ai.roleplay.domain.provider.StreamResult
+import ai.roleplay.domain.runtime.ModelEvent
+import ai.roleplay.domain.runtime.ModelEventAdapter
+import ai.roleplay.domain.runtime.RunStatus
+import ai.roleplay.domain.runtime.ToolCallRequest
+import ai.roleplay.domain.runtime.ToolResult
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/** 工具执行器——W2 工具循环消费端接口（真实注册表/搜索/MCP 接入随后续轮；测试用 fake）。 */
+fun interface ToolExecutor {
+    fun execute(request: ToolCallRequest): ToolResult
+}
+
+/** 循环结果（UI/调用方消费）。 */
+data class LoopResult(
+    val runId: String,
+    val status: RunStatus,
+    val finalContent: String,
+    val finalReasoning: String,
+    /** 工具轮次数（模型调用 = 工具轮次 + 1 次收尾）。 */
+    val loops: Int,
+    val toolCallCount: Int,
+    val error: String? = null,
+)
+
+/**
+ * W2 编排循环：四件套组合成 Agent 闭环——
+ * GenerationContext 语义（会话/agent 绑定入 run 快照）+ ModelEventAdapter（事件流）
+ * + StreamSupervisor（流式累积/onDelta 桥）+ AgentRunUseCase（状态机/步骤/循环上限）。
+ *
+ * 轮次流程：startRun(PENDING)→RUNNING→[model_call step → 无 tool_calls？SUCCESS 收尾
+ * ：工具轮次 incrementLoop→canLoop 闸门（超限=TIMEOUT）→逐 tool_call step→执行→role=tool 结果回填→下轮]*。
+ *
+ * 边界（诚实登记）：
+ * - 工具结果消息 role="tool"+toolCallId（ChatMessage W2 扩展字段）；**provider 端工具协议序列化
+ *   （assistant.tool_calls/tools 参数/tool 角色）随工具接入轮实施**——本轮闭环以 fake 工具全路径验证。
+ * - 中断恢复续跑（resumePoint）由 UI 层在启动扫描后决策调用（原语已就位，编排在 W2 UI 轮）。
+ */
+class AgentLoopOrchestrator(
+    private val runUseCase: AgentRunUseCase,
+    private val toolExecutor: ToolExecutor,
+    private val idGen: () -> String = { UUID.randomUUID().toString() },
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** onDelta 节流间隔（ms）——与 VM 100ms flush 节奏同语义；同步循环内按时间驱动 tick。 */
+    private val throttleMs: Long = 100,
+) {
+    fun runTurn(
+        conversationId: String?,
+        agentId: String?,
+        initialMessages: List<ChatMessage>,
+        provider: ModelProvider,
+        maxLoops: Int = 8,
+        onDelta: (content: String, reasoning: String) -> Unit = { _, _ -> },
+    ): LoopResult {
+        val run = runUseCase.startRun(
+            conversationId = conversationId, agentId = agentId,
+            inputJson = snapshotJson(initialMessages), maxLoops = maxLoops,
+        )
+        runUseCase.transition(run.id, RunStatus.RUNNING)
+        val messages = initialMessages.toMutableList()
+        var loops = 0
+        var toolCallCount = 0
+        var finalContent = ""
+        var finalReasoning = ""
+        var currentStepId: String? = null // Provider 失败时在途步骤定格 failed（审计一致）
+        try {
+            while (true) {
+                // ---- 模型调用步骤 ----
+                val step = runUseCase.beginStep(run.id, "model_call", snapshotJson(messages))
+                currentStepId = step.id
+                var supContent = ""
+                var supReasoning = ""
+                val toolCalls = mutableListOf<ToolCallRequest>()
+                val sup = StreamSupervisor(onFlush = { c, r ->
+                    supContent = c; supReasoning = r; onDelta(c, r)
+                })
+                var lastTick = 0L
+                val result: StreamResult = ModelEventAdapter.streamAsEvents(
+                    provider, ChatRequest(messages.toList())
+                ) { e ->
+                    when (e) {
+                        is ModelEvent.Delta -> {
+                            sup.accept(e.content, e.reasoning)
+                            // 时间驱动节流 tick（同步循环无协程 flush job——按 clock 间隔驱动，UI 增量不风暴）
+                            val now = clock()
+                            if (now - lastTick >= throttleMs) { lastTick = now; sup.tick() }
+                        }
+                        is ModelEvent.ToolCallRequested -> toolCalls += e.request
+                        else -> {}
+                    }
+                }
+                val (drainedC, drainedR) = sup.drain()
+                // result 权威（Provider 全文），supervisor 增量兜底（流中断场景）
+                val content = result.content.ifEmpty { drainedC }
+                val reasoning = result.reasoning.ifEmpty { drainedR }
+                finalContent = content
+                finalReasoning = reasoning
+                runUseCase.finishStep(step.id, RunStatus.SUCCESS, outputJson = """{"chars":$content.length}""")
+
+                if (toolCalls.isEmpty()) {
+                    runUseCase.transition(run.id, RunStatus.SUCCESS)
+                    return LoopResult(run.id, RunStatus.SUCCESS, content, reasoning, loops, toolCallCount)
+                }
+
+                // ---- 循环上限闸门（先查后增：maxLoops=工具轮次上限）----
+                val current = runUseCase.getRun(run.id)!!
+                if (!runUseCase.canLoop(current)) {
+                    runUseCase.transition(run.id, RunStatus.TIMEOUT, error = "循环上限（$maxLoops 轮）仍有未决工具调用")
+                    return LoopResult(run.id, RunStatus.TIMEOUT, content, reasoning, loops, toolCallCount, "循环上限")
+                }
+                runUseCase.incrementLoop(run.id)
+                loops++
+
+                // ---- 工具执行步骤 ×N ----
+                for (tc in toolCalls) {
+                    toolCallCount++
+                    val tStep = runUseCase.beginStep(run.id, "tool_call", tc.argumentsJson)
+                    val outcome = runCatching { toolExecutor.execute(tc) }
+                    val tr = outcome.getOrNull()
+                    if (tr != null) {
+                        runUseCase.finishStep(tStep.id, RunStatus.SUCCESS, outputJson = tr.content)
+                        messages += ChatMessage(role = "tool", content = tr.content, toolCallId = tc.id, toolName = tc.name)
+                    } else {
+                        val err = (outcome.exceptionOrNull()?.message ?: "工具执行失败").take(200)
+                        runUseCase.finishStep(tStep.id, RunStatus.FAILED, error = err)
+                        messages += ChatMessage(role = "tool", content = "[工具执行失败] $err", toolCallId = tc.id, toolName = tc.name)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            val err = (e.message ?: e.javaClass.simpleName).take(200)
+            runCatching { currentStepId?.let { runUseCase.finishStep(it, RunStatus.FAILED, error = err) } }
+            runCatching { runUseCase.transition(run.id, RunStatus.FAILED, error = err) }
+            return LoopResult(run.id, RunStatus.FAILED, finalContent, finalReasoning, loops, toolCallCount, e.message)
+        }
+    }
+
+    /** 输入快照（checkpointer 恢复素材）：role+content 截断预览（防快照膨胀）。 */
+    private fun snapshotJson(messages: List<ChatMessage>): String {
+        val arr = JSONArray()
+        messages.forEach { m ->
+            arr.put(JSONObject().put("role", m.role).put("content", m.content.take(2000)))
+        }
+        return arr.toString()
+    }
+}
