@@ -59,13 +59,26 @@ import kotlin.math.pow
  * 其余扇区按非缺失总和重归一）；列式旧数据的 JSON null/非数值亦映射 null（不再静默 0）。
  */
 
-data class ChartSeries(val name: String, val values: List<Float?>)
+data class ChartSeries(
+    val name: String,
+    val values: List<Float?>,
+    // N-2b 增量 2a（specs/01 7.6 series 级扩展字段；列式旧数据默认值=零行为变化）
+    val valuePrefix: String? = null,
+    val valueCompact: Boolean = false,
+)
 
 data class ChartSpec(
     val type: String,
     val title: String?,
     val categories: List<String>,
     val series: List<ChartSeries>,
+    // N-2b 增量 2a（specs/01 7.6 顶层扩展字段；默认值=向后兼容）
+    val valueSuffix: String? = null,
+    val xAxisLabel: String? = null,
+    /** axisLabel（7.6 顶层字段，y 轴标签语义）。 */
+    val yAxisLabel: String? = null,
+    val yAxisMin: Float? = null,
+    val yAxisMax: Float? = null,
 )
 
 fun parseChartSpec(raw: String): ChartSpec? = runCatching {
@@ -127,12 +140,22 @@ private fun parseRowChart(o: JSONObject): ChartSpec? {
         if (pairs.isEmpty()) return null
         ChartSpec(
             row.chartType, row.title, pairs.map { it.first },
-            listOf(ChartSeries(rs.label, pairs.map { it.second!!.toFloat() })),
+            listOf(ChartSeries(rs.label, pairs.map { it.second!!.toFloat() }, rs.valuePrefix, rs.valueFormatCompact)),
+            valueSuffix = row.valueSuffix,
+            xAxisLabel = row.xAxisLabel,
+            yAxisLabel = row.yAxisLabel,
+            yAxisMin = row.yAxisMin?.toFloat(),
+            yAxisMax = row.yAxisMax?.toFloat(),
         )
     } else {
         ChartSpec(
             row.chartType, row.title, row.categories,
-            row.series.map { s -> ChartSeries(s.label, s.values.map { it?.toFloat() }) },
+            row.series.map { s -> ChartSeries(s.label, s.values.map { it?.toFloat() }, s.valuePrefix, s.valueFormatCompact) },
+            valueSuffix = row.valueSuffix,
+            xAxisLabel = row.xAxisLabel,
+            yAxisLabel = row.yAxisLabel,
+            yAxisMin = row.yAxisMin?.toFloat(),
+            yAxisMax = row.yAxisMax?.toFloat(),
         )
     }
     return spec.takeIf { it.series.isNotEmpty() && it.series.any { s -> s.values.isNotEmpty() } }
@@ -211,8 +234,9 @@ private fun CartesianChart(spec: ChartSpec, palette: List<Color>, isLine: Boolea
         val allVals = spec.series.flatMap { it.values }.filterNotNull()
         val minV = allVals.minOrNull() ?: 0f
         val maxV = (allVals.maxOrNull() ?: 1f).coerceAtLeast(0.0001f)
-        val niceMax = niceCeil(maxV)
-        val niceMin = if (minV < 0f) -niceCeil(-minV) else 0f
+        // N-2b 增量 2a：yAxisMin/yAxisMax 显式轴域（7.6 顶层字段，优先于 nice 取整）
+        val niceMax = spec.yAxisMax ?: niceCeil(maxV)
+        val niceMin = spec.yAxisMin ?: if (minV < 0f) -niceCeil(-minV) else 0f
         val range = (niceMax - niceMin).coerceAtLeast(0.0001f)
         fun yPos(v: Float) = padT + plotH * (1f - (v - niceMin) / range)
         // 文本绘制：Compose 1.7 无 DrawScope.drawText 公共扩展——官方路径 drawIntoCanvas+nativeCanvas+Paint
@@ -222,11 +246,12 @@ private fun CartesianChart(spec: ChartSpec, palette: List<Color>, isLine: Boolea
         val paintX = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 9.sp.toPx(); textAlign = android.graphics.Paint.Align.CENTER
         }.applyColor(labelColor)
-        // 网格 + Y 轴标签（4 等分，值域 [niceMin, niceMax]）
+        // 网格 + Y 轴标签（4 等分，值域 [niceMin, niceMax]；刻度格式=顶层 suffix+任一系列 compact）
+        val anyCompact = spec.series.any { it.valueCompact }
         for (g in 0..4) {
             val y = padT + plotH * (1f - g / 4f)
             drawLine(gridColor, Offset(padL, y), Offset(w - padR, y), strokeWidth = 1.dp.toPx())
-            val label = formatNum(niceMin + range * g / 4f)
+            val label = formatValue(niceMin + range * g / 4f, suffix = spec.valueSuffix, compact = anyCompact)
             drawIntoCanvas { it.nativeCanvas.drawText(label, padL - 5.dp.toPx(), y, paintY) }
         }
         val n = spec.categories.size.coerceAtLeast(1)
@@ -294,6 +319,26 @@ private fun CartesianChart(spec: ChartSpec, palette: List<Color>, isLine: Boolea
         val axisColor = scheme.onSurface.copy(alpha = 0.35f)
         drawLine(axisColor, Offset(padL, padT), Offset(padL, padT + plotH), strokeWidth = 1.dp.toPx())
         drawLine(axisColor, Offset(padL, padT + plotH), Offset(w - padR, padT + plotH), strokeWidth = 1.dp.toPx())
+        // 轴标题（N-2b 增量 2a：xAxisLabel 底部居中 / axisLabel(yAxisLabel) 左侧竖排）
+        spec.xAxisLabel?.let { lbl ->
+            val paintXT = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 9.sp.toPx(); textAlign = android.graphics.Paint.Align.CENTER
+            }.applyColor(labelColor)
+            drawIntoCanvas { it.nativeCanvas.drawText(lbl, padL + plotW / 2f, h - 3.dp.toPx(), paintXT) }
+        }
+        spec.yAxisLabel?.let { lbl ->
+            // 竖排 Y 轴标题：nativeCanvas 旋转绘制（本文件既有 drawIntoCanvas{it.nativeCanvas…} 范式）
+            val paintYT = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 9.sp.toPx(); textAlign = android.graphics.Paint.Align.LEFT
+            }.applyColor(labelColor)
+            drawIntoCanvas { c ->
+                val nc = c.nativeCanvas
+                nc.save()
+                nc.rotate(-90f, 9.dp.toPx(), padT + plotH / 2f)
+                nc.drawText(lbl, 9.dp.toPx(), padT + plotH / 2f, paintYT)
+                nc.restore()
+            }
+        }
     }
 }
 
@@ -345,7 +390,9 @@ private fun PieChart(spec: ChartSpec, palette: List<Color>, donut: Boolean) {
         }
         if (donut) {
             // 环心总量
-            drawIntoCanvas { it.nativeCanvas.drawText(formatNum(total), cx, cy + 5.dp.toPx(), paintDonut) }
+            val rs = spec.series.first()
+            val totalLabel = formatValue(total, rs.valuePrefix, spec.valueSuffix, rs.valueCompact)
+            drawIntoCanvas { it.nativeCanvas.drawText(totalLabel, cx, cy + 5.dp.toPx(), paintDonut) }
         }
     }
 }
@@ -353,7 +400,8 @@ private fun PieChart(spec: ChartSpec, palette: List<Color>, donut: Boolean) {
 @Composable
 private fun PieLegend(spec: ChartSpec, palette: List<Color>) {
     val scheme = MaterialTheme.colorScheme
-    val vals = spec.series.first().values
+    val rs = spec.series.first()
+    val vals = rs.values
     // 缺失值不入总和（其余扇区按非缺失总和重归一）；图例如实标「缺失」不虚构数字
     val total = vals.filterNotNull().sum().coerceAtLeast(0.0001f)
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -364,7 +412,7 @@ private fun PieLegend(spec: ChartSpec, palette: List<Color>) {
                 Spacer(Modifier.width(6.dp))
                 Text(cat, style = MaterialTheme.typography.bodySmall, color = scheme.onSurface, modifier = Modifier.weight(1f))
                 Text(
-                    if (v == null) "$cat · 缺失" else "${formatNum(v)} · ${(v / total * 100).toInt()}%",
+                    if (v == null) "$cat · 缺失" else "${formatValue(v, rs.valuePrefix, spec.valueSuffix, rs.valueCompact)} · ${(v / total * 100).toInt()}%",
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onSurfaceVariant,
                 )
@@ -391,6 +439,37 @@ private fun niceCeil(v: Float): Float {
 private fun formatNum(v: Float): String =
     if (v == v.toLong().toFloat() && kotlin.math.abs(v) < 1_000_000f) v.toLong().toString()
     else String.format(java.util.Locale.US, "%.1f", v)
+
+/**
+ * compact 缩写（7.6 valueFormat=compact，如 1.2万/1.2K）：
+ * ≥1亿→X.X亿 / ≥1万→X.X万 / ≥1000→X.XK / 其余同 formatNum 精度；整数去 .0；负数保留符号。
+ * 单位阈值含舍入进位（9950→「1.0万」而非「10.0K」；9.95e7→「1.0亿」而非「9950.0万」）。
+ * 纯函数（可单测锚定）。
+ */
+fun compactNumber(v: Float): String {
+    val a = abs(v)
+    val sign = if (v < 0f) "-" else ""
+    fun scaled(div: Float, unit: String): String {
+        val n = a / div
+        val s = if (n == n.toLong().toFloat()) n.toLong().toString() else String.format(java.util.Locale.US, "%.1f", n)
+        return "$sign$s$unit"
+    }
+    return when {
+        a >= 9.95e7f -> scaled(1e8f, "亿")
+        a >= 9950f -> scaled(1e4f, "万")
+        a >= 1000f -> scaled(1000f, "K")
+        else -> formatNum(v)
+    }
+}
+
+/**
+ * 值格式化统一入口（前缀+数值+后缀；compact 按标志切换缩写）。
+ * v1 应用面（如实登记）：饼图图例/环心总量用系列级 prefix/compact+顶层 suffix；
+ * 直角坐标 Y 轴刻度用顶层 suffix + 「任一系列 compact 即 compact」（多系列混合格式=边缘，未区分）；
+ * 折线/柱状逐点数值标签 v1 不绘制（防 clutter），系列级 prefix/compact 仅饼图语境生效。
+ */
+fun formatValue(v: Float, prefix: String? = null, suffix: String? = null, compact: Boolean = false): String =
+    (prefix ?: "") + (if (compact) compactNumber(v) else formatNum(v)) + (suffix ?: "")
 /** compose Color → android.graphics.Paint 颜色。 */
 private fun android.graphics.Paint.applyColor(c: Color): android.graphics.Paint {
     color = android.graphics.Color.argb(

@@ -142,7 +142,9 @@ object ChartRowParser {
             )
         }
         if ((chartType == "pie" || chartType == "donut") && valueKey != null) {
-            series += seriesOf(valueKey, valueKey, o)
+            // 系列级属性（valueFormat/valuePrefix/band）优先取 series 数组首项；无 series 数组回落顶层
+            val firstSeries = seriesArr?.optJSONObject(0) ?: o
+            series += seriesOf(valueKey, valueKey, firstSeries)
         } else if (seriesArr != null) {
             for (si in 0 until seriesArr.length()) {
                 val s = seriesArr.optJSONObject(si) ?: continue
