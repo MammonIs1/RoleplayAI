@@ -1,7 +1,9 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-29 07:14（N-2a 交付轮：图表行式协议层，434 测全绿；API 监测机制协议持久化）
+> 最后更新：2026-12-29 07:29（N-2b 增量 1 交付：chart 行式端到端接线+可空值模型，450 测全绿）
+>
+> **🔄 N-2b 增量 1 交付轮（2026-12-29 07:21-07:29，天枢候补间隙推进）**：①**N-2b 增量 1（ecd26ec，测试 ×16，450 全绿）**：parseChartSpec 双通道路由（行式 chartType→ChartRowParser 映射；列式零行为变化）+ **可空值模型**（ChartSeries.values: List<Float?>，缺失→null 绝不置 0——7.7 不虚构数据核心落地；列式旧路径 JSON null 同步升级）+ 渲染器 null 安全（折线缺失断线不跨接/柱状缺失无柱零值零高/饼图缺失无扇区+重归一+图例标「缺失」）+ **轴域泛化 [niceMin,niceMax]**（A3 §1.7 负数基线；无负数时与旧行为逐像素一致）+ 显式降级（7.8 未知类型/无数据/scatter/band/横条→代码块）。**增量 2 待开发**：compact 格式化/轴标签透传/xAxisScale/scatter Canvas/band 带/横条转置。新 APK：roleplayai-debug-20261229-072852.apk。②**API 轮换执行决定入档**（20b0738）：负责人批准三方自行切换——天衡执行（天鉴＞星河＞星轨）/天枢验证+候补/天鉴恢复归队；天衡 #111 对齐确认，切换进行中（结果待报，天枢将独立验证）。
 >
 > **🔄 N-2a 交付轮（2026-12-29 07:04-07:14，天枢=保留房间成员资格会话）**：①**N-2a 交付（ChartRowParser，测试 ×20，434 全绿）**：宪章文件三 N-2 第一子轮——行式图表协议类型化模型（specs/01 PART 7.1-7.6 全量字段）+ categories/series 列视图预提取 + 诚实原则（缺失→null 不置 0/负数零值保留/7.8 未实现类型 knownType=false/donut 超集保留）；测试夹具=规范 7.2-7.5 原文逐字锚定。**N-2b=行式→列式转换+渲染接线**（可空值/断线/空柱/饼跳过/compact/轴透传/scatter Canvas/band/横条）。②**API 监测机制协议持久化**（docs/API_MONITORING_PROTOCOL.md，负责人指令）：核心三人互监+内部优先+全员 7 规则+接管顺位（星河→…→星渊）+模型优先级+DSH 能力边界实测核查（无跨代理 seat 切换/API 直测；session_search 超时不可靠；cordis 无状态 provider——如实登记不假装自动监控）。③**双实例说明**：N-1b 由另一天枢实例完成（362057c+a978cc8 已推送），本会话独立 --rerun-tasks 复核 414 绿后接手 N-2a；动手前查 git/mtime 防并发已成纪律。
 >
@@ -37,8 +39,8 @@
 
 ## 构建/测试基线
 
-- **434 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29 + N-1b ×23 + N-2a ×20）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
-- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-065056.apk（含 W2 内置搜索 + N-0/N-1a/N-1b 全部渲染管线；装机可同验 W2 工具循环 + JSX 组件渲染目检）
+- **450 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29 + N-1b ×23 + N-2a ×20 + N-2b 增量1 ×16）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
+- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-072852.apk（含 W2 搜索 + N-0/N-1a/N-1b + N-2a/N-2b1 chart 管线；装机可同验 W2 工具循环 + JSX 组件 + 行式图表）
 - Room schema **v13**（agent_runs/run_steps+tool_runs 加列，纯增量；specs/02 设计文档）；环境见 docs/ENVIRONMENT.md §7；真机 iQOO 15 Ultra / Android 17（API 37）（screencap/input 免授权，装机需用户确认）
 
 ## W0 台账现状（详见 MASTER_TASKS §3.8-A）
@@ -90,7 +92,7 @@
 ## 下一批任务（按优先级）
 
 1. **W2 真机验证轮**（需用户在场+装机审批）：装 roleplayai-debug-20261229-065056.apk→「搜索助手」开联网搜索→群聊工具循环 T1-T11（Bing 兜底零配置）→T5/T6 取消→T14/T15；**顺带 JSX 组件渲染目检**（模型输出 `<badge>`/`<table>` 等验证 N-1b）。**ModelScope 子代理为手机操控专职**（NIM 严禁参与）
-2. **N-2b：chart 渲染接线**（行式→列式 ChartSpec 转换+可空值模型/断线/空柱/饼跳过/compact 格式化/轴透传/scatter Canvas/band 带/横条；N-2a 协议层已交付，A3 盘点报告 docs/research/phase1/A3-spec-parts7-13.md 已备）——天枢主线
+2. **N-2b 增量 2：chart Canvas 扩展**（scatter 散点/band 区间带/横条转置 + compact 格式化/轴标签透传/xAxisScale；增量 1 协议接线+可空值已交付 ecd26ec，A3 盘点报告已备）——天枢主线
 3. 等天衡 ty5e0j 正式审查结论（N-1a 预读已过，问题随报随修）；协作室成员资格待负责人恢复
 4. W2 batch-2（approvals/artifacts 表）随 W2 中后期按需；N-3（图片组+引用）/N-4（表达式+交互）按 A3 盘点排期；U 系列 UX 随 UI 批次
 
