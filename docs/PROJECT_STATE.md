@@ -1,7 +1,7 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-28 08:03（**A-3 batch-1 完成**：v13 迁移+Agent Runtime 数据层+状态机；基线 227 测，schema 13 验证）
+> 最后更新：2026-12-28 08:08（**W2 核心 AgentRunUseCase 落地**——状态机驱动+循环上限+中断恢复原语；基线 237 测）
 >
 > **Git 仓库**：https://github.com/MammonIs1/RoleplayAI.git（main 分支，664 文件，HEAD=2f2dd7f 已推送验证）。
 > ⚠️ **仓库为 SHA-256 对象格式**（远程初始提交即 sha256）——切勿用 sha1 重新 init，否则算法不匹配无法推送。
@@ -48,6 +48,7 @@
 - ✅ **时间戳完整性纠正**（06:53 用户发现造假）：今日 10 个 APK 按真实 mtime+秒重命名；立时间戳纪律；本文档/HANDOFF 编造时刻全部修正
 - ✅ **A1-P1-3 推理折叠收尾**（2026-12-28 07:10）：①推理结束自动折叠（remember(startExpanded) 重初始化，手动展开态不扰动）②耗时标签「思考过程 · Ns」——VM 实测计量（streamAccept 首 chunk 起点/正文到达定格/仅推理兜底），**历史消息不编造耗时**（无实测就不显示）③展开限高 360dp+卡内滚动（折叠 UX 先例一致）
 - ⏸ **A1-P1-2 工具状态条排 W2**（诚实排期）：当前搜索=手动注入对话框（已有「搜索中…」在途态），**无生成中自动工具调用循环**——ChatGPT 式工具状态条属 W2 Agent Runtime（真 tool-calling）交付物，提前做是空壳
+- ✅ **W2 核心 AgentRunUseCase**（2026-12-28 08:08）：`domain/agent/` 落地——状态机驱动 transition（非法转移抛）/步骤记录 beginStep+finishStep（终态落 finishedAt/COALESCE 保旧值）/循环上限 canLoop+incrementLoop（maxLoops 钳制 1..64，计数不强制截断由闸门把关）/**中断恢复** findInterruptedRuns（D-R1 failed+进程中断标记）+resumePoint（最后非终态步骤=checkpointer 续跑点）；FakeAgentRunDao（镜像 SQL 语义，W2 测试标配）；AgentRunUseCaseTest ×10。**编排循环组合（provider 流式+工具循环+落库+UI）= W2 下一大步**
 - ✅ **A-3 batch-1**（2026-12-28 08:03）：设计文档 specs/02（表结构/状态机/批次划分/**决策 D-R1**：中断=failed+error 标记，不新增 INTERRUPTED 态——保 RunStatus 六态与 tool_runs 对齐）；v13 纯增量迁移（agent_runs/run_steps 新表+索引，tool_runs+runId/stepId 列）；AgentRunDao（runs/steps 全套+终态自动 finishedAt+failStaleRuns 启动清扫接线）；RunStateMachine（转移表+防御+DB 往返）+测试 ×5；**schema 13.json KSP 导出验证**（表/列/索引全对）
 - ✅ **A-2**（2026-12-28 07:57）：①OpenAiCompat tool_calls——parseSseLine 片段提取（delta.tool_calls[].{index,id,function}）+ accumulateToolCalls 纯函数聚合（跨行 arguments 拼接/多 index/残缺丢弃）②StreamResult.toolCalls + generateWithUsage（接口默认回退+OpenAiCompat 覆写+parseNonStreamFull 纯函数）③**群聊轮统计修复**——成功路径此前零统计，现记真实 usage（缺失回退估算）+耗时+tps ④Adapter ToolCallRequested 事件桥（W2 工具循环消费就位）⑤FakeEventProvider toolCalls 参数。OpenAiCompatToolCallsTest ×8
 - ✅ **A-1 Runtime Contracts 核心**（2026-12-28 07:50）：`domain/runtime/` 契约落地——ModelEvent 事件流（Delta/ToolCallRequested/UsageEvent/Done/Failed）+ ToolDefinition/ToolCallRequest/ToolResult + ResolvedModelConfig + RunStatus（与 tool_runs 六态对齐，测试锚定）+ AgentRun/RunStep/ApprovalRequest/ArtifactRef；ModelEventAdapter（回调→事件，Failed 先发后重抛）；FakeEventProvider（脚本化替身，W2 测试标配）；RuntimeContractsTest ×7 含 **W2 轮次骨架烟测**（GenerationContext+StreamSupervisor+Adapter 三件套类型级协同验证）。缺失报告细节设计按台账要点重建（缺口登记在案）
@@ -59,10 +60,10 @@
 
 ## 下一批任务（按优先级）
 
-1. **W2 核心：AgentRunUseCase**——状态机驱动执行（PENDING→RUNNING→终态）+循环上限（maxLoops）+步骤记录（model_call/tool_call）+**中断恢复续跑**（failed(中断) run 从最后未完成 step 快照续）+工具循环（ToolCallRequested→tool_runs(runId,stepId)→ToolResult 回填）；FakeAgentRunDao（内存）+FakeEventProvider 测试
+1. **W2 编排循环**：AgentLoopOrchestrator——组合 GenerationContext+StreamSupervisor+ModelEventAdapter+AgentRunUseCase+工具执行（ToolCallRequested→执行器接口→ToolResult 回填→下轮循环，maxLoops 闸门）+落库；Fake 全家桶测试；UI run 进度卡（P1-2 工具状态条真实载体）
 2. A-4 第三步（可选）：VM 编排层抽取
 3. A1-P1-4 代码块头栏核对（≈达标，低优先）；P2 池
-4. 其余 Provider（Gemini/Anthropic）tool_calls/usage 覆写按需；batch-2 表（approvals/artifacts）随 W2 后期
+4. 其余 Provider（Gemini/Anthropic）tool_calls/usage 覆写按需；batch-2 表随 W2 后期
 
 ## ⚠️ 缺口登记（宪章 §11.8）
 
