@@ -1,0 +1,103 @@
+package ai.roleplay.domain.rendering
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** N-1 组件注册表对账测试——属性白名单誊录自 specs/01 PART 4/5/6，逐条核对。 */
+class ComponentRegistryTest {
+
+    @Test
+    fun knownTagsCoverSpecParts456() {
+        // PART 4 文本 / PART 5 布局 / PART 6 表格——规范组件全部在册
+        val part4 = listOf("badge", "bold", "italic", "underline", "strikethrough", "text", "title", "caption", "label", "math", "icon")
+        val part5 = listOf("box", "row", "col", "grid", "grid-item", "flow", "flow-item", "card", "stack", "stack-item", "divider", "spacer", "list", "list-item", "blockquote", "carousel", "carousel-item", "carousel-media-item", "popover", "popover-trigger", "popover-content", "pressable", "reveal", "form")
+        val part6 = listOf("table", "table-section", "table-row", "table-cell")
+        for (tag in part4 + part5 + part6) {
+            assertTrue("规范组件未注册：$tag", ComponentRegistry.known(tag))
+        }
+    }
+
+    @Test
+    fun htmlAndUnknownTagsNotRegistered() {
+        // PART 17.1：所有组件名称必须来自注册表——HTML/未知标签一律不认识（扫描器降级字面）
+        for (tag in listOf("div", "script", "html", "body", "img", "meta", "p", "span", "unknownThing")) {
+            assertFalse("非规范标签被误注册：$tag", ComponentRegistry.known(tag))
+        }
+    }
+
+    @Test
+    fun renderableV1SubsetMatchesLedger() {
+        // MASTER_TASKS §3.8-C N-1 承诺子集：badge/card/row/col/text/title/caption/divider/list/table
+        // + 结构子件（渲染 table/list 必经）：list-item/table-section/table-row/table-cell
+        val expected = setOf(
+            "badge", "text", "title", "caption", "row", "col", "card", "divider",
+            "list", "list-item", "table", "table-section", "table-row", "table-cell",
+        )
+        assertEquals(expected, ComponentRegistry.renderableV1Tags)
+    }
+
+    @Test
+    fun attrWhitelistsMatchSpecTranscription() {
+        // 抽查关键组件属性白名单（与规范逐条对应，防誊录漂移）
+        assertEquals(
+            setOf("color", "id", "label", "maxWidth", "onHover", "padding", "pill", "size", "variant", "weight"),
+            ComponentRegistry.spec("badge")!!.attrs.keys,
+        ) // PART 4.1：10 属性
+        assertEquals(17, ComponentRegistry.spec("text")!!.attrs.size) // PART 4.6
+        assertEquals(24 + 5, ComponentRegistry.spec("row")!!.attrs.size) // PART 5.1 通用 24 + 5.3 额外 5
+        assertEquals(
+            setOf("align", "colSpan", "header", "id", "padding", "rowSpan", "vAlign", "width"),
+            ComponentRegistry.spec("table-cell")!!.attrs.keys,
+        ) // PART 6.4
+    }
+
+    @Test
+    fun requiredAttrsAndEnums() {
+        assertTrue(ComponentRegistry.spec("math")!!.attrs.getValue("value").required) // PART 4.10
+        assertTrue(ComponentRegistry.spec("icon")!!.attrs.getValue("name").required) // PART 4.11
+        assertFalse(ComponentRegistry.spec("badge")!!.attrs.values.any { it.required })
+        // PART 5.8 placement 九值枚举 + StackItem 必须是 Stack 直接子组件
+        val si = ComponentRegistry.spec("stack-item")!!
+        assertEquals(
+            listOf("start-start", "start-center", "start-end", "center-start", "center-center", "center-end", "end-start", "end-center", "end-end"),
+            si.attrs.getValue("placement").enumValues,
+        )
+        assertEquals(setOf("stack"), si.allowedParent)
+    }
+
+    @Test
+    fun tableCellSpanHooksPresentForR3() {
+        // R-3（表格 colspan/rowspan）数据钩子：table-cell 属性白名单已含 colSpan/rowSpan
+        val cell = ComponentRegistry.spec("table-cell")!!.attrs
+        assertTrue("colSpan" in cell)
+        assertTrue("rowSpan" in cell)
+    }
+
+    @Test
+    fun voidElementsAreDividerAndSpacerOnly() {
+        val voids = ComponentRegistry.specs.values.filter { it.voidElement }.map { it.tag }.toSet()
+        assertEquals(setOf("divider", "spacer"), voids)
+    }
+
+    @Test
+    fun classifierAgreesWithRegistryForScanner() {
+        // 扫描器集成：注册表判定器与扫描器降级行为一致
+        val classifier = ComponentRegistry.classifier()
+        assertTrue(classifier.isKnown("badge"))
+        assertFalse(classifier.isKnown("div"))
+        val tokens = JsxScanner.scan("<div>x</div><badge>y</badge>", classifier)
+        // div 降级为字面（Text），badge 正常分词
+        assertTrue(tokens[0] is JsxToken.Text)
+        assertTrue(tokens.any { it is JsxToken.Element && (it as JsxToken.Element).tag == "badge" })
+    }
+
+    @Test
+    fun specLookupsAreNullSafe() {
+        assertNotNull(ComponentRegistry.spec("row"))
+        assertNull(ComponentRegistry.spec("nope"))
+    }
+}

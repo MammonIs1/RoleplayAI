@@ -1,0 +1,110 @@
+package ai.roleplay.domain.rendering
+
+/**
+ * 组件注册表 v1——规范 PART 4/5/6 全量组件 + 属性白名单（逐条誊录自 specs/01，来源标注各小节）。
+ * 实现 [JsxTagClassifier]：扫描器据此决定标签是否分词（注册表外 → 字面降级，PART 17.11/17.12）。
+ */
+object ComponentRegistry {
+
+    /** PART 5.1 通用布局属性（box/col/flow-item/pressable/row/form 共享）。 */
+    private val COMMON_LAYOUT = listOf(
+        "align", "background", "border", "clip", "direction", "disableAutoSpacing",
+        "flex", "flush", "gap", "height", "id", "justify", "key",
+        "maxHeight", "maxWidth", "minHeight", "minWidth", "padding", "radius",
+        "role", "scrollable", "theme", "width", "wrap",
+    )
+
+    private fun simpleSpec(
+        tag: String,
+        vararg attrs: String,
+        parent: Set<String>? = null,
+        void: Boolean = false,
+        v1: Boolean = false,
+    ) = ComponentSpec(tag, attrs.associateWith { AttrSpec() }, parent, void, v1)
+
+    private fun withCommon(tag: String, vararg extra: String, v1: Boolean = false) =
+        ComponentSpec(tag, (COMMON_LAYOUT + extra.toList()).associateWith { AttrSpec() }, null, false, v1)
+
+    /** PART 5.8 placement 枚举（规范逐字列举九值）。 */
+    private val PLACEMENT = listOf(
+        "start-start", "start-center", "start-end",
+        "center-start", "center-center", "center-end",
+        "end-start", "end-center", "end-end",
+    )
+
+    val specs: Map<String, ComponentSpec> = buildMap {
+        // ---- PART 4：原生文本组件 ----
+        put("badge", simpleSpec("badge", "color", "id", "label", "maxWidth", "onHover", "padding", "pill", "size", "variant", "weight", v1 = true)) // 4.1
+        put("bold", simpleSpec("bold", "id", "weight")) // 4.2
+        put("italic", simpleSpec("italic", "id")) // 4.3
+        put("underline", simpleSpec("underline", "id")) // 4.4
+        put("strikethrough", simpleSpec("strikethrough", "id")) // 4.5
+        put("text", simpleSpec("text", "color", "highlight", "id", "inline", "italic", "lineThrough", "maxLines", "minLines", "preserveWhitespace", "size", "strong", "tabularNums", "textAlign", "truncate", "underline", "weight", "width", v1 = true)) // 4.6
+        put("title", simpleSpec("title", "color", "id", "italic", "maxLines", "size", "strong", "tabularNums", "textAlign", "truncate", "weight", "width", v1 = true)) // 4.7
+        put("caption", simpleSpec("caption", "color", "id", "maxLines", "textAlign", "truncate", "weight", v1 = true)) // 4.8
+        put("label", simpleSpec("label", "color", "htmlFor", "id", "size", "textAlign", "truncate", "weight", "width")) // 4.9
+        put(
+            "math",
+            ComponentSpec("math", mapOf("block" to AttrSpec(), "id" to AttrSpec(), "value" to AttrSpec(required = true))),
+        ) // 4.10（value 必填；渲染=LaTeX 短期原文降级，D-A）
+        put(
+            "icon",
+            ComponentSpec("icon", mapOf("color" to AttrSpec(), "id" to AttrSpec(), "inline" to AttrSpec(), "name" to AttrSpec(required = true), "size" to AttrSpec())),
+        ) // 4.11（name 必填，Lucide kebab-case；图标资产未就位前渲染降级）
+
+        // ---- PART 5：布局组件 ----
+        put("box", withCommon("box", "aspectRatio", "columnGap", "maxSize", "minSize", "rowGap", "size")) // 5.2
+        put("row", withCommon("row", "aspectRatio", "maxSize", "minSize", "rowGap", "size", v1 = true)) // 5.3
+        put("col", withCommon("col", "aspectRatio", "columnGap", "maxSize", "minSize", "size", v1 = true)) // 5.4
+        put("grid", simpleSpec("grid", "columnGap", "columns", "gap", "id", "minChildWidth", "rowGap", "rows")) // 5.5
+        put("grid-item", simpleSpec("grid-item")) // 5.5 子组件（规范未列举属性 → 空白名单，严格校验）
+        put("flow", simpleSpec("flow", "columns", "gap", "id", "layout", "rows")) // 5.6
+        put("flow-item", withCommon("flow-item", "aspectMode", "aspectRatio", "rowSpan", "span")) // 5.6
+        put("card", simpleSpec("card", "background", "disableAutoSpacing", "gap", "height", "id", "justify", "padding", "shadow", "size", "theme", "variant", "width", v1 = true)) // 5.7
+        put("stack", simpleSpec("stack", "block", "id")) // 5.8
+        put(
+            "stack-item",
+            ComponentSpec(
+                "stack-item",
+                mapOf(
+                    "decorative" to AttrSpec(),
+                    "id" to AttrSpec(),
+                    "inset" to AttrSpec(),
+                    "placement" to AttrSpec(enumValues = PLACEMENT),
+                ),
+                allowedParent = setOf("stack"), // 5.8「必须是 Stack 的直接子组件」——规范明写「必须」，强制
+            ),
+        )
+        put("divider", simpleSpec("divider", "color", "flush", "id", "size", "spacing", void = true, v1 = true)) // 5.9
+        put("spacer", simpleSpec("spacer", "id", "minSize", void = true)) // 5.10
+        put("list", simpleSpec("list", "connector", "gap", "id", "marker", "maxMarkerSize", "start", v1 = true)) // 5.11
+        put("list-item", simpleSpec("list-item", "description", "disabled", "id", "label", "marker", "markerSize", v1 = true)) // 5.11 子组件
+        put("blockquote", simpleSpec("blockquote", "id")) // 5.12
+        put("carousel", simpleSpec("carousel", "activeIndex", "flush", "gap", "id", "onChange", "showArrows", "snap", "snapAlign", "visibleItems")) // 5.13
+        put("carousel-item", simpleSpec("carousel-item", "aspectRatio", "background", "border", "gap", "height", "id", "key", "maxHeight", "maxWidth", "minHeight", "minWidth", "padding", "radius", "variant", "width")) // 5.13
+        put("carousel-media-item", simpleSpec("carousel-media-item", "aspectRatio", "background", "border", "gap", "height", "id", "key", "maxHeight", "maxWidth", "minHeight", "minWidth", "media", "padding", "radius", "size", "variant", "width")) // 5.13
+        put("popover", simpleSpec("popover", "hoverOpenDelay", "id", "open", "showOnHover")) // 5.14
+        put("popover-trigger", simpleSpec("popover-trigger", "block", "id", "onClick")) // 5.14
+        put("popover-content", simpleSpec("popover-content", "align", "id", "showCloseButton", "side", "sideOffset")) // 5.14
+        put("pressable", withCommon("pressable", "aspectRatio", "capture", "disabled", "inline", "maxSize", "minSize", "onClick", "size", "tooltip")) // 5.15
+        put("reveal", simpleSpec("reveal", "id", "targetId")) // 5.16
+        put("form", withCommon("form")) // 5.1 提及（无独立小节 → 通用属性）
+
+        // ---- PART 6：结构化表格组件（结构四件随 table 同入 v1 子集——渲染 table 必经其结构） ----
+        put("table", simpleSpec("table", "columnSizing", "dividers", "emptyLabel", "id", "stickyHeader", v1 = true)) // 6.1
+        put("table-section", simpleSpec("table-section", "header", "id", "rowDivider", v1 = true)) // 6.2
+        put("table-row", simpleSpec("table-row", "header", "id", "label", "labelColSpan", v1 = true)) // 6.3
+        put("table-cell", simpleSpec("table-cell", "align", "colSpan", "header", "id", "padding", "rowSpan", "vAlign", "width", v1 = true)) // 6.4（colSpan/rowSpan = R-3 数据钩子就位）
+    }
+
+    fun spec(tag: String): ComponentSpec? = specs[tag]
+
+    fun known(tag: String): Boolean = tag in specs
+
+    /** 供 JsxScanner 注入的判定器。 */
+    fun classifier(): JsxTagClassifier = JsxTagClassifier { known(it) }
+
+    /** N-1b 静态渲染子集（对账用：注册表认识 ∧ 渲染器能画）。 */
+    val renderableV1Tags: Set<String>
+        get() = specs.values.filter { it.renderableV1 }.map { it.tag }.toSet()
+}
