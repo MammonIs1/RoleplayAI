@@ -1,7 +1,7 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-28 08:40（W2 硬化③：Gemini 工具协议接入；基线 272 测）
+> 最后更新：2026-12-28 08:44（W2 硬化④：Anthropic 工具协议——三协议覆盖；基线 281 测）
 >
 > **Git 仓库**：https://github.com/MammonIs1/RoleplayAI.git（main 分支，664 文件，HEAD=2f2dd7f 已推送验证）。
 > ⚠️ **仓库为 SHA-256 对象格式**（远程初始提交即 sha256）——切勿用 sha1 重新 init，否则算法不匹配无法推送。
@@ -48,6 +48,7 @@
 - ✅ **时间戳完整性纠正**（06:53 用户发现造假）：今日 10 个 APK 按真实 mtime+秒重命名；立时间戳纪律；本文档/HANDOFF 编造时刻全部修正
 - ✅ **A1-P1-3 推理折叠收尾**（2026-12-28 07:10）：①推理结束自动折叠（remember(startExpanded) 重初始化，手动展开态不扰动）②耗时标签「思考过程 · Ns」——VM 实测计量（streamAccept 首 chunk 起点/正文到达定格/仅推理兜底），**历史消息不编造耗时**（无实测就不显示）③展开限高 360dp+卡内滚动（折叠 UX 先例一致）
 - ⏸ **A1-P1-2 工具状态条排 W2**（诚实排期）：当前搜索=手动注入对话框（已有「搜索中…」在途态），**无生成中自动工具调用循环**——ChatGPT 式工具状态条属 W2 Agent Runtime（真 tool-calling）交付物，提前做是空壳
+- ✅ **W2 硬化④Anthropic 工具协议**（2026-12-28 08:44）：请求侧 tools→input_schema + assistant toolCallsJson→tool_use blocks（input 对象化）+ role=tool→tool_result blocks（**tool_use_id 真实 id 关联**）；响应侧 SseEvent+ToolUseEvent（Start/ArgsDelta，index 寻址累积 input_json_delta 片段）→StreamResult.toolCalls（真实 id 无合成）；supportsTools=true（能力测试更新——**仅剩 Codex 诚实降级**）；AnthropicToolProtocolTest ×9。工具协议覆盖：**OpenAI 系+Gemini+Anthropic 三家全通**
 - ✅ **W2 硬化③Gemini 工具协议**（2026-12-28 08:40）：请求侧 functionDeclarations 声明+assistant toolCallsJson→functionCall parts（args 对象化）+role=tool→functionResponse parts（按 name 匹配，基本形态无 id）；响应侧 SseEvent（Triple→事件类）+parseFunctionCalls 提取+stream 收集→StreamResult.toolCalls（合成 gc-N id）；supportsTools=true（能力测试同步翻转）；GeminiToolProtocolTest ×8（含畸形 JSON 防御）。诚实局限登记：thoughtSignature 往返（Gemini 3 思考模型）未做=硬化池；同名并行调用按 name 匹配歧义=v1 局限
 - ✅ **W2 硬化②能力门控**（2026-12-28 08:34）：ModelProvider.supportsTools 声明（默认 false 诚实降级）+OpenAiCompat=true+VM 门控（agentHasWebSearch && supportsTools 才走工具循环；否则回退纯生成+状态行提示「该模型暂不支持工具协议」）；ProviderToolCapabilityTest ×3 钉死四 Provider 默认——264 测全绿
 - ✅ **W2 硬化①usage 透传**（2026-12-28 08:31）：编排器 UsageEvent 跨模型调用累计（null 安全四项）→ LoopResult.usage → 群聊工具轮统计实测（此前 null 回退估算）；测试 ×2（累计精确值/静默回退 null）——261 测全绿
