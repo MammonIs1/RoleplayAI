@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -181,6 +185,27 @@ class ChatsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { withContext(Dispatchers.IO) { container.messageStore.setConversationFlag(convId, "locked", locked) }; refresh() }
     }
 
+    /** P2：单会话分享导出——构建 Markdown（纯构建；SAF 写入由 UI 层 launcher 完成）。 */
+    fun buildConversationMarkdown(convId: String, onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val md = withContext(Dispatchers.IO) {
+                runCatching {
+                    val conv = container.messageStore.getConversation(convId) ?: return@runCatching null
+                    val bid = conv.activeBranchId ?: return@runCatching null
+                    val rows = container.messageStore.branchMessagesWithContent(bid)
+                    val chars = container.characterDao.all().associate { it.id to it.name }
+                    val agents = container.agentDao.all().associate { it.id to it.name }
+                    ai.roleplay.domain.export.ConversationExporter.buildMarkdown(
+                        title = convTitle(conv.title, "未命名会话"),
+                        rows = rows,
+                        nameResolver = { sid -> sid?.let { chars[it] ?: agents[it] } },
+                    )
+                }.getOrNull()
+            }
+            if (md != null) onReady(md)
+        }
+    }
+
     fun setArchived(convId: String, archived: Boolean) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { container.messageStore.setArchived(convId, archived) }
@@ -215,6 +240,20 @@ fun ChatsScreen(container: AppContainer, onOpen: (String) -> Unit) {
     var deleteFor by remember { mutableStateOf<ConversationRow?>(null) }
     // 复查 P1 修复：归档视图开关（否则「取消归档」不可达，归档成单向陷阱）。
     var showArchived by remember { mutableStateOf(false) }
+    // P2：单会话分享导出（SAF Markdown；VM 纯构建，UI 写入）
+    var exportFor by remember { mutableStateOf<ai.roleplay.domain.repo.ConversationRow?>(null) }
+    val exportContext = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/markdown"),
+    ) { uri ->
+        val conv = exportFor
+        exportFor = null
+        if (uri != null && conv != null) {
+            vm.buildConversationMarkdown(conv.id) { md ->
+                runCatching { exportContext.contentResolver.openOutputStream(uri)?.use { it.write(md.toByteArray()) } }
+            }
+        }
+    }
     // 批次2：会话搜索（标题内存过滤，会话量级无需 DAO LIKE）。
     var query by remember { mutableStateOf("") }
     var searchActive by remember { mutableStateOf(false) }
@@ -334,6 +373,12 @@ fun ChatsScreen(container: AppContainer, onOpen: (String) -> Unit) {
                 MenuAction(Icons.Filled.Archive, if (conv.archived) "取消归档" else "归档", { menuFor = null; vm.setArchived(conv.id, !conv.archived) })
                 MenuAction(Icons.Filled.PushPin, if (convFlag(conv, "pinned")) "取消置顶" else "置顶", { menuFor = null; vm.setPinned(conv.id, !convFlag(conv, "pinned")) })
                 MenuAction(Icons.Filled.Lock, if (convFlag(conv, "locked")) "解锁会话" else "锁定会话", { menuFor = null; vm.setLocked(conv.id, !convFlag(conv, "locked")) })
+                MenuAction(Icons.Filled.Share, "分享导出", {
+                    menuFor = null
+                    exportFor = conv
+                    val safe = conv.title.ifBlank { "会话" }.replace(' ', '_').take(40)
+                    exportLauncher.launch("$safe.md")
+                })
                 MenuAction(Icons.Filled.Delete, "删除", { menuFor = null; deleteFor = conv }, danger = true)
             }
         }
