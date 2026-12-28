@@ -1,10 +1,13 @@
 # 会话交接说明（新会话接手用）
 
-> ## ⚡ 恢复信息（2026-12-28 09:10）
+> ## ⚡ 恢复信息（2026-12-28 11:13，主代理接管轮）
 > **⏱ 时间戳纪律**：版本/时间标注一律取执行时 `date`/文件 mtime，严禁编造（06:53 用户发现造假已纠正，规则详见 PROJECT_STATE「时间戳纪律」）。
-> **Git**：github.com/MammonIs1/RoleplayAI（main，**sha256 格式勿改**，凭据 ~/.git-credentials 仓库外）；自主推送生效中。
-> **基线**：299 单测全绿（W2 硬化①-⑥+P2 导出+CE 健壮性）；**W2 工具接入①②③④⑤全部接线完成**——首个用户可见 W2 功能（agent 联网搜索工具循环+UI 状态行）；schema **v13**（A-3 batch-1：agent_runs/run_steps+状态机，specs/02 设计文档+决策 D-R1）；A-1+A-2 完成；**W0 全清**；A1 P1 主线清账；**W1 已启动：A-1 契约核心落地**（runtime/ 三件套=GenerationContext+StreamSupervisor+ModelEvent/Adapter/Fake，W2 地基齐）。
-> **下一步**：**W2 真机验证（用户在场时按 docs/specs/03 清单 T1-T15）**——二轮深审无新 bug，A-4 已收口。硬化池余：batch-2 表/thoughtSignature（均等真机反馈）。
+> **Git**：github.com/MammonIs1/RoleplayAI（main，**sha256 格式勿改**，凭据 ~/.git-credentials 仓库外）；自主推送生效中。HEAD=7c9358f。
+> **基线**：**312 单测全绿**（299 + 取消语义批次 ×2 + 真机修复 ×11）；取消语义闭环已入库（7f669ab：编排器 ChatRequest 透传/CE 统一判定/consumeCancellable 取消钩子/VM agentRoundJob 停止链）；真机验证轮启动（7c9358f 修复两缺陷：版本页码字面量+版本模型归属）。
+> **装机状态**：roleplayai-debug-20261228-111134.apk 已装+force-stop 重启（**教训：adb install -r 不重启进程，旧代码驻留内存——修复后必须 force-stop 再验证**）。
+> **真机验证进度**（docs/specs/03 §6.5）：✅T12 单聊/就地重生成/锚定菜单/Codex 协议真实对话/模型切换；⏳待验：联网搜索开关（新版进程内）→群聊工具循环 T1-T11→T5/T6 取消→T14/T15。**T1-T10 需用户提供搜索 API Key**。
+> **设备**：已重连（PD2546/V2546A 自报，实为 iQOO 15 Ultra，API 37）；设备上有 4 供应商 13 模型配置、角色「123」、智能体「搜索助手」（自定义，待开联网搜索）。
+> **用户约束**：省星驰 API 额度——测试用 NIM（qwen4-35b-a3b），少调用。
 > **红线**：D7（REPLACE+CASCADE）/D8（mikepenz 边界）。
 
 
