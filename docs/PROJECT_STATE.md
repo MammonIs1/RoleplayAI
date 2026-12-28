@@ -1,7 +1,13 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-28 11:13（主代理接管轮：取消语义批次入库+真机验证轮启动，两缺陷修复装机）
+> 最后更新：2026-12-29 05:01（重启轮：宪章恢复+基线核验+N-0 JsxScanner 交付+d0d99e8 状态补档+A-5 裁决 D11）
+>
+> **🔄 重启轮（2026-12-29 04:20-05:01）**：用户指令「根据 docs/charters 的所有内容，重启任务」。按宪章 04-§11.9 执行：①通读宪章 01-05 + PROJECT_STATE/HANDOFF/MASTER_TASKS/DECISIONS ②真实基线核验——**338 测全绿 @ d0d99e8**（测试结果生成 12-28 12:26=提交时刻，工作区干净=可信进度节点，非口头声称）③设备在线（iQOO 15 Ultra/API 37），真机验证仍卡装机审批（需用户在场）。本轮成果：
+> - **N-0 JsxScanner**（ba76b42，测试 ×24，**362 全绿**）：宪章文件三（原生输出规范 specs/01）**首个代码交付**——`domain/rendering/JsxScanner.kt` 纯 Kotlin 扫描层：Text/Element/ElementClose/Expression 扁平 token 流（带原串下标供 N-5 派生身份）/属性三形态+花括号配对字符串感知/未闭合一律降级字面（无状态可随流重扫）/JsxTagClassifier 注入判定/`<escape>` 保留组件。N-1（注册表+Schema+FoldParser Kind.J 融合）= 下一步。
+> - **A-5 裁决 D11**：visibility 默认 seeAll=true **维持不收紧**——visibleHistory 过滤会话历史非记忆（记忆隔离=W0-03 已闭环）；群聊全可见=RP/ChatGPT/ST 共同语义，收紧=功能回退。隔离能力=显式 per-agent 配置（seeRoles 读侧已支持，缺 UI）。无代码变更。
+> - **过程缺口记录（宪章 02-§10 违规，如实登记）**：d0d99e8（W2 搜索架构，12-28 12:27 提交）当轮未做状态归档——本轮补档：**SearchProvider 统一路由 + BuiltinSearchProvider（Bing 内置兜底，免配置恒可用——零配置搜索解锁，真机 T1-T10 不再依赖外部 API Key）+ web_fetch 阅读器模式**（extractReadable/downloadHtml 共享 SSRF/2MB/超时/重定向复验防护），测试 ×26。
+> **HEAD=ba76b42**（N-0 代码+状态文档，随本轮推送）。
 >
 > **🔄 主代理接管（2026-12-28 10:47）**：新主代理正式接管项目（用户指令：自主推进、不等派发）。
 > 本轮成果：①验证并入库前任遗留「取消语义闭环」批次（7f669ab，301 测）②真机验证轮启动（T12/Codex 协议/就地重生成/锚定菜单/模型切换通过）③真机发现两缺陷并修复（7c9358f，312 测）：版本页码字面量 `${pos.cur-1}/2`（转义模式误用）+ 版本模型归属缺口（6 处调用点）④新 APK 111134 装机+force-stop 重启（教训：install -r 不重启进程，旧代码驻留）。
@@ -25,8 +31,8 @@
 
 ## 构建/测试基线
 
-- **179 单测全绿**；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
-- 最新 APK：roleplayai-debug-20261228-071035.apk（P1-3 版；命名=构建时真实系统时间·秒级，见「时间戳纪律」）
+- **362 单测全绿**（338 @d0d99e8 + N-0 ×24）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
+- 最新 APK：app/build/outputs/apk/debug/app-debug.apk（含 d0d99e8 内置搜索 + N-0；N-0 无 UI 变化，装机即可做 W2 真机验证——已复制到 /sdcard/Download/DSH-Go/ 供用户取用）
 - Room schema **v13**（agent_runs/run_steps+tool_runs 加列，纯增量；specs/02 设计文档）；环境见 docs/ENVIRONMENT.md §7；真机 iQOO 15 Ultra / Android 17（API 37）（screencap/input 免授权，装机需用户确认）
 
 ## W0 台账现状（详见 MASTER_TASKS §3.8-A）
@@ -77,13 +83,10 @@
 
 ## 下一批任务（按优先级）
 
-1. **W2 真机验证轮**（需用户在场装机）：配置搜索服务→agent 开联网搜索→群聊实测工具循环全路径（工具状态行/取消/循环上限/统计行）；问题随报随修
-2. W2 硬化池：✅ 工具轮 usage 跨调用累计透传（2026-12-28 08:31，LoopResult.usage+统计实测）；余：多搜索服务选择/其余 Provider 工具协议（Gemini/Anthropic）/batch-2 表（approvals/artifacts）
-3. A-4 第三步（可选）：VM 编排层抽取
-4. A1-P1-4 代码块头栏核对（≈达标，低优先）；P2 池
-2. A-4 第三步（可选）：VM 编排层抽取
-3. A1-P1-4 代码块头栏核对（≈达标，低优先）；P2 池
-4. 其余 Provider（Gemini/Anthropic）tool_calls/usage 覆写按需；batch-2 表随 W2 后期
+1. **W2 真机验证轮**（需用户在场+装机审批）：**d0d99e8 内置搜索已解锁零配置**——装新版→「搜索助手」开联网搜索开关→群聊工具循环 T1-T11（Bing 兜底恒可用，无需 API Key）→T5/T6 取消→T14/T15；问题随报随修
+2. **N-1 组件注册表+Schema 校验+静态组件子集**（N-0 后续，宪章文件三主体）：JsxTagClassifier 接真实注册表+FoldParser Kind.J 融合+badge/card/row/col/text/title/caption/divider/list/table 静态渲染（M 级，下一大步）
+3. W2 batch-2（approvals/artifacts 表）随 W2 中后期按需；A-4 第三步缓议（收口决策在案）；U 系列 UX 随 UI 批次；A1-P1-4 代码块头栏核对（≈达标，低优先）
+4. visibility 编辑 UI（seeRoles 显式配置）= 后续 UI 批次（D11 关联）
 
 ## ⚠️ 缺口登记（宪章 §11.8）
 

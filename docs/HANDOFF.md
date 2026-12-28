@@ -1,14 +1,15 @@
 # 会话交接说明（新会话接手用）
 
-> ## ⚡ 恢复信息（2026-12-28 11:13，主代理接管轮）
+> ## ⚡ 恢复信息（2026-12-29 05:01，重启轮）
 > **⏱ 时间戳纪律**：版本/时间标注一律取执行时 `date`/文件 mtime，严禁编造（06:53 用户发现造假已纠正，规则详见 PROJECT_STATE「时间戳纪律」）。
-> **Git**：github.com/MammonIs1/RoleplayAI（main，**sha256 格式勿改**，凭据 ~/.git-credentials 仓库外）；自主推送生效中。HEAD=7c9358f。
-> **基线**：**312 单测全绿**（299 + 取消语义批次 ×2 + 真机修复 ×11）；取消语义闭环已入库（7f669ab：编排器 ChatRequest 透传/CE 统一判定/consumeCancellable 取消钩子/VM agentRoundJob 停止链）；真机验证轮启动（7c9358f 修复两缺陷：版本页码字面量+版本模型归属）。
-> **装机状态**：roleplayai-debug-20261228-111134.apk 已装+force-stop 重启（**教训：adb install -r 不重启进程，旧代码驻留内存——修复后必须 force-stop 再验证**）。
-> **真机验证进度**（docs/specs/03 §6.5）：✅T12 单聊/就地重生成/锚定菜单/Codex 协议真实对话/模型切换；⏳待验：联网搜索开关（新版进程内）→群聊工具循环 T1-T11→T5/T6 取消→T14/T15。**T1-T10 需用户提供搜索 API Key**。
-> **设备**：已重连（PD2546/V2546A 自报，实为 iQOO 15 Ultra，API 37）；设备上有 4 供应商 13 模型配置、角色「123」、智能体「搜索助手」（自定义，待开联网搜索）。
+> **Git**：github.com/MammonIs1/RoleplayAI（main，**sha256 格式勿改**，凭据 ~/.git-credentials 仓库外）；自主推送生效中。HEAD=ba76b42（含 d0d99e8 W2 搜索架构 + N-0 JsxScanner）。
+> **基线**：**362 单测全绿**（338 @d0d99e8 + N-0 ×24）。**N-0 = 宪章文件三（原生输出规范 specs/01）首个代码交付**：`domain/rendering/JsxScanner.kt` 纯 Kotlin 扫描层（Text/Element/ElementClose/Expression token 流/属性三形态/流式安全未闭合一律降级字面/注册表外降级/`<escape>` 保留），测试 24 个规范原文锚点；**N-1（组件注册表+Schema+FoldParser Kind.J 融合）= 下一大步**。
+> **装机状态**：设备仍装 roleplayai-debug-20261228-111134.apk（**不含 d0d99e8 内置搜索**）；新 APK 已构建并复制到 /sdcard/Download/DSH-Go/（roleplayai-debug-20261229-*.apk）——用户装机后即可做 W2 真机验证（OriginOS 安装需人工确认）。**教训：adb install -r 不重启进程，装后必须 force-stop 再验证**。
+> **真机验证进度**（docs/specs/03 §6.5）：✅T12 单聊/就地重生成/锚定菜单/Codex 协议真实对话/模型切换；⏳待验：联网搜索开关→群聊工具循环 T1-T11→T5/T6 取消→T14/T15。**T1-T10 不再需要外部 API Key**（d0d99e8 BuiltinSearchProvider Bing 兜底恒可用，零配置搜索解锁）。
+> **A-5 已裁决（D11）**：visibility 默认 seeAll=true 维持（群聊全可见语义，收紧=功能回退）；隔离能力=显式 per-agent 配置，无代码任务。
+> **设备**：在线（PD2546/V2546A 自报，实为 iQOO 15 Ultra，API 37）；设备上有 4 供应商 13 模型配置、角色「123」、智能体「搜索助手」（自定义，待开联网搜索）。
 > **用户约束**：省星驰 API 额度——测试用 NIM（qwen4-35b-a3b），少调用。
-> **红线**：D7（REPLACE+CASCADE）/D8（mikepenz 边界）。
+> **红线**：D7（REPLACE+CASCADE）/D8（mikepenz 边界）/D9（渲染双轨）/D10（画布）/D11（visibility 默认）。
 
 
 

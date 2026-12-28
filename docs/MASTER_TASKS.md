@@ -206,7 +206,7 @@
 ### C. 原生渲染体系（specs/01 规范落地，native-render 报告设计）
 | ID | 任务 | 期 | 量 |
 |---|---|---|---|
-| N-0 | JsxScanner 扫描层（纯 Kotlin，token 流，未闭合按字面量=流式安全，注册表外标签降级文本） | v1 | M |
+| N-0 | JsxScanner 扫描层（纯 Kotlin，token 流，未闭合按字面量=流式安全，注册表外标签降级文本） | v1 | M ✅ **已完成并验证（2026-12-29 05:00，ba76b42）**——domain/rendering/JsxScanner.kt：Text/Element/ElementClose/Expression 扁平 token 流（带 start/end 原串下标供 N-5 派生身份）；属性三形态（静态/{表达式}/裸属性）+花括号配对字符串感知；未闭合一律降级字面（无状态可随流重扫）；JsxTagClassifier 注入判定（N-1 接注册表）；`<escape>` 保留组件；测试 ×24（规范原文锚点+无损还原+流式前缀稳定），362 测全绿 |
 | N-1 | 组件注册表+Schema 校验+静态组件子集（badge/card/row/col/text/title/caption/divider/list/table）+FoldParser Kind.J 融合+表格 colSpan/rowSpan（=R-3） | v1 | M |
 | N-2 | chart 协议对齐（行式 chartType/xKey/data→列式映射+scatter/band/横条/compact）（=R-10 部分） | v2 | M |
 | N-3 | 图片组（carousel/bento）+引用组件（Cite/FileNavList/Link 对齐 FileBlock/LinkPreviewCard） | v2 | M |
@@ -221,7 +221,7 @@
 | A-2 | OpenAiCompat tool_calls 解析+群聊 usage 修复 | ✅ 已完成并验证（07:56）——parseSseLine tool_calls 片段提取+accumulateToolCalls 纯函数聚合（跨行拼接/多 index/残缺丢弃）；StreamResult.toolCalls+generateWithUsage（默认回退+覆写+parseNonStreamFull）；群聊成功路径统计从零到真实 usage+耗时+tps；Adapter ToolCallRequested 桥；测试 ×8 | W1 | S-M |
 | A-3 | W2 Agent 闭环 | 🔶 batch-1 完成（07:59）——设计文档 specs/02+决策 D-R1（中断=failed 标记不新增态）；v13 纯增量迁移（agent_runs/run_steps+tool_runs 加列）+AgentRunDao 全套+启动清扫接线；RunStateMachine+测试×5；schema 13 KSP 验证。**W2 实施进行中**：✅ AgentRunUseCase 核心（×10）+FakeAgentRunDao ✅ 编排循环骨架 AgentLoopOrchestrator（×7：闸门/失败定格/节流桥/快照）；✅ 工具接入轮①②（协议序列化+web_search 真实工具+registry 优先+runId/stepId 关联，测试×13）；✅ ③VM 接线（opt-in 分支+取消桥+容器组装）④UI 工具状态行（P1-2 载体）⑤群聊接入+agent 编辑器开关（测试×2，基线 259）；🔜 真机验证轮（需用户装机） | W2 | L |
 | A-4 | 分层重构前置 | ✅ 实质完成（09:05 收口决策）——第一步 GenerationContext（×5 测）+第二步 StreamSupervisor（×11 测）已实现原目标（W2 竞态防护类型化：快照绑定+流式机制纯化，Agent Runtime 不复演竞态模式）；第三步（VM 编排层大重构）**缓议**：无功能增益+无 UI 测试垫底风险高，W2 编排已在 domain/agent 独立成层（Orchestrator/UseCase/Registry 全可测）——god screen 剩余体量按「具体需求驱动再拆」原则挂起 | W1 前置 | M/L |
-| A-5 | Orchestrator visibilityJson 缺失默认 seeAll=true（可见性隔离默认敞开）——收紧默认 | W2 | S |
+| A-5 | Orchestrator visibilityJson 缺失默认 seeAll=true（可见性隔离默认敞开）——收紧默认 | W2 | ✅ **已裁决（2026-12-29，D11）：维持默认 seeAll=true 不收紧**——visibleHistory 过滤的是会话历史非记忆（记忆隔离=W0-03 已闭环）；群聊全可见是 RP/ChatGPT/ST 共同产品语义，收紧=功能回退。隔离能力=显式 per-agent 配置（seeRoles 读侧已支持，缺 UI），列后续 UI 批次 |
 | A-6 | W4：Skills（2-3 天）/MCP HTTP 只读（3-5 天，**W0-07 前置**）/Hooks（1-2 天） | W4 | M |
 
 ### E. UX 改进 TOP10（chatgpt-app 报告，按感知度×成本）

@@ -96,3 +96,14 @@
 9. RP 特色路线（v2+）：小说分页阅读器、角色卡 JSON 树状编辑（画布编辑独立成层，确认后回填，不直接改对话历史）。
 
 完整设计：docs/CANVAS_DESIGN.md（限制清单/入口/版本/性能/分期任务/MVP 验收标准）。
+
+## D11：Orchestrator visibility 默认 seeAll=true 维持（2026-12-29 05:00，A-5 裁决）
+
+**裁决：不收紧默认。未配置 agent 维持 seeAll=true；可见性隔离改为显式的 per-agent 配置能力（后续 UI + W2 审批闸门联动），不是默认值问题。**
+
+理由：
+- `visibleHistory` 过滤的是**会话历史**（谁能看到谁的发言），不是记忆——记忆隔离已由 W0-03 ownerOnly 闭环（默认=无主+角色+自己，agent 间互隔离），两者不要混为一谈；
+- RP 群聊的产品前提是「同桌皆闻」：收紧默认为「仅自己角色可见」会让所有未配置 agent 听不到其他角色发言，群聊直接失能——这是功能回退，不是安全增强；
+- ChatGPT 群聊 / SillyTavern 群聊语义一致（全可见为默认）；A-5 原表述「可见性隔离默认敞开」属范畴错误：敞开的是群聊全可见，那是产品语义而非缺陷。
+
+影响面：**无代码变更**。未来「某角色忽略部分对话」需求落地为显式 per-agent 配置——visibilityJson 的 seeRoles 读侧已支持（Orchestrator.visibleHistory），缺的是编辑 UI 与 W2 审批闸门联动。
