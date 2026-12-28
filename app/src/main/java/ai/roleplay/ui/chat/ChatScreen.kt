@@ -1061,7 +1061,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 }.getOrDefault(false)
                 val gen = try {
                     withContext(Dispatchers.IO) {
-                        if (agentHasWebSearch) {
+                        if (agentHasWebSearch && provider.supportsTools) {
                             val orch = ai.roleplay.domain.agent.AgentLoopOrchestrator(
                                 runUseCase = ai.roleplay.domain.agent.AgentRunUseCase(container.agentRunDao),
                                 toolExecutor = ai.roleplay.domain.agent.ToolExecutor { tc ->
@@ -1081,6 +1081,10 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                                 else -> error(lr.error ?: "Agent 循环结束：${lr.status}")
                             }
                         } else {
+                            if (agentHasWebSearch) {
+                                // W2：诚实降级提示（该模型协议未接工具循环；轮末自动清理）——杜绝静默降级
+                                _toolStatus.value = "该模型暂不支持工具协议，本轮纯生成（未调用 web_search）"
+                            }
                             provider.generateWithUsage(ChatRequest(built.messages, modelConfigId = resolved.model, params = params)) // A-2：usage 实测（群聊统计修复）
                         }
                     }

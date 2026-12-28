@@ -61,6 +61,13 @@ data class GenerateResult(
 interface ModelProvider {
     val providerId: String
 
+    /**
+     * W2：工具协议能力——true=支持 tool_calls 序列化/解析（工具循环可启用）。
+     * 默认 false（诚实降级：VM 回退纯生成并经状态行提示，杜绝静默降级）；
+     * OpenAiCompat 系=true（Codex Responses/Gemini/Anthropic 的工具协议待接入轮实现后置 true）。
+     */
+    val supportsTools: Boolean get() = false
+
     /** 同步完整响应（裁判/记忆提取等内部调用）。 */
     fun generate(request: ChatRequest): String
 

@@ -32,6 +32,8 @@ class OpenAiCompatProvider(
     /** 进行中的请求，供「停止生成」取消。 */
     internal val activeCall = AtomicReference<okhttp3.Call?>() // W0-12：internal 供取消语义单测注入 fake Call
 
+    override val supportsTools: Boolean = true // W2：OpenAI 系工具协议已实现（tools/tool_calls/tool_call_id）
+
     override fun cancel() {
         activeCall.getAndSet(null)?.cancel()
     }
