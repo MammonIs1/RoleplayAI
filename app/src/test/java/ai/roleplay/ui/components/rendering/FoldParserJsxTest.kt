@@ -1,0 +1,119 @@
+package ai.roleplay.ui.components.rendering
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** N-1b · FoldParser JSX 组件块检测测试——块边界（标签平衡）/ 混合内容 / 未闭合 / 降级。 */
+class FoldParserJsxTest {
+
+    private fun parse(content: String) = FoldParser.parse(content, "m1")
+
+    @Test
+    fun singleLineBadgeIsJsxBlock() {
+        val segs = parse("""状态：<badge color="success">正常</badge>""")
+        // 「状态：」前缀非标签开头 → 普通文本；badge 行首…实际整行以「状态：」开头，不触发 JSX
+        assertTrue("行首非标签不应触发 JSX 块", segs.none { it.kind == FoldParser.Kind.JSX })
+    }
+
+    @Test
+    fun lineStartingWithKnownTagIsJsx() {
+        val segs = parse("""<badge color="success">正常</badge>""")
+        val jsx = segs.single { it.kind == FoldParser.Kind.JSX }
+        assertEquals(1, jsx.lineCount)
+        assertFalse("组件块不自动折叠", jsx.autoCollapse)
+        assertTrue(jsx.rawText.contains("badge"))
+    }
+
+    @Test
+    fun multilineBlockConsumesUntilBalanced() {
+        val src = """
+            <row align="center" gap={2}>
+              <icon name="check-circle" color="success"/>
+              **任务完成**
+              <spacer/>
+            </row>
+            后续普通文本
+        """.trimIndent()
+        val segs = parse(src)
+        val jsx = segs.single { it.kind == FoldParser.Kind.JSX }
+        assertEquals("块应止于 </row>（<row> 起 5 行），不含后续文本", 5, jsx.lineCount)
+        assertTrue(jsx.rawText.trimEnd().endsWith("</row>"))
+        // 后续文本独立成段
+        assertTrue(segs.any { it.kind == FoldParser.Kind.TEXT && it.rawText.contains("后续普通文本") })
+    }
+
+    @Test
+    fun nestedTableBlockFromSpecExample() {
+        val src = """
+            <table>
+              <table-section header>
+                <table-row>
+                  <table-cell header>模型</table-cell>
+                </table-row>
+              </table-section>
+              <table-row>
+                <table-cell>GPT</table-cell>
+              </table-row>
+            </table>
+        """.trimIndent()
+        val segs = parse(src)
+        val jsx = segs.single { it.kind == FoldParser.Kind.JSX }
+        assertEquals(src.trim().lines().size, jsx.lineCount)
+        assertTrue(jsx.rawText.contains("<table>"))
+    }
+
+    @Test
+    fun unclosedBlockTakesUntilEof() {
+        val src = "<card padding={3}>\n  未完成的内容\n  还在写"
+        val segs = parse(src)
+        val jsx = segs.single { it.kind == FoldParser.Kind.JSX }
+        assertEquals("未闭合块取到文尾（树构建器 PART 16 自动补齐）", 3, jsx.lineCount)
+    }
+
+    @Test
+    fun unknownTagNotJsx() {
+        val segs = parse("<div>未知标签</div>")
+        assertTrue("注册表外标签不触发 JSX（按普通文本/Markdown）", segs.none { it.kind == FoldParser.Kind.JSX })
+    }
+
+    @Test
+    fun jsxBetweenTextParagraphs() {
+        val src = """
+            第一段文字。
+
+            <badge color="success">NEW</badge>
+
+            第三段文字。
+        """.trimIndent()
+        val segs = parse(src)
+        val kinds = segs.map { it.kind }
+        assertTrue("应含 JSX 块", kinds.contains(FoldParser.Kind.JSX))
+        assertTrue("JSX 前后文本仍保留", segs.any { it.rawText.contains("第一段") } && segs.any { it.rawText.contains("第三段") })
+    }
+
+    @Test
+    fun twoAdjacentJsxBlocksSeparate() {
+        val src = "<badge>a</badge>\n<badge>b</badge>"
+        val segs = parse(src)
+        assertEquals("两个单行平衡块应各自独立", 2, segs.count { it.kind == FoldParser.Kind.JSX })
+    }
+
+    @Test
+    fun selfClosingOnlyBlock() {
+        val segs = parse("<spacer/>")
+        val jsx = segs.single { it.kind == FoldParser.Kind.JSX }
+        assertEquals(1, jsx.lineCount)
+    }
+
+    @Test
+    fun jsxNotInterferingWithExistingKinds() {
+        // 回归护栏：普通 Markdown/代码围栏/表格不受 JSX 检测影响
+        val src = "# 标题\n\n```kotlin\nval x = 1\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |"
+        val segs = parse(src)
+        assertTrue(segs.any { it.kind == FoldParser.Kind.FENCE })
+        assertTrue(segs.any { it.kind == FoldParser.Kind.TABLE })
+        assertTrue(segs.none { it.kind == FoldParser.Kind.JSX })
+    }
+}

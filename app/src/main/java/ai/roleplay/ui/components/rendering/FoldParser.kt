@@ -1,5 +1,9 @@
 package ai.roleplay.ui.components.rendering
 
+import ai.roleplay.domain.rendering.ComponentRegistry
+import ai.roleplay.domain.rendering.JsxScanner
+import ai.roleplay.domain.rendering.JsxToken
+
 /**
  * T-FOLDSYS F1：消息内容折叠解析器（纯 Kotlin，可单测）。
  *
@@ -8,7 +12,7 @@ package ai.roleplay.ui.components.rendering
  */
 object FoldParser {
 
-    enum class Kind { FENCE, TABLE, LIST, SECTION, TEXT, CHART, LINK, FILE }
+    enum class Kind { FENCE, TABLE, LIST, SECTION, TEXT, CHART, LINK, FILE, JSX }
 
     data class Segment(
         val id: String,          // seed + ":" + index + ":" + 内容哈希前 8 位
@@ -42,6 +46,51 @@ object FoldParser {
     private val tableSeparatorRegex = Regex("^\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?$")
     private val jsonLikeLangs = setOf("json", "json5", "jsonc", "xml", "yaml", "yml")
 
+    // N-1b · JSX 组件块检测（specs/01 原生组件）：行首 <已知标签> 进入组件块，
+    // 逐行累积至标签平衡归零（JsxScanner+ComponentRegistry 判定；未闭合取到文尾，
+    // 树构建器 PART 16 自动补齐）。注册表外标签（<div> 等）不触发——按普通文本走 Markdown。
+    private val jsxStartRegex = Regex("^</?([a-zA-Z][a-zA-Z0-9-]*)")
+
+    private fun jsxBlockStarts(line: String): Boolean {
+        val m = jsxStartRegex.find(line.trimStart()) ?: return false
+        return ComponentRegistry.known(m.groupValues[1])
+    }
+
+    /**
+     * 累积 JSX 块：返回（块行, 首标签）。
+     * 平衡判定：每吞下一行**之前**先检查已累积内容——已平衡（sawElement 且 balance≤0）
+     * 即止，避免吞掉相邻的下一个块（单行平衡块各自独立）。块短，逐行重扫 O(n²) 可忽略。
+     */
+    private fun consumeJsxBlock(lines: List<String>, start: Int): Pair<List<String>, String> {
+        val buf = mutableListOf(lines[start])
+        var i = start + 1
+        while (i < lines.size) {
+            val (balance, sawElement) = jsxBlockBalance(buf)
+            if (sawElement && balance <= 0) break
+            buf.add(lines[i])
+            i++
+        }
+        val firstTag = jsxStartRegex.find(buf.first().trimStart())?.groupValues?.get(1) ?: "component"
+        return buf to firstTag
+    }
+
+    /** 已累积内容的标签平衡：（开-闭 计数, 是否见过元素）。 */
+    private fun jsxBlockBalance(buf: List<String>): Pair<Int, Boolean> {
+        var balance = 0
+        var sawElement = false
+        for (t in JsxScanner.scan(buf.joinToString("\n"), ComponentRegistry.classifier())) {
+            when (t) {
+                is JsxToken.Element -> {
+                    sawElement = true
+                    if (!t.selfClosing) balance++
+                }
+                is JsxToken.ElementClose -> balance--
+                else -> {}
+            }
+        }
+        return balance to sawElement
+    }
+
     fun parse(content: String, seed: String): List<Segment> {
         val lines = content.replace("\r\n", "\n").split("\n")
         val blocks = mutableListOf<MutableList<String>>()
@@ -62,6 +111,12 @@ object FoldParser {
             val line = lines[i]
             val fence = fenceRegex.find(line)
             when {
+                jsxBlockStarts(line) -> {
+                    flushTextBuf()
+                    val (buf, _) = consumeJsxBlock(lines, i)
+                    blocks.add(buf.toMutableList()); blockKinds.add('J'); blockMeta.add("0" to 0)
+                    i += buf.size
+                }
                 fence != null -> {
                     flushTextBuf()
                     val lang = fence.groupValues[2].lowercase()
@@ -183,6 +238,7 @@ object FoldParser {
                     out += Segment(id, Kind.FILE, if (fn.isNotEmpty()) "文件 · $fn" else "交付文件", text, lineCount, false, emptyList())
                 }
                 'K' -> out += Segment(id, Kind.LINK, "链接", text, lineCount, false, emptyList())
+                'J' -> out += Segment(id, Kind.JSX, "组件", text, lineCount, false, emptyList())
                 else -> out += Segment(id, Kind.TEXT, "", text, lineCount, false, emptyList())
             }
         }

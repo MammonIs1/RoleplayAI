@@ -120,6 +120,12 @@ fun FoldableMarkdown(content: String, seed: String, modifier: Modifier = Modifie
                 LinkPreviewCard(seg.rawText.trim(), Modifier.fillMaxWidth().padding(vertical = 2.dp))
                 return@forEach
             }
+            // N-1b · JSX 组件块：原生渲染（specs/01 PART 4/5/6 静态子集；不折叠、不进 textRun）
+            if (seg.kind == FoldParser.Kind.JSX) {
+                flushTextRun()
+                NativeJsxBlock(seg.rawText, Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                return@forEach
+            }
             if (seg.kind == FoldParser.Kind.TEXT || !seg.autoCollapse) {
                 textRun.add(seg)
                 return@forEach
