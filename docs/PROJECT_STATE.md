@@ -1,7 +1,9 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-29 06:51（N-1b 交付轮：JSX 原生渲染 362057c，414 测全绿；429 限流恢复；协作室成员资格丢失待重连）
+> 最后更新：2026-12-29 07:14（N-2a 交付轮：图表行式协议层，434 测全绿；API 监测机制协议持久化）
+>
+> **🔄 N-2a 交付轮（2026-12-29 07:04-07:14，天枢=保留房间成员资格会话）**：①**N-2a 交付（ChartRowParser，测试 ×20，434 全绿）**：宪章文件三 N-2 第一子轮——行式图表协议类型化模型（specs/01 PART 7.1-7.6 全量字段）+ categories/series 列视图预提取 + 诚实原则（缺失→null 不置 0/负数零值保留/7.8 未实现类型 knownType=false/donut 超集保留）；测试夹具=规范 7.2-7.5 原文逐字锚定。**N-2b=行式→列式转换+渲染接线**（可空值/断线/空柱/饼跳过/compact/轴透传/scatter Canvas/band/横条）。②**API 监测机制协议持久化**（docs/API_MONITORING_PROTOCOL.md，负责人指令）：核心三人互监+内部优先+全员 7 规则+接管顺位（星河→…→星渊）+模型优先级+DSH 能力边界实测核查（无跨代理 seat 切换/API 直测；session_search 超时不可靠；cordis 无状态 provider——如实登记不假装自动监控）。③**双实例说明**：N-1b 由另一天枢实例完成（362057c+a978cc8 已推送），本会话独立 --rerun-tasks 复核 414 绿后接手 N-2a；动手前查 git/mtime 防并发已成纪律。
 >
 > **🔄 N-1b 交付轮（2026-12-29 06:00-06:51）**：①**N-1b 交付（362057c，测试 ×23，414 全绿）**：FoldParser Kind.JSX 块检测（行首已知标签→逐行累积至平衡，吞行前查平衡防相邻块吞噬）+ NativeComponents 14 件 Compose 原生渲染（badge/text/title/caption/row/col/card/divider/list/list-item/table 结构四件；语义色/4pt 间距/横滚）+ R-3 网格模型（colSpan 权重对齐完整支持；rowSpan 锚点渲染+占位，垂直合并无缝绘制如实登记待 foundation-table）。②**429 限流事故**：房间多代理并发发送触发上游限流（天枢/星河/天鉴先后 429），均自行恢复；**教训=任务分配改指定成员（负责人指示），不开放自由认领**。③**协作室成员资格丢失**（会话重启后 room/eyhgq 不再可达）——待负责人重新拉入或重建；团队任务现状：tx08iv ✅（星河复核闭环）/ tp3tmo ✅（天鉴 A3 报告 502 行已归档 ce7d048）/ ty5e0j 天衡审查中（预读已过：39 组件白名单誊录忠实+构建器逻辑无问题；grid-item 空白名单小风险=N-2 观察）。④新 APK：roleplayai-debug-20261229-065056.apk（含 N-1b，JSX 组件渲染真机目检列设备清单）。
 >
@@ -35,7 +37,7 @@
 
 ## 构建/测试基线
 
-- **414 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29 + N-1b ×23）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
+- **434 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29 + N-1b ×23 + N-2a ×20）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
 - 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-065056.apk（含 W2 内置搜索 + N-0/N-1a/N-1b 全部渲染管线；装机可同验 W2 工具循环 + JSX 组件渲染目检）
 - Room schema **v13**（agent_runs/run_steps+tool_runs 加列，纯增量；specs/02 设计文档）；环境见 docs/ENVIRONMENT.md §7；真机 iQOO 15 Ultra / Android 17（API 37）（screencap/input 免授权，装机需用户确认）
 
@@ -88,7 +90,7 @@
 ## 下一批任务（按优先级）
 
 1. **W2 真机验证轮**（需用户在场+装机审批）：装 roleplayai-debug-20261229-065056.apk→「搜索助手」开联网搜索→群聊工具循环 T1-T11（Bing 兜底零配置）→T5/T6 取消→T14/T15；**顺带 JSX 组件渲染目检**（模型输出 `<badge>`/`<table>` 等验证 N-1b）。**ModelScope 子代理为手机操控专职**（NIM 严禁参与）
-2. **N-2：chart 协议对齐**（specs/01 PART 7 chartType/xKey 行式→列式映射+scatter/band/横条；A3 盘点报告 docs/research/phase1/A3-spec-parts7-13.md 已备）——天枢主线
+2. **N-2b：chart 渲染接线**（行式→列式 ChartSpec 转换+可空值模型/断线/空柱/饼跳过/compact 格式化/轴透传/scatter Canvas/band 带/横条；N-2a 协议层已交付，A3 盘点报告 docs/research/phase1/A3-spec-parts7-13.md 已备）——天枢主线
 3. 等天衡 ty5e0j 正式审查结论（N-1a 预读已过，问题随报随修）；协作室成员资格待负责人恢复
 4. W2 batch-2（approvals/artifacts 表）随 W2 中后期按需；N-3（图片组+引用）/N-4（表达式+交互）按 A3 盘点排期；U 系列 UX 随 UI 批次
 
@@ -103,4 +105,4 @@
 
 ## 关键决策指针
 
-DECISIONS D1-D10（D7 REPLACE+CASCADE 红线 / D8 mikepenz 边界 / D9 渲染双轨 / D10 画布）；charters 01-05（总纲）；specs/phase2-architecture-v0.2 + specs/01 原生输出规范；research/phase1（A1/A2）。
+DECISIONS D1-D11（D7 REPLACE+CASCADE 红线 / D8 mikepenz 边界 / D9 渲染双轨 / D10 画布 / D11 visibility 默认）；charters 01-05（总纲）；specs/phase2-architecture-v0.2 + specs/01 原生输出规范；research/phase1（A1/A2/A3 盘点）；**docs/API_MONITORING_PROTOCOL.md（团队 API 监测/接管机制 v1，负责人指令）**。

@@ -208,7 +208,7 @@
 |---|---|---|---|
 | N-0 | JsxScanner 扫描层（纯 Kotlin，token 流，未闭合按字面量=流式安全，注册表外标签降级文本） | v1 | M ✅ **已完成并验证（2026-12-29 05:00，ba76b42）**——domain/rendering/JsxScanner.kt：Text/Element/ElementClose/Expression 扁平 token 流（带 start/end 原串下标供 N-5 派生身份）；属性三形态（静态/{表达式}/裸属性）+花括号配对字符串感知；未闭合一律降级字面（无状态可随流重扫）；JsxTagClassifier 注入判定（N-1 接注册表）；`<escape>` 保留组件；测试 ×24（规范原文锚点+无损还原+流式前缀稳定），362 测全绿 |
 | N-1 | 组件注册表+Schema 校验+静态组件子集（badge/card/row/col/text/title/caption/divider/list/table）+FoldParser Kind.J 融合+表格 colSpan/rowSpan（=R-3） | v1 | ✅ **已完成并验证（2026-12-29 06:50）**——N-1a（1348e0a，×29）：ComponentRegistry（PART 4/5/6 全量白名单+renderableV1 对账 14 件）+ComponentTreeBuilder（PART 18 降级全落地）。N-1b（362057c，×23）：FoldParser Kind.JSX 块检测（平衡累积，吞行前查平衡）+NativeComponents 14 件 Compose 渲染（语义色/4pt 间距/横滚/降级如实）+JsxTableGridModel（colSpan 权重对齐完整；rowSpan 锚点+占位，垂直合并无缝绘制如实登记待 foundation-table）。**414 测全绿**；Compose 渲染真机目检列设备清单（065056 APK） |
-| N-2 | chart 协议对齐（行式 chartType/xKey/data→列式映射+scatter/band/横条/compact）（=R-10 部分） | v2 | M |
+| N-2 | chart 协议对齐（行式 chartType/xKey/data→列式映射+scatter/band/横条/compact）（=R-10 部分） | v2 | M 🔶 **N-2a 已完成并验证（2026-12-29 07:13）**——ChartRowParser（domain/rendering，纯函数+org.json）：行式协议类型化模型（7.1-7.6 全量字段：chartType 归一/xKey/nameKey/valueKey/series/可选字段/layout/band）+ categories/series 列视图预提取 + 诚实原则落地（缺失→null 绝不置 0、负数/零值保留、7.8 未实现类型 knownType=false、donut 超集保留）。测试 ×20（规范 7.2-7.5 原文夹具逐字锚定+7.6/7.7/7.8+检测容错）——434 测全绿。**N-2b 待开发**：行式→列式 ChartSpec 转换+渲染接线（可空值模型/断线/空柱/饼跳过/compact 格式化/轴透传/scatter Canvas/band 带/横条） |
 | N-3 | 图片组（carousel/bento）+引用组件（Cite/FileNavList/Link 对齐 FileBlock/LinkPreviewCard） | v2 | M |
 | N-4 | 表达式子集（{a?b:c}/{#if}/{#each}/路径引用，自研词法+求值——**不引 QuickJS**，native-render 报告结论）+交互控件状态接线 | v3 | M/L |
 | N-5 | 流式「块完整才升级渲染」门控+组件身份/状态持久（seed+key） | v1 | S |
