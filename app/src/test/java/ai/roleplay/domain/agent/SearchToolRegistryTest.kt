@@ -1,12 +1,14 @@
 package ai.roleplay.domain.agent
 
 import ai.roleplay.data.db.entity.ToolServiceEntity
+import ai.roleplay.domain.agent.SearchToolRegistry
 import ai.roleplay.domain.runtime.ToolCallRequest
 import ai.roleplay.domain.tools.SearchOutcome
 import ai.roleplay.domain.tools.SearchResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -103,5 +105,34 @@ class SearchToolRegistryTest {
     fun malformedArgumentsJsonIsError() = runBlocking {
         val r = registry().execute(call("not-json"))
         assertTrue(r.isError) // runCatching 回落空 query → 缺参数错误
+    }
+
+    // ---- W2：resolveService 纯函数（默认服务优先/回落）----
+
+    private fun svc(id: String, enabled: Boolean = true) =
+        ToolServiceEntity(id = id, kind = "search", name = "服务$id", enabled = enabled)
+
+    @Test
+    fun resolveServicePrefersDefault() {
+        val services = listOf(svc("s1"), svc("s2"))
+        assertEquals("s2", SearchToolRegistry.resolveService(services, "s2")!!.id)
+    }
+
+    @Test
+    fun resolveServiceFallsBackWhenDefaultInvalid() {
+        val services = listOf(svc("s1"), svc("s2"))
+        assertEquals("s1", SearchToolRegistry.resolveService(services, "nope")!!.id) // 不存在
+        assertEquals("s1", SearchToolRegistry.resolveService(services, null)!!.id)   // 未配置
+    }
+
+    @Test
+    fun resolveServiceFallsBackWhenDefaultDisabled() {
+        val services = listOf(svc("s1"), svc("s2", enabled = false))
+        assertEquals("s1", SearchToolRegistry.resolveService(services, "s2")!!.id) // 默认已停用 → 回落启用者
+    }
+
+    @Test
+    fun resolveServiceEmptyListNull() {
+        assertNull(SearchToolRegistry.resolveService(emptyList(), "s1"))
     }
 }

@@ -44,7 +44,14 @@ class AppContainer(val context: Context) {
     /** W2 ③：web_search 工具注册表组装——第一个可用搜索服务 + SecretCipher 解密 + SearchExecutor（SSRF/2MB/超时防护全在位）。 */
     val searchToolRegistry: ai.roleplay.domain.agent.SearchToolRegistry by lazy {
         ai.roleplay.domain.agent.SearchToolRegistry(
-            serviceProvider = { runCatching { toolDao.byKind("search").firstOrNull { it.enabled } }.getOrNull() },
+            serviceProvider = {
+                // W2：默认搜索服务优先（defaultSearchServiceId——既有字段首次接线），无效回落第一个启用服务
+                runCatching {
+                    ai.roleplay.domain.agent.SearchToolRegistry.resolveService(
+                        toolDao.byKind("search"), toolDao.getDefaults()?.defaultSearchServiceId,
+                    )
+                }.getOrNull()
+            },
             apiKeyProvider = { svc -> svc.apiKeyEnc?.let { enc -> runCatching { secretCipher.decrypt(enc) }.getOrNull() } },
             searchRunner = { svc, key, q -> ai.roleplay.domain.tools.SearchExecutor().execute(svc, key, q) },
         )

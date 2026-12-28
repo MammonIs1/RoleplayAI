@@ -43,6 +43,17 @@ class SearchToolRegistry(
         )
     )
 
+    companion object {
+        /**
+         * W2：搜索服务解析（纯函数可测）——默认服务（defaultSearchServiceId）优先；
+         * 未配置/已停用/不存在时回落第一个启用服务。
+         */
+        fun resolveService(services: List<ToolServiceEntity>, preferredId: String?): ToolServiceEntity? {
+            val enabled = services.filter { it.enabled }
+            return preferredId?.let { pid -> enabled.firstOrNull { it.id == pid } } ?: enabled.firstOrNull()
+        }
+    }
+
     override suspend fun execute(request: ToolCallRequest): ToolResult {
         val query = runCatching { JSONObject(request.argumentsJson).optString("query", "").trim() }
             .getOrDefault("")

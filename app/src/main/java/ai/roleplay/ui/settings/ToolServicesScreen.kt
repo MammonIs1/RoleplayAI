@@ -77,6 +77,7 @@ class ToolServicesViewModel(private val container: AppContainer) : ViewModel() {
         val loading: Boolean = true,
         val busy: Boolean = false,
         val message: String? = null,
+        val defaultSearchServiceId: String? = null, // W2：默认搜索服务（既有字段接线）
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -87,8 +88,20 @@ class ToolServicesViewModel(private val container: AppContainer) : ViewModel() {
     fun refresh() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                _state.update { it.copy(services = container.toolDao.byKind("search"), loading = false) }
+                _state.update { it.copy(services = container.toolDao.byKind("search"), defaultSearchServiceId = container.toolDao.getDefaults()?.defaultSearchServiceId, loading = false) }
             }
+        }
+    }
+
+    /** W2：设默认搜索服务（app_defaults.defaultSearchServiceId——首次接线）。 */
+    fun setDefault(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val cur = container.toolDao.getDefaults()
+                    ?: ai.roleplay.data.db.entity.AppDefaultsEntity(id = "default", updatedAt = System.currentTimeMillis())
+                container.toolDao.upsertDefaults(cur.copy(defaultSearchServiceId = id, updatedAt = System.currentTimeMillis()))
+            }
+            refresh()
         }
     }
 
@@ -207,7 +220,11 @@ fun ToolServicesScreen(container: AppContainer, onBack: () -> Unit) {
                 ) {
                     Column(Modifier.padding(RSpacing.x4)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(s.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            Text(
+                                s.name + if (s.id == state.defaultSearchServiceId) " · 默认" else "",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f),
+                            )
                             Text(
                                 if (s.enabled) "启用" else "停用",
                                 style = MaterialTheme.typography.labelSmall,
@@ -222,6 +239,11 @@ fun ToolServicesScreen(container: AppContainer, onBack: () -> Unit) {
                             }
                             TextButton(onClick = { testResult = null; vm.test(s.id) { testResult = it } }, enabled = !state.busy) {
                                 Text(if (state.busy) "测试中…" else "测试连接", style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (s.id != state.defaultSearchServiceId) {
+                                TextButton(onClick = { vm.setDefault(s.id) }, enabled = s.enabled) {
+                                    Text(" 设为默认", style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                             TextButton(onClick = { deleteFor = s }) {
                                 Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.width(16.dp))
