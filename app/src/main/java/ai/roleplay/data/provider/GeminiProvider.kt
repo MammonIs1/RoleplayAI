@@ -3,6 +3,7 @@ package ai.roleplay.data.provider
 import ai.roleplay.domain.provider.ChatRequest
 import ai.roleplay.domain.provider.ModelProvider
 import ai.roleplay.domain.provider.StreamResult
+import ai.roleplay.domain.provider.ToolCall
 import ai.roleplay.domain.provider.Usage
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -25,6 +26,8 @@ class GeminiProvider(
 
     internal val activeCall = AtomicReference<okhttp3.Call?>() // W0-12：internal 供取消语义单测注入 fake Call
 
+    override val supportsTools: Boolean = true // W2：Gemini 工具协议已接（functionDeclarations/functionCall/functionResponse；thoughtSignature 往返见硬化池登记）
+
     override val providerId: String = "gemini"
 
     override fun cancel() { activeCall.getAndSet(null)?.cancel() }
@@ -43,8 +46,36 @@ class GeminiProvider(
         request.messages.forEach { m ->
             if (m.role == "system") {
                 if (m.content.isNotBlank()) systemParts += m.content
+            } else if (m.role == "tool" && m.toolName != null) {
+                // W2：role=tool → functionResponse part（Gemini 基本形态按 name 匹配结果，无 id）
+                contents.put(
+                    JSONObject()
+                        .put("role", "user")
+                        .put(
+                            "parts", JSONArray().put(
+                                JSONObject().put(
+                                    "functionResponse", JSONObject()
+                                        .put("name", m.toolName)
+                                        .put("response", JSONObject().put("content", m.content)),
+                                ),
+                            ),
+                        ),
+                )
             } else {
                 val parts = JSONArray()
+                // W2：assistant tool_calls → functionCall parts（args 对象化；模型请求工具后回传）
+                m.toolCallsJson?.let { tj ->
+                    runCatching { JSONArray(tj) }.getOrNull()?.let { arr ->
+                        for (i in 0 until arr.length()) {
+                            val fn = arr.optJSONObject(i)?.optJSONObject("function") ?: continue
+                            val name = fn.optString("name", "")
+                            if (name.isEmpty()) continue
+                            val argsObj = runCatching { JSONObject(fn.optString("arguments", "{}")) }
+                                .getOrDefault(JSONObject())
+                            parts.put(JSONObject().put("functionCall", JSONObject().put("name", name).put("args", argsObj)))
+                        }
+                    }
+                }
                 if (m.content.isNotBlank()) parts.put(JSONObject().put("text", m.content))
                 m.images.forEach { img ->
                     val b64 = ImageSupport.toBase64(img)
@@ -83,6 +114,25 @@ class GeminiProvider(
                 )
             }
             put("contents", contents)
+            // W2：tools 声明（functionDeclarations；空=省略键，纯对话行为不变）
+            if (request.tools.isNotEmpty()) {
+                put(
+                    "tools", JSONArray().put(
+                        JSONObject().put(
+                            "functionDeclarations", JSONArray().apply {
+                                request.tools.forEach { td ->
+                                    put(
+                                        JSONObject()
+                                            .put("name", td.name)
+                                            .put("description", td.description)
+                                            .put("parameters", runCatching { JSONObject(td.parametersJson) }.getOrDefault(JSONObject())),
+                                    )
+                                }
+                            },
+                        ),
+                    ),
+                )
+            }
             if (gen.length() > 0) put("generationConfig", gen)
         }
     }
@@ -112,7 +162,15 @@ class GeminiProvider(
         )
     }
 
-    internal fun parseSseData(line: String): Triple<String, String, Usage?>? {
+    /** W2：SSE 事件（内容/推理/用量/工具调用片段 (name, argsJson)）。 */
+    internal data class SseEvent(
+        val content: String,
+        val reasoning: String,
+        val usage: Usage?,
+        val functionCalls: List<Pair<String, String>> = emptyList(),
+    )
+
+    internal fun parseSseData(line: String): SseEvent? {
         val trimmed = line.trim()
         if (!trimmed.startsWith("data:")) return null
         val payload = trimmed.removePrefix("data:").trim()
@@ -120,8 +178,28 @@ class GeminiProvider(
         return runCatching {
             val obj = JSONObject(payload)
             val (c, r) = parseResponse(obj.toString())
-            Triple(c, r, parseUsage(obj.optJSONObject("usageMetadata")))
+            SseEvent(c, r, parseUsage(obj.optJSONObject("usageMetadata")), parseFunctionCalls(obj))
         }.getOrNull()
+    }
+
+    /** W2：candidates[].content.parts[] 提取 functionCall（Gemini 基本形态无 call id——收集点合成 gc-N；结果按 name 匹配）。 */
+    internal fun parseFunctionCalls(obj: JSONObject): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+        runCatching {
+            obj.optJSONArray("candidates")?.let { cands ->
+                for (ci in 0 until cands.length()) {
+                    cands.optJSONObject(ci)?.optJSONObject("content")?.optJSONArray("parts")?.let { parts ->
+                        for (pi in 0 until parts.length()) {
+                            val fc = parts.optJSONObject(pi)?.optJSONObject("functionCall") ?: continue
+                            val name = fc.optString("name", "")
+                            if (name.isEmpty()) continue
+                            out += name to (fc.optJSONObject("args")?.toString() ?: "{}")
+                        }
+                    }
+                }
+            }
+        }
+        return out
     }
 
     override fun generate(request: ChatRequest): String {
@@ -150,6 +228,7 @@ class GeminiProvider(
         var attempt = 0
         while (true) {
             val content = StringBuilder(); val reasoning = StringBuilder(); var usage: Usage? = null
+            val funcalls = mutableListOf<Pair<String, String>>() // W2：functionCall 收集
             try {
                 val call = client.newCall(req); activeCall.set(call)
                 call.execute().use { resp ->
@@ -157,16 +236,21 @@ class GeminiProvider(
                     resp.body?.source()?.let { source ->
                         while (!source.exhausted()) {
                             val line = source.readUtf8Line() ?: break
-                            parseSseData(line)?.let { (c, r, u) ->
-                                if (c.isNotEmpty() || r.isNotEmpty()) {
-                                    content.append(c); reasoning.append(r); onChunk(c, r)
+                            parseSseData(line)?.let { ev ->
+                                if (ev.content.isNotEmpty() || ev.reasoning.isNotEmpty()) {
+                                    content.append(ev.content); reasoning.append(ev.reasoning); onChunk(ev.content, ev.reasoning)
                                 }
-                                u?.let { usage = it }
+                                ev.usage?.let { usage = it }
+                                if (ev.functionCalls.isNotEmpty()) funcalls += ev.functionCalls // W2
                             }
                         }
                     }
                 }
-                return StreamResult(content.toString(), reasoning.toString(), usage)
+                // W2：functionCall → ToolCall（合成 id gc-N——Gemini 基本形态无 call id，结果按 name 匹配）
+                return StreamResult(
+                    content.toString(), reasoning.toString(), usage,
+                    funcalls.mapIndexed { i, (name, args) -> ToolCall("gc-$i", name, args) },
+                )
             } catch (e: Exception) {
                 val started = content.isNotEmpty() || reasoning.isNotEmpty()
                 if (started || attempt >= maxRetries) throw e
