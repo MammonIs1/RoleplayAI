@@ -113,23 +113,73 @@ class ChartRowIntegrationTest {
     }
 
     @Test
-    fun rowDeferredTypesDegradeToNull() {
-        // 增量 2 未交付：scatter/band/横条 → null（诚实降级，不假装渲染）
-        val scatter = """
-            {"chartType":"scatter","xKey":"latency","series":[{"dataKey":"quality"}],
-             "data":[{"latency":100,"quality":95}]}
-        """.trimIndent()
-        assertNull(parseChartSpec(scatter))
-        val band = """
-            {"chartType":"line","xKey":"m","series":[{"dataKey":"v","band":true,"lowerKey":"lo","upperKey":"hi"}],
-             "data":[{"m":"x","v":5,"lo":1,"hi":9}]}
-        """.trimIndent()
-        assertNull(parseChartSpec(band))
+    fun rowVerticalLayoutDegradeToNull() {
+        // 增量 2c 未交付：横条（layout=vertical）→ null（诚实降级，不假装渲染）
         val vertical = """
             {"chartType":"bar","xKey":"k","layout":"vertical","series":[{"dataKey":"v"}],
              "data":[{"k":"a","v":1}]}
         """.trimIndent()
         assertNull(parseChartSpec(vertical))
+    }
+
+    @Test
+    fun rowScatterNowParsesWithNumericX() {
+        // 增量 2b：scatter 已交付——数值 x 域（scatterX）+ y 值
+        val src = """
+            {"chartType":"scatter","xKey":"latency","series":[{"dataKey":"quality","label":"性能"}],
+             "data":[{"latency":100,"quality":95},{"latency":150,"quality":90}]}
+        """.trimIndent()
+        val spec = parseChartSpec(src)!!
+        assertEquals("scatter", spec.type)
+        assertEquals(listOf(100f, 150f), spec.scatterX)
+        assertEquals(listOf(95f, 90f), spec.series[0].values)
+        assertEquals("性能", spec.series[0].name)
+    }
+
+    @Test
+    fun rowScatterMissingXPointKeptAsNull() {
+        // 散点缺失 x → null（渲染侧该点不绘制，不虚构坐标）
+        val src = """
+            {"chartType":"scatter","xKey":"latency","series":[{"dataKey":"quality"}],
+             "data":[{"latency":100,"quality":95},{"quality":90}]}
+        """.trimIndent()
+        val spec = parseChartSpec(src)!!
+        assertEquals(listOf(100f, null), spec.scatterX)
+        assertEquals(listOf(95f, 90f), spec.series[0].values)
+    }
+
+    @Test
+    fun rowBandNowParsesWithArrays() {
+        // 增量 2b：band 已交付——系列级上下界数组与 values 逐行对齐
+        val src = """
+            {"chartType":"line","xKey":"m","series":[{"dataKey":"v","band":true,"lowerKey":"lo","upperKey":"hi"}],
+             "data":[{"m":"x","v":5,"lo":1,"hi":9},{"m":"y","v":3,"lo":2}]}
+        """.trimIndent()
+        val spec = parseChartSpec(src)!!
+        val s = spec.series[0]
+        assertEquals(listOf(1f, 2f), s.bandLower)
+        assertEquals(listOf(9f, null), s.bandUpper) // 次行缺 hi → null（该段不绘带，诚实）
+    }
+
+    @Test
+    fun rowBandWithoutFlagStaysNull() {
+        // band=false/缺失 → 不带（bandLower/Upper=null，渲染侧零开销）
+        val src = """
+            {"chartType":"line","xKey":"m","series":[{"dataKey":"v"}],
+             "data":[{"m":"x","v":5}]}
+        """.trimIndent()
+        val spec = parseChartSpec(src)!!
+        assertNull(spec.series[0].bandLower)
+        assertNull(spec.series[0].bandUpper)
+    }
+
+    @Test
+    fun rowXAxisScalePassthrough() {
+        val src = """
+            {"chartType":"line","xKey":"m","xAxisScale":"linear","series":[{"dataKey":"v"}],
+             "data":[{"m":"x","v":1}]}
+        """.trimIndent()
+        assertEquals("linear", parseChartSpec(src)!!.xAxisScale)
     }
 
     @Test

@@ -56,6 +56,8 @@ data class ChartRowChart(
     /** 列视图：line/bar/scatter = 各行 xKey 值；pie = 各行 nameKey 值。行缺失该键 → ""（诚实：不虚构）。 */
     val categories: List<String>,
     val series: List<ChartRowSeries>,
+    /** scatter 数值 x 值（7.5：xKey 为数值坐标非类别；逐行与 data 对齐，缺失→null）。非 scatter 为空。 */
+    val xValues: List<Double?> = emptyList(),
     /** layout="vertical" → 横向条形图（7.3 扩展；渲染 = N-2b）。 */
     val layoutVertical: Boolean = false,
     val xAxisLabel: String? = null,
@@ -121,6 +123,9 @@ object ChartRowParser {
         val catKey = if (chartType == "pie" || chartType == "donut") (nameKey ?: xKey) else xKey
         val categories = (0 until rowCount).map { rowStr(it, catKey) ?: "" }
 
+        // scatter 数值 x 值（增量 2b：散点 x 轴为数值域，非类别槽位）
+        val xValues = if (chartType == "scatter") (0 until rowCount).map { rowNum(it, xKey) } else emptyList()
+
         // series：饼图单系列走 valueKey；其余按 series[].dataKey（无 series 数组时尽力从行推断——诚实回落空）
         val seriesArr = o.optJSONArray("series")
         val series = mutableListOf<ChartRowSeries>()
@@ -163,6 +168,7 @@ object ChartRowParser {
             valueKey = valueKey,
             categories = categories,
             series = series,
+            xValues = xValues,
             layoutVertical = o.optString("layout").equals("vertical", ignoreCase = true),
             xAxisLabel = o.optString("xAxisLabel").ifBlank { null },
             yAxisLabel = o.optString("axisLabel").ifBlank { null },

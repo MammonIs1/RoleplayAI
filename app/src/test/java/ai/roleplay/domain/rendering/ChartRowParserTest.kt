@@ -118,6 +118,14 @@ class ChartRowParserTest {
         assertEquals(listOf(100.0, 150.0), c.categories.map { it.toDouble() }) // x 值作列视图
         assertEquals(listOf(95.0, 90.0), c.series[0].values)
         assertEquals("性能", c.series[0].label)
+        // 增量 2b：数值 x 域（散点轴为数值非类别）
+        assertEquals(listOf(100.0, 150.0), c.xValues)
+    }
+
+    @Test
+    fun nonScatterXValuesEmpty() {
+        val c = ChartRowParser.parse(lineFixture)!!
+        assertTrue("非 scatter 的 xValues 应为空", c.xValues.isEmpty())
     }
 
     // ---- 7.7 诚实原则：负数/零值/缺失值 ----

@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -65,6 +66,9 @@ data class ChartSeries(
     // N-2b 增量 2a（specs/01 7.6 series 级扩展字段；列式旧数据默认值=零行为变化）
     val valuePrefix: String? = null,
     val valueCompact: Boolean = false,
+    // N-2b 增量 2b（7.6 band 区间带：lowerKey/upperKey 上下界，与 values 逐行对齐；null=无带）
+    val bandLower: List<Float?>? = null,
+    val bandUpper: List<Float?>? = null,
 )
 
 data class ChartSpec(
@@ -79,6 +83,10 @@ data class ChartSpec(
     val yAxisLabel: String? = null,
     val yAxisMin: Float? = null,
     val yAxisMax: Float? = null,
+    // N-2b 增量 2b（scatter 数值 x 域，逐行与 data 对齐；null=非散点）
+    val scatterX: List<Float?>? = null,
+    // N-2b 增量 2b（7.6 xAxisScale 透传：v1 仅线性渲染，log 未实现=如实登记；字段保留供后续）
+    val xAxisScale: String? = null,
 )
 
 fun parseChartSpec(raw: String): ChartSpec? = runCatching {
@@ -126,12 +134,13 @@ private fun parseColumnChart(o: JSONObject): ChartSpec? {
 /**
  * 行式（specs/01 PART 7）→ ChartSpec（N-2b 增量 1）。
  * 显式降级（→null=代码块，内容不丢）：未知类型（7.8 雷达/热力/面积/桑基不得静默当成已支持）/
- * 无数据/scatter/band/横条（layout=vertical）——后三者为 N-2b 增量 2（Canvas 散点/区间带/转置绘制）。
+ * 无数据/横条（layout=vertical）——横条为 N-2b 增量 2c（转置绘制，诚实降级）；
+ * scatter/band 已交付（增量 2b：数值双轴散点 + 折线区间带填充）。
  */
 private fun parseRowChart(o: JSONObject): ChartSpec? {
     val row = ChartRowParser.fromJson(o)
     if (!row.knownType || !row.hasData) return null
-    if (row.chartType == "scatter" || row.layoutVertical || row.series.any { it.hasBand }) return null
+    if (row.layoutVertical) return null // 横条转置 = 增量 2c（不假装渲染）
     val spec = if (row.chartType == "pie" || row.chartType == "donut") {
         // 饼图：缺失值行连同类别一并滤除（无数据的类别不进饼——渲染侧 null 安全双保险）
         val rs = row.series.firstOrNull() ?: return null
@@ -140,7 +149,13 @@ private fun parseRowChart(o: JSONObject): ChartSpec? {
         if (pairs.isEmpty()) return null
         ChartSpec(
             row.chartType, row.title, pairs.map { it.first },
-            listOf(ChartSeries(rs.label, pairs.map { it.second!!.toFloat() }, rs.valuePrefix, rs.valueFormatCompact)),
+            listOf(
+                ChartSeries(
+                    rs.label, pairs.map { it.second!!.toFloat() }, rs.valuePrefix, rs.valueFormatCompact,
+                    bandLower = if (rs.hasBand) rs.bandLower.map { it?.toFloat() } else null,
+                    bandUpper = if (rs.hasBand) rs.bandUpper.map { it?.toFloat() } else null,
+                ),
+            ),
             valueSuffix = row.valueSuffix,
             xAxisLabel = row.xAxisLabel,
             yAxisLabel = row.yAxisLabel,
@@ -150,12 +165,20 @@ private fun parseRowChart(o: JSONObject): ChartSpec? {
     } else {
         ChartSpec(
             row.chartType, row.title, row.categories,
-            row.series.map { s -> ChartSeries(s.label, s.values.map { it?.toFloat() }, s.valuePrefix, s.valueFormatCompact) },
+            row.series.map { s ->
+                ChartSeries(
+                    s.label, s.values.map { it?.toFloat() }, s.valuePrefix, s.valueFormatCompact,
+                    bandLower = if (s.hasBand) s.bandLower.map { it?.toFloat() } else null,
+                    bandUpper = if (s.hasBand) s.bandUpper.map { it?.toFloat() } else null,
+                )
+            },
             valueSuffix = row.valueSuffix,
             xAxisLabel = row.xAxisLabel,
             yAxisLabel = row.yAxisLabel,
             yAxisMin = row.yAxisMin?.toFloat(),
             yAxisMax = row.yAxisMax?.toFloat(),
+            scatterX = if (row.chartType == "scatter") row.xValues.map { it?.toFloat() } else null,
+            xAxisScale = row.xAxisScale,
         )
     }
     return spec.takeIf { it.series.isNotEmpty() && it.series.any { s -> s.values.isNotEmpty() } }
@@ -200,7 +223,9 @@ fun ChartBlock(raw: String, modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(8.dp))
                 PieLegend(spec, palette)
             } else {
-                CartesianChart(spec, palette, isLine = spec.type == "line")
+                // N-2b 增量 2b：scatter 走数值双轴散点分支；图例（系列名）三图共用
+                if (spec.type == "scatter") ScatterChart(spec, palette)
+                else CartesianChart(spec, palette, isLine = spec.type == "line")
                 Spacer(Modifier.height(6.dp))
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -289,6 +314,32 @@ private fun CartesianChart(spec: ChartSpec, palette: List<Color>, isLine: Boolea
             // 折线：缺失断线（连续非缺失 run 各画折线，不跨接缺失——不虚构趋势）+ 全部非缺失数据点
             spec.series.forEachIndexed { si, s ->
                 val c = palette[si % palette.size]
+                // band 区间带（N-2b 增量 2b，7.6：上下界填充绘于折线之前；两端均非缺失的连续段才绘制）
+                val lo = s.bandLower
+                val hi = s.bandUpper
+                if (lo != null && hi != null) {
+                    var bi = 0
+                    while (bi < s.values.size) {
+                        if (lo[bi] == null || hi[bi] == null) { bi++; continue }
+                        var bj = bi
+                        while (bj < s.values.size && lo[bj] != null && hi[bj] != null) bj++
+                        if (bj - bi >= 2) {
+                            val bandPath = Path().apply {
+                                for (k in bi until bj) {
+                                    val px = padL + k * slot + slot / 2f
+                                    if (k == bi) moveTo(px, yPos(hi[k]!!)) else lineTo(px, yPos(hi[k]!!))
+                                }
+                                for (k in bj - 1 downTo bi) {
+                                    val px = padL + k * slot + slot / 2f
+                                    lineTo(px, yPos(lo[k]!!))
+                                }
+                                close()
+                            }
+                            drawPath(bandPath, color = c.copy(alpha = 0.15f))
+                        }
+                        bi = bj
+                    }
+                }
                 var i = 0
                 while (i < s.values.size) {
                     if (s.values[i] == null) { i++; continue }
@@ -319,26 +370,97 @@ private fun CartesianChart(spec: ChartSpec, palette: List<Color>, isLine: Boolea
         val axisColor = scheme.onSurface.copy(alpha = 0.35f)
         drawLine(axisColor, Offset(padL, padT), Offset(padL, padT + plotH), strokeWidth = 1.dp.toPx())
         drawLine(axisColor, Offset(padL, padT + plotH), Offset(w - padR, padT + plotH), strokeWidth = 1.dp.toPx())
-        // 轴标题（N-2b 增量 2a：xAxisLabel 底部居中 / axisLabel(yAxisLabel) 左侧竖排）
-        spec.xAxisLabel?.let { lbl ->
-            val paintXT = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = 9.sp.toPx(); textAlign = android.graphics.Paint.Align.CENTER
-            }.applyColor(labelColor)
-            drawIntoCanvas { it.nativeCanvas.drawText(lbl, padL + plotW / 2f, h - 3.dp.toPx(), paintXT) }
+        drawAxisTitles(spec, padL, padT, plotW, plotH, w, h, labelColor)
+    }
+}
+
+/**
+ * 轴标题绘制（N-2b 增量 2a 提取，2b 散点图共用）：
+ * xAxisLabel 底部居中 / axisLabel(yAxisLabel) 左侧竖排（nativeCanvas 旋转，本文件既有范式）。
+ */
+private fun DrawScope.drawAxisTitles(
+    spec: ChartSpec, padL: Float, padT: Float, plotW: Float, plotH: Float,
+    w: Float, h: Float, labelColor: Color,
+) {
+    spec.xAxisLabel?.let { lbl ->
+        val paintXT = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 9.sp.toPx(); textAlign = android.graphics.Paint.Align.CENTER
+        }.applyColor(labelColor)
+        drawIntoCanvas { it.nativeCanvas.drawText(lbl, padL + plotW / 2f, h - 3.dp.toPx(), paintXT) }
+    }
+    spec.yAxisLabel?.let { lbl ->
+        val paintYT = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 9.sp.toPx(); textAlign = android.graphics.Paint.Align.LEFT
+        }.applyColor(labelColor)
+        drawIntoCanvas { c ->
+            val nc = c.nativeCanvas
+            nc.save()
+            nc.rotate(-90f, 9.dp.toPx(), padT + plotH / 2f)
+            nc.drawText(lbl, 9.dp.toPx(), padT + plotH / 2f, paintYT)
+            nc.restore()
         }
-        spec.yAxisLabel?.let { lbl ->
-            // 竖排 Y 轴标题：nativeCanvas 旋转绘制（本文件既有 drawIntoCanvas{it.nativeCanvas…} 范式）
-            val paintYT = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = 9.sp.toPx(); textAlign = android.graphics.Paint.Align.LEFT
-            }.applyColor(labelColor)
-            drawIntoCanvas { c ->
-                val nc = c.nativeCanvas
-                nc.save()
-                nc.rotate(-90f, 9.dp.toPx(), padT + plotH / 2f)
-                nc.drawText(lbl, 9.dp.toPx(), padT + plotH / 2f, paintYT)
-                nc.restore()
+    }
+}
+
+// ---- 散点图（N-2b 增量 2b：数值双轴 + 点标记，specs/01 7.5） ----
+@Composable
+private fun ScatterChart(spec: ChartSpec, palette: List<Color>) {
+    val scheme = MaterialTheme.colorScheme
+    val gridColor = scheme.outline
+    val labelColor = scheme.onSurfaceVariant
+    val xs = spec.scatterX
+    Canvas(Modifier.fillMaxWidth().height(190.dp)) {
+        val w = size.width; val h = size.height
+        val padL = 38.dp.toPx(); val padR = 8.dp.toPx(); val padT = 8.dp.toPx(); val padB = 24.dp.toPx()
+        val plotW = w - padL - padR; val plotH = h - padT - padB
+        // 数值双轴（nice 取整；退化域兜底——单点/空域不除零，缺失轴值点不绘制=诚实）
+        val allX = xs?.filterNotNull() ?: emptyList()
+        val xMinRaw = allX.minOrNull() ?: 0f
+        val xMaxRaw = allX.maxOrNull() ?: 1f
+        val allY = spec.series.flatMap { it.values }.filterNotNull()
+        val yMinRaw = allY.minOrNull() ?: 0f
+        val yMaxRaw = (allY.maxOrNull() ?: 1f).coerceAtLeast(0.0001f)
+        val xMin = if (xMinRaw < 0f) -niceCeil(-xMinRaw) else 0f
+        val xMax = if (xMaxRaw > xMin) niceCeil(xMaxRaw) else xMin + 1f
+        val yMin = spec.yAxisMin ?: if (yMinRaw < 0f) -niceCeil(-yMinRaw) else 0f
+        val yMax = spec.yAxisMax ?: niceCeil(yMaxRaw)
+        val xRange = (xMax - xMin).coerceAtLeast(0.0001f)
+        val yRange = (yMax - yMin).coerceAtLeast(0.0001f)
+        fun xPix(v: Float) = padL + plotW * ((v - xMin) / xRange)
+        fun yPix(v: Float) = padT + plotH * (1f - (v - yMin) / yRange)
+        val paintY = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 9.sp.toPx(); textAlign = android.graphics.Paint.Align.RIGHT
+        }.applyColor(labelColor)
+        val paintX = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 9.sp.toPx(); textAlign = android.graphics.Paint.Align.CENTER
+        }.applyColor(labelColor)
+        val anyCompact = spec.series.any { it.valueCompact }
+        // 网格 + 双轴标签（各 4 等分）
+        for (g in 0..4) {
+            val y = padT + plotH * (1f - g / 4f)
+            drawLine(gridColor, Offset(padL, y), Offset(w - padR, y), strokeWidth = 1.dp.toPx())
+            drawIntoCanvas { it.nativeCanvas.drawText(formatValue(yMin + yRange * g / 4f, suffix = spec.valueSuffix, compact = anyCompact), padL - 5.dp.toPx(), y, paintY) }
+            val x = padL + plotW * (g / 4f)
+            drawLine(gridColor, Offset(x, padT), Offset(x, padT + plotH), strokeWidth = 1.dp.toPx())
+            drawIntoCanvas { it.nativeCanvas.drawText(formatValue(xMin + xRange * g / 4f, compact = anyCompact), x, h - padB + 14.dp.toPx(), paintX) }
+        }
+        // 数据点（每系列一色；x 或 y 缺失的点不绘制）
+        spec.series.forEachIndexed { si, s ->
+            val c = palette[si % palette.size]
+            s.values.forEachIndexed { i, v ->
+                if (v != null) {
+                    val xv = xs?.getOrNull(i)
+                    if (xv != null) {
+                        drawCircle(color = c, center = Offset(xPix(xv), yPix(v)), radius = 3.5.dp.toPx())
+                    }
+                }
             }
         }
+        // 轴线
+        val axisColor = scheme.onSurface.copy(alpha = 0.35f)
+        drawLine(axisColor, Offset(padL, padT), Offset(padL, padT + plotH), strokeWidth = 1.dp.toPx())
+        drawLine(axisColor, Offset(padL, padT + plotH), Offset(w - padR, padT + plotH), strokeWidth = 1.dp.toPx())
+        drawAxisTitles(spec, padL, padT, plotW, plotH, w, h, labelColor)
     }
 }
 
