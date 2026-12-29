@@ -149,6 +149,9 @@ fun MarkdownTable(table: ParsedTable, modifier: Modifier = Modifier) {
             }
         }
         val total = widths.sum()
+        // AR-19：全空表格 total=0 → weight(w/total)=0/0=NaN 或 x/0=Infinity 布局风险（render-reviewer 确证）；
+        // 空表回落等分（每列权重 1，有限值）
+        val colWeight: (Float) -> Float = { w -> if (total <= 0f) 1f else w / total }
         val scrollable = total > maxWidthPx
         val bodyVAlign = when (style.vAlign) {
             1 -> Alignment.CenterVertically
@@ -182,7 +185,7 @@ fun MarkdownTable(table: ParsedTable, modifier: Modifier = Modifier) {
                     val w = widths.getOrElse(i) { 64f * density.density }
                     Box(
                         Modifier
-                            .then(if (scrollable) Modifier.width(with(density) { w.toDp() }) else Modifier.weight(w / total))
+                            .then(if (scrollable) Modifier.width(with(density) { w.toDp() }) else Modifier.weight(colWeight(w)))
                             .fillMaxHeight()
                             .then(if (style.borders) Modifier.border(0.5.dp, gridColor) else Modifier)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -213,7 +216,7 @@ fun MarkdownTable(table: ParsedTable, modifier: Modifier = Modifier) {
                         } else bodyStyle
                         Box(
                             Modifier
-                                .then(if (scrollable) Modifier.width(with(density) { w.toDp() }) else Modifier.weight(w / total))
+                                .then(if (scrollable) Modifier.width(with(density) { w.toDp() }) else Modifier.weight(colWeight(w)))
                                 .fillMaxHeight()
                                 .then(if (style.borders) Modifier.border(0.5.dp, gridColor) else Modifier)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),

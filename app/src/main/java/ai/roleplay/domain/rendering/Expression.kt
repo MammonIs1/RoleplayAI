@@ -141,6 +141,9 @@ class ParseException(message: String) : Exception(message)
 
 private class Parser(private val toks: List<Tok>) {
     private var pos = 0
+
+    /** AR-18：递归重入深度计数——超限抛 ParseException → 字面量降级（不崩溃）。 */
+    private var depth = 0
     private fun peek() = toks.getOrNull(pos)
     private fun next(): Tok = toks.getOrNull(pos++) ?: throw ParseException("意外输入结束")
     private fun acceptOp(v: String): Boolean {
@@ -158,12 +161,19 @@ private class Parser(private val toks: List<Tok>) {
     }
 
     private fun ternary(): ExprNode {
-        val cond = logic()
-        return if (acceptOp("?")) {
-            val a = ternary()
-            expectOp(":")
-            ExprNode.Ternary(cond, a, ternary())
-        } else cond
+        // AR-18：深度上限在递归重入点检查（一切嵌套路径——括号/三元/数组/对象——都重入 ternary）；
+        // 原无上限=对抗性深嵌套可 StackOverflow 主线程（render-reviewer 确证）；64 层远超合理表达式（规范示例 ≤3 层）
+        if (++depth > 64) throw ParseException("表达式嵌套过深（>64，降级字面量）")
+        try {
+            val cond = logic()
+            return if (acceptOp("?")) {
+                val a = ternary()
+                expectOp(":")
+                ExprNode.Ternary(cond, a, ternary())
+            } else cond
+        } finally {
+            depth--
+        }
     }
 
     private fun logic(): ExprNode {

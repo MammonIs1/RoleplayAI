@@ -288,4 +288,16 @@ class ExpressionTest {
         // 短路链：false && missing || true = true
         assertEquals(true, eval("false && missing || true"))
     }
+
+    // ---- AR-18：对抗性深嵌套 → 降级不崩溃 ----
+
+    @Test
+    fun deepNestingDegradesNotCrash() {
+        // 200 层嵌套 → 深度上限 → ParseException → null（字面量降级，无 StackOverflow）
+        val deep = "(".repeat(200) + "1" + ")".repeat(200)
+        assertNull(parseExpression(deep))
+        // 上限内（60 层）正常解析；常规表达式不受影响
+        assertNotNull(parseExpression("(".repeat(60) + "1" + ")".repeat(60)))
+        assertNotNull(parseExpression("(((1)))"))
+    }
 }

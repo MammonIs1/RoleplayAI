@@ -143,4 +143,14 @@ class FoldParserJsxTest {
         assertTrue(segs.any { it.kind == FoldParser.Kind.TABLE })
         assertTrue(segs.none { it.kind == FoldParser.Kind.JSX })
     }
+
+    @Test
+    fun orphanClosingTagIsTextNotBlockStart() {
+        // AR-17：行首孤立闭合标签（常见 LLM 错误）= 普通文本，不吞余下文档当 JSX 块
+        val src = "</text>\n<badge>ok</badge>\n| a | b |\n|---|---|\n| 1 | 2 |"
+        val segs = parse(src)
+        assertTrue("孤立闭合标签应降级为文本", segs.any { it.kind == FoldParser.Kind.TEXT && it.rawText.contains("</text>") })
+        assertTrue("后续 JSX 块应仍识别", segs.any { it.kind == FoldParser.Kind.JSX })
+        assertTrue("后续表格应仍识别", segs.any { it.kind == FoldParser.Kind.TABLE })
+    }
 }

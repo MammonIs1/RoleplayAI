@@ -148,7 +148,13 @@ private fun CopyableCodeBlock(model: MarkdownComponentModel, highlights: Highlig
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
-    val collapseKey = remember(model.content) { "code:" + model.content.hashCode() }
+    // AR-16 修复：折叠键=本代码块自身文本 hash——原键为 model.content（mikepenz AST 语义=整篇文档文本，见 D8）：
+    // 同消息所有代码块共享折叠键（折叠一个=全部折叠，滚动回收后状态串块）+ 流式中 hash 变化重置状态。
+    // 本块文本 hash：不同块不同键；内容完全相同的块共享键为可接受边界（折叠语义相同）。
+    val blockText = remember(model.content, model.node) {
+        runCatching { model.node.getTextInNode(model.content)?.toString() ?: "" }.getOrDefault("")
+    }
+    val collapseKey = remember(blockText) { "code:" + blockText.hashCode() }
     var collapsed by remember(collapseKey) { mutableStateOf(FoldCollapseCache.folds[collapseKey] ?: false) }
     LaunchedEffect(copied) {
         if (copied) { delay(1500); copied = false }

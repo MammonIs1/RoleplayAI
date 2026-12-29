@@ -51,8 +51,13 @@ object FoldParser {
     // 树构建器 PART 16 自动补齐）。注册表外标签（<div> 等）不触发——按普通文本走 Markdown。
     private val jsxStartRegex = Regex("^</?([a-zA-Z][a-zA-Z0-9-]*)")
 
+    // AR-17：块起始=仅开标签。原 ^</?... 也匹配行首孤立闭合标签（</text>——常见 LLM 错误）：
+    // consumeJsxBlock 平衡永不 ≥0（sawElement=false）→ 吞掉余下整篇文档当单一 JSX 块（表格/图表/文件卡等全降级丢失）。
+    // 孤立闭合标签按普通文本处理（JsxScanner/NativeJsxBlock 内部本有字面量降级）。
+    private val jsxOpenStartRegex = Regex("^<([a-zA-Z][a-zA-Z0-9-]*)")
+
     private fun jsxBlockStarts(line: String): Boolean {
-        val m = jsxStartRegex.find(line.trimStart()) ?: return false
+        val m = jsxOpenStartRegex.find(line.trimStart()) ?: return false
         return ComponentRegistry.known(m.groupValues[1])
     }
 
