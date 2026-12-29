@@ -65,10 +65,12 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 数据备份 / 恢复（schemaVersion 2）。
+ * 数据备份 / 恢复（schemaVersion 3——AR-9 生命周期契约：v10/v13/v14 新表纳入）。
  *
  * 范围：消息系统 + 角色/世界/世界书/状态/记忆/关系/场景/事件/Agent/Prompt 预设/知识库/
- * Prompt 审计/生成统计 + 供应商与模型配置（**不含 API Key**，导入时保留本机已有密钥）。
+ * Prompt 审计/生成统计 + 供应商与模型配置（**不含 API Key**，导入时保留本机已有密钥）
+ * + **citations/bindings/agent_runs/run_steps/tool_runs**（AR-9：消息正文已持久化 [ref:…] 文本，
+ * 登记与运行快照不备份则换机恢复后引用全失=诚实错误态误报）。
  * 导入在单一 Room 事务中完成，失败整体回滚。
  */
 class DataViewModel(private val container: AppContainer) : ViewModel() {
@@ -232,7 +234,7 @@ class DataViewModel(private val container: AppContainer) : ViewModel() {
     private fun buildBackupJson(): JSONObject {
         val msgDao = container.database.messageDao()
         val root = JSONObject()
-        root.put("schemaVersion", 2)
+        root.put("schemaVersion", 3)
         root.put("exportedAt", System.currentTimeMillis())
         root.put("app", "RoleplayAI")
 
@@ -475,6 +477,53 @@ class DataViewModel(private val container: AppContainer) : ViewModel() {
                 .put("budgetTokens", e.budgetTokens).put("modulesJson", e.modulesJson)
                 .put("truncationsJson", e.truncationsJson)
                 .put("finalMessagesJson", e.finalMessagesJson)
+        })
+        // AR-9 生命周期契约：v10/v13/v14 新表全量导出（消息正文已持久化 [ref:…]，登记/运行快照不备份=换机恢复后引用全失）
+        root.put("citations", arr(container.registryDao.allCitations()) { e ->
+            JSONObject().put("id", e.id)
+                .put("conversationId", e.conversationId ?: JSONObject.NULL)
+                .put("runId", e.runId).put("stepId", e.stepId)
+                .put("kind", e.kind).put("name", e.name)
+                .put("uri", e.uri ?: JSONObject.NULL).put("mimeType", e.mimeType ?: JSONObject.NULL)
+                .put("sizeBytes", e.sizeBytes ?: JSONObject.NULL)
+                .put("metadataJson", e.metadataJson ?: JSONObject.NULL)
+                .put("createdAt", e.createdAt)
+        })
+        root.put("bindings", arr(container.registryDao.allBindings()) { e ->
+            JSONObject().put("id", e.id)
+                .put("conversationId", e.conversationId ?: JSONObject.NULL)
+                .put("runId", e.runId).put("stepId", e.stepId)
+                .put("refName", e.refName).put("toolKind", e.toolKind)
+                .put("payloadJson", e.payloadJson).put("createdAt", e.createdAt)
+        })
+        root.put("agentRuns", arr(container.agentRunDao.allRuns()) { e ->
+            JSONObject().put("id", e.id)
+                .put("conversationId", e.conversationId ?: JSONObject.NULL)
+                .put("agentId", e.agentId ?: JSONObject.NULL)
+                .put("status", e.status).put("inputJson", e.inputJson)
+                .put("resultJson", e.resultJson ?: JSONObject.NULL).put("error", e.error ?: JSONObject.NULL)
+                .put("loopCount", e.loopCount).put("maxLoops", e.maxLoops)
+                .put("createdAt", e.createdAt).put("updatedAt", e.updatedAt)
+                .put("finishedAt", e.finishedAt ?: JSONObject.NULL)
+        })
+        root.put("runSteps", arr(container.agentRunDao.allSteps()) { e ->
+            JSONObject().put("id", e.id).put("runId", e.runId).put("kind", e.kind)
+                .put("status", e.status).put("inputJson", e.inputJson)
+                .put("outputJson", e.outputJson ?: JSONObject.NULL).put("error", e.error ?: JSONObject.NULL)
+                .put("startedAt", e.startedAt ?: JSONObject.NULL).put("finishedAt", e.finishedAt ?: JSONObject.NULL)
+                .put("createdAt", e.createdAt)
+        })
+        root.put("toolRuns", arr(container.toolDao.allRuns()) { e ->
+            JSONObject().put("id", e.id)
+                .put("conversationId", e.conversationId ?: JSONObject.NULL)
+                .put("messageId", e.messageId ?: JSONObject.NULL)
+                .put("serviceId", e.serviceId ?: JSONObject.NULL)
+                .put("kind", e.kind).put("toolName", e.toolName)
+                .put("argsJson", e.argsJson).put("status", e.status)
+                .put("resultJson", e.resultJson ?: JSONObject.NULL).put("error", e.error ?: JSONObject.NULL)
+                .put("durationMs", e.durationMs).put("createdAt", e.createdAt)
+                .put("finishedAt", e.finishedAt ?: JSONObject.NULL)
+                .put("runId", e.runId ?: JSONObject.NULL).put("stepId", e.stepId ?: JSONObject.NULL)
         })
         return root
     }
@@ -813,6 +862,56 @@ class DataViewModel(private val container: AppContainer) : ViewModel() {
                     errorCategory = s(it, "errorCategory"), errorMessage = s(it, "errorMessage"),
                 ))
             }
+            // AR-9 生命周期契约：新表导入（REPLACE upsert 与导出表一致；无 FK 顺序依赖）
+            texts("citations").forEach {
+                container.registryDao.upsertCitation(CitationEntity(
+                    id = it.getString("id"), conversationId = s(it, "conversationId"),
+                    runId = it.getString("runId"), stepId = it.getString("stepId"),
+                    kind = it.optString("kind", "url"), name = it.getString("name"),
+                    uri = s(it, "uri"), mimeType = s(it, "mimeType"),
+                    sizeBytes = l(it, "sizeBytes"), metadataJson = s(it, "metadataJson"),
+                    createdAt = it.optLong("createdAt", 0L),
+                ))
+            }
+            texts("bindings").forEach {
+                container.registryDao.upsertBinding(BindingEntity(
+                    id = it.getString("id"), conversationId = s(it, "conversationId"),
+                    runId = it.getString("runId"), stepId = it.getString("stepId"),
+                    refName = it.getString("refName"), toolKind = it.optString("toolKind", "tool"),
+                    payloadJson = it.optString("payloadJson", "[]"),
+                    createdAt = it.optLong("createdAt", 0L),
+                ))
+            }
+            texts("agentRuns").forEach {
+                container.agentRunDao.upsert(AgentRunEntity(
+                    id = it.getString("id"), conversationId = s(it, "conversationId"),
+                    agentId = s(it, "agentId"), status = it.optString("status", "pending"),
+                    inputJson = it.optString("inputJson", "{}"), resultJson = s(it, "resultJson"),
+                    error = s(it, "error"), loopCount = it.optInt("loopCount", 0),
+                    maxLoops = it.optInt("maxLoops", 8), createdAt = it.optLong("createdAt", 0L),
+                    updatedAt = it.optLong("updatedAt", 0L), finishedAt = l(it, "finishedAt"),
+                ))
+            }
+            texts("runSteps").forEach {
+                container.agentRunDao.upsertStep(RunStepEntity(
+                    id = it.getString("id"), runId = it.getString("runId"),
+                    kind = it.optString("kind", "custom"), status = it.optString("status", "pending"),
+                    inputJson = it.optString("inputJson", "{}"), outputJson = s(it, "outputJson"),
+                    error = s(it, "error"), startedAt = l(it, "startedAt"),
+                    finishedAt = l(it, "finishedAt"), createdAt = it.optLong("createdAt", 0L),
+                ))
+            }
+            texts("toolRuns").forEach {
+                container.toolDao.upsert(ToolRunEntity(
+                    id = it.getString("id"), conversationId = s(it, "conversationId"),
+                    messageId = s(it, "messageId"), serviceId = s(it, "serviceId"),
+                    kind = it.optString("kind", "search"), toolName = it.optString("toolName", ""),
+                    argsJson = it.optString("argsJson", "{}"), status = it.optString("status", "pending"),
+                    resultJson = s(it, "resultJson"), error = s(it, "error"),
+                    durationMs = it.optLong("durationMs", 0L), createdAt = it.optLong("createdAt", 0L),
+                    finishedAt = l(it, "finishedAt"), runId = s(it, "runId"), stepId = s(it, "stepId"),
+                ))
+            }
         }
         counts += "$convs 会话 / $msgs 消息 / $vers 版本"
         if (characters > 0) counts += "$characters 角色"
@@ -823,6 +922,11 @@ class DataViewModel(private val container: AppContainer) : ViewModel() {
         if (providers > 0) counts += "$providers 供应商（密钥保留本机原有）"
         val toolCount = root.optJSONArray("toolServices")?.length() ?: 0
         if (toolCount > 0) counts += "$toolCount 工具服务（密钥保留本机原有）"
+        // AR-9：新表计数（生命周期契约）
+        val regCount = (root.optJSONArray("citations")?.length() ?: 0) + (root.optJSONArray("bindings")?.length() ?: 0)
+        if (regCount > 0) counts += "$regCount 引用/绑定登记"
+        val runCount = (root.optJSONArray("agentRuns")?.length() ?: 0) + (root.optJSONArray("runSteps")?.length() ?: 0) + (root.optJSONArray("toolRuns")?.length() ?: 0)
+        if (runCount > 0) counts += "$runCount 运行/步骤/工具记录"
         if (modelConfigs > 0) counts += "$modelConfigs 模型配置"
         return counts.joinToString(" / ")
     }

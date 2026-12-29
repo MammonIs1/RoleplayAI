@@ -53,6 +53,14 @@ interface ToolDao {
     @Query("DELETE FROM tool_runs WHERE createdAt < :before")
     fun deleteOlderThan(before: Long): Int
 
+    // ---- AR-9/AR-10 生命周期契约：全量备份导出 + 会话作用域删除（无 FK 级联，删除会话须显式清理） ----
+
+    @Query("SELECT * FROM tool_runs")
+    fun allRuns(): List<ToolRunEntity>
+
+    @Query("DELETE FROM tool_runs WHERE conversationId = :cid")
+    fun deleteRunsOfConversation(cid: String)
+
     // ---- app_defaults ----
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun upsertDefaults(entity: AppDefaultsEntity)

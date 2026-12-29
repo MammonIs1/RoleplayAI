@@ -19,7 +19,7 @@ data class AgentRunEntity(
     val agentId: String?,
     /** RunStatus 小写：pending|running|success|failed|cancelled|timeout（与 tool_runs 对齐）。 */
     val status: String = "pending",
-    /** 输入快照（任务描述/上下文摘要——中断恢复素材）。 */
+    /** 输入快照（任务描述/上下文摘要——审计预览素材：截断且缺协议字段，非可恢复 checkpoint；Astra 裁决如实化）。 */
     val inputJson: String = "{}",
     /** 结果快照。 */
     val resultJson: String? = null,

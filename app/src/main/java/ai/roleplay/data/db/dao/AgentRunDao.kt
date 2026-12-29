@@ -80,4 +80,19 @@ interface AgentRunDao {
         error: String? = null,
         now: Long = System.currentTimeMillis(),
     )
+
+    // ---- AR-9/AR-10 生命周期契约：全量备份导出 + 会话作用域删除（无 FK 级联，删除会话须显式清理） ----
+
+    @Query("SELECT * FROM agent_runs")
+    fun allRuns(): List<AgentRunEntity>
+
+    @Query("SELECT * FROM run_steps")
+    fun allSteps(): List<RunStepEntity>
+
+    /** 删除会话的 run 步骤（子查询：runId ∈ 该会话的 runs——须先于 deleteRunsOfConversation 执行）。 */
+    @Query("DELETE FROM run_steps WHERE runId IN (SELECT id FROM agent_runs WHERE conversationId = :cid)")
+    fun deleteStepsOfConversation(cid: String)
+
+    @Query("DELETE FROM agent_runs WHERE conversationId = :cid")
+    fun deleteRunsOfConversation(cid: String)
 }

@@ -593,7 +593,10 @@ private fun JsxImage(
                 // AR-4 修复：收敛共享助手 loadImageBytes——SSRF 重定向逐跳复验+12MB 大小上限（原双实现无复验无上限）
                 val bytes: ByteArray = loadImageBytes(context, url)
                 decodeSampled(bytes)
-            }.getOrNull()?.let { bitmap = it } ?: run { failed = true }
+            }
+                // AR-4 v2（Astra 裁决）：CancellationException 显式透传——取消不当失败吞（withContext 返回会再次传播取消）
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()?.let { bitmap = it } ?: run { failed = true }
         }
     }
     val bmp = bitmap
@@ -1284,6 +1287,7 @@ private fun textContent(nodes: List<ContentNode>, source: String, scope: ExprEva
  * - file/裸路径：UriGuard 沙箱门（W0-13 语义不变）。
  */
 internal suspend fun loadImageBytes(context: android.content.Context, url: String): ByteArray {
+    currentCoroutineContext().ensureActive() // AR-4 v2（Astra 裁决）：入口取消检查（file/data 分支亦覆盖）
     val maxBytes = 12L * 1024 * 1024
     if (url.startsWith("data:image")) {
         val encoded = url.substringAfter("base64,", "")
@@ -1295,16 +1299,19 @@ internal suspend fun loadImageBytes(context: android.content.Context, url: Strin
     if (url.startsWith("http")) {
         var current = url
         var hops = 0
-        val deadline = System.currentTimeMillis() + 30_000L // AR-4 加固：总 deadline
+        // AR-4 加固 v2（Astra 复审）：单调时钟（elapsedRealtime，不受系统时间调整影响）+ 读完成复核（跨 deadline 的 EOF 正常返回不算成功）
+        val deadline = android.os.SystemClock.elapsedRealtime() + 30_000L
         var conn: java.net.HttpURLConnection? = null
         try {
             while (true) {
-                currentCoroutineContext().ensureActive() // AR-4 加固：取消桥（每跳）
-                if (System.currentTimeMillis() > deadline) error("图片加载超时（>30s）")
+                currentCoroutineContext().ensureActive() // 协作式取消检查（Astra 登记：仅阻塞调用前检查，不能打断进行中的阻塞读——软取消边界如实）
+                if (android.os.SystemClock.elapsedRealtime() > deadline) error("图片加载超时（>30s）")
                 validateImageUrl(current) // 逐跳复验（AR-4：SSRF 收口完整）
                 val c = URL(current).openConnection() as java.net.HttpURLConnection
-                c.connectTimeout = 8000
-                c.readTimeout = 15000
+                // AR-4 v2（Astra 裁决）：connect/read 超时按剩余预算缩短（不超总 deadline——阻塞阶段剩余约束）
+                val remaining = (deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                c.connectTimeout = minOf(8000L, remaining).toInt().coerceAtLeast(1)
+                c.readTimeout = minOf(15000L, remaining).toInt().coerceAtLeast(1)
                 c.instanceFollowRedirects = false // AR-4：禁自动重定向——手动逐跳 SSRF 复验
                 runCatching { conn?.disconnect() } // AR-4 加固：重定向前释放前一跳连接
                 conn = c
@@ -1312,6 +1319,7 @@ internal suspend fun loadImageBytes(context: android.content.Context, url: Strin
                 if (code in 301..308) {
                     val loc = c.getHeaderField("Location") ?: error("重定向缺 Location 头")
                     if (++hops > 3) error("重定向过多（>3）")
+                    runCatching { c.disconnect() } // AR-4 加固 v2：Location 分支立即释放（Astra 复审：原实现到下一跳才断）
                     current = URL(URL(current), loc).toString() // 相对 Location 解析（URL context 构造）
                     continue
                 }
@@ -1320,14 +1328,16 @@ internal suspend fun loadImageBytes(context: android.content.Context, url: Strin
                 c.inputStream.use { input ->
                     val buf = ByteArray(8192)
                     while (true) {
-                        currentCoroutineContext().ensureActive() // AR-4 加固：读循环取消桥
-                        if (System.currentTimeMillis() > deadline) error("图片加载超时（>30s）")
+                        currentCoroutineContext().ensureActive() // 协作式取消检查（同上，软边界）
+                        if (android.os.SystemClock.elapsedRealtime() > deadline) error("图片加载超时（>30s）")
                         val n = input.read(buf)
                         if (n <= 0) break
                         if (out.size() + n > maxBytes) error("图片超大小上限（>${maxBytes / 1024 / 1024}MB）")
                         out.write(buf, 0, n)
                     }
                 }
+                // AR-4 加固 v2：读完成复核——最后一次 read 跨 deadline 后返回 EOF 不得算成功（Astra 复审）
+                if (android.os.SystemClock.elapsedRealtime() > deadline) error("图片加载超时（>30s）")
                 return out.toByteArray()
             }
         } finally {

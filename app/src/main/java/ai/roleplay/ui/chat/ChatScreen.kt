@@ -110,20 +110,22 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     fun messageScopeFor(messageId: String, versionId: String = ""): ai.roleplay.ui.components.rendering.MessageScope =
         messageScopes.getOrPut("$messageId:${versionId}") { ai.roleplay.ui.components.rendering.MessageScope() }
 
-    // AR-2 修复+加固（Astra 交叉审计）：引用查询缓存——原实现组合期同步调用 citationRegistry::lookupCitation（Room DAO），
+    // AR-2 修复+加固 v2（Astra 交叉审计+复审核裁决）：引用查询缓存——原实现组合期同步调用 citationRegistry::lookupCitation（Room DAO），
     // 主线程查询异常被 runCatching 吞没=引用全部误判缺失（N-3b-2 校验闭环实际失效）。
-    // 加固①：StateFlow<Map> 整表交换——原 ConcurrentHashMap 非 Compose 状态，refresh 后已组合引用不重组（缺失态滞留）；
-    // 组合期读 StateFlow.value=快照订阅，交换自动重组。加固②：缓存先于 _messages 发布预载（首次组合即读全量）。
-    // 加固③：上限 500→2000（边界如实登记：>2000 登记的会话旧引用显示缺失态）。
-    private val _citationCache = MutableStateFlow<Map<String, ai.roleplay.data.db.entity.CitationEntity>>(emptyMap())
+    // v2 关键纠正：MutableStateFlow.value **不是** Compose 快照读——组合期读 .value 不建立订阅（abef805 注释错误，Astra 复核指出）；
+    // 改 mutableStateOf<Map> 快照状态：组合期读=订阅，IO 整表交换写→自动重组（快照系统线程安全，重组主线程调度）。
+    // 预载先于 _messages 发布（首次组合即读全量）+ 上限 2000（边界如实登记：>2000 登记的会话旧引用显示缺失态）。
+    // 剩余（Astra 裁决登记）：刷新频率/Loading-Missing-Error 区分/分页补齐→CitationUiState 重设计批。
+    private var citationCacheState by mutableStateOf<Map<String, ai.roleplay.data.db.entity.CitationEntity>>(emptyMap())
+        private set
     private suspend fun refreshCitationCache() {
         runCatching {
             val list = withContext(Dispatchers.IO) { container.registryDao.citationsOfConversation(conversationId, 2000) }
-            _citationCache.value = list.associateBy { it.id } // 整表交换（不可变 map 纪律）
+            citationCacheState = list.associateBy { it.id } // 整表交换（不可变 map 纪律）→组合订阅触发重组
         }
     }
-    /** 组合期纯读查询（AR-2：无主线程 DB 访问；StateFlow 读=Compose 快照订阅）。 */
-    fun citationLookup(id: String): ai.roleplay.data.db.entity.CitationEntity? = _citationCache.value[id]
+    /** 组合期纯读查询（AR-2：无主线程 DB 访问；快照状态读=Compose 订阅）。 */
+    fun citationLookup(id: String): ai.roleplay.data.db.entity.CitationEntity? = citationCacheState[id]
     private val _messages = MutableStateFlow<List<ChatUiMessage>>(emptyList())
     val messages = _messages.asStateFlow()
     private val _title = MutableStateFlow("会话"); val title = _title.asStateFlow()

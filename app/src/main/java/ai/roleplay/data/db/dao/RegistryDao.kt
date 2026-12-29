@@ -39,4 +39,18 @@ interface RegistryDao {
 
     @Query("SELECT * FROM bindings WHERE runId = :runId ORDER BY createdAt ASC")
     fun bindingsOfRun(runId: String): List<BindingEntity>
+
+    // ---- AR-9/AR-10 生命周期契约：全量备份导出 + 会话作用域删除（无 FK 级联，删除会话须显式清理） ----
+
+    @Query("SELECT * FROM citations")
+    fun allCitations(): List<CitationEntity>
+
+    @Query("SELECT * FROM bindings")
+    fun allBindings(): List<BindingEntity>
+
+    @Query("DELETE FROM citations WHERE conversationId = :cid")
+    fun deleteCitationsOfConversation(cid: String)
+
+    @Query("DELETE FROM bindings WHERE conversationId = :cid")
+    fun deleteBindingsOfConversation(cid: String)
 }

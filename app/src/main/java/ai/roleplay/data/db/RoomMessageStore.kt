@@ -16,7 +16,6 @@ import ai.roleplay.domain.repo.ConversationRow
 import ai.roleplay.domain.repo.MessageRow
 import ai.roleplay.domain.repo.MessageStore
 import ai.roleplay.domain.repo.MessageVersionRow
-import androidx.room.RoomDatabase
 
 /**
  * MessageStore 的 Room 实现，契约与 InMemoryMessageStore（已通过 T1–T10）完全一致。
@@ -26,7 +25,7 @@ import androidx.room.RoomDatabase
  */
 class RoomMessageStore(
     private val dao: MessageDao,
-    private val db: RoomDatabase,
+    private val db: AppDatabase, // AR-9/10：AppDatabase 类型——生命周期契约需 registry/agentRun/tool DAO（同包免导入）
     private val statsDao: ai.roleplay.data.db.dao.StatsDao,
     private val promptDao: ai.roleplay.data.db.dao.PromptDao,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -127,6 +126,13 @@ class RoomMessageStore(
             dao.deleteConversation(conversationId)
             statsDao.deleteOf(conversationId)
             promptDao.deleteBuildsOf(conversationId) // E-08 修复：同事务清理 prompt_builds
+            // AR-10 生命周期契约：新表无 FK 级联——删除会话须显式清理（否则遗留孤儿登记/运行快照，Astra P1-F）：
+            // v10 tool_runs / v13 agent_runs+run_steps（子查询先删步骤）/ v14 citations+bindings
+            db.toolDao().deleteRunsOfConversation(conversationId)
+            db.agentRunDao().deleteStepsOfConversation(conversationId)
+            db.agentRunDao().deleteRunsOfConversation(conversationId)
+            db.registryDao().deleteCitationsOfConversation(conversationId)
+            db.registryDao().deleteBindingsOfConversation(conversationId)
         }
     }
 

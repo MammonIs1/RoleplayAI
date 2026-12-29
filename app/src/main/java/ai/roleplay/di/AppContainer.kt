@@ -21,7 +21,9 @@ import ai.roleplay.domain.usecase.RegenerateUseCase
  */
 class AppContainer(val context: Context) {
 
-    /** AR-3 加固：进程启动时刻——启动清扫仅处理此刻之前遗留的 run（readiness 竞态关闭：新起 run 不被误清扫）。 */
+    /** AR-3 加固：进程启动时刻——启动清扫仅处理此刻之前遗留的 run（新起 run 误清扫窄竞态关闭）。
+     * 条件如实标注（Astra 裁决）：前提=生产时钟未回拨+新 run 用当下时间；wall clock 回拨仍可能误伤、
+     * 未来时间旧 run 可能漏扫；强契约=就绪门或 session 归属（残余登记）。边界测试=LaunchCleanupBoundaryTest。 */
     private val processStartedAt = System.currentTimeMillis()
 
     val database: AppDatabase by lazy {

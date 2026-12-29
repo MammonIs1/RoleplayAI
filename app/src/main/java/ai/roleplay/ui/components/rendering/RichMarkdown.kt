@@ -253,7 +253,10 @@ private fun RichImage(model: MarkdownComponentModel) {
                 // AR-4 修复：收敛共享助手 loadImageBytes——SSRF 重定向逐跳复验+12MB 大小上限（原双实现无复验无上限）
                 val bytes: ByteArray = loadImageBytes(context, url)
                 decodeSampled(bytes)
-            }.getOrNull()?.let { bitmap = it } ?: run { failed = true }
+            }
+                // AR-4 v2（Astra 裁决）：CancellationException 显式透传——取消不当失败吞（withContext 返回会再次传播取消）
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()?.let { bitmap = it } ?: run { failed = true }
         }
     }
     val bmp = bitmap

@@ -302,6 +302,11 @@ class ExpressionTest {
         // AR-18 加固回归（Astra 交叉审计）：unary 链/扁平链/超长 token 均降级不崩溃
         assertNull(parseExpression("!".repeat(500) + "x")) // unary 自递归深度上限（不经 ternary）
         assertNull(parseExpression((1..2000).joinToString("+"))) // 扁平链 token 上限（3999 token > 1024）
-        assertNotNull(parseExpression((1..100).joinToString("+"))) // 合法扁平链（100 项）仍可用
+        // AR-18 v2（Astra 裁决）：边界内最长链**真实求值**（非仅 parse 非 null）——100 项扁平链左深 AST ev 递归在界内
+        assertEquals(5050.0, eval((1..100).joinToString("+")))
+        // 混合嵌套（unary+比较+逻辑+括号）界内真实求值
+        assertEquals(true, eval("!false && (1 + 2 > 2 || false)"))
+        // 三元嵌套界内真实求值
+        assertEquals("y", eval("false ? \"x\" : \"y\""))
     }
 }

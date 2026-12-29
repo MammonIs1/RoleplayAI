@@ -48,6 +48,21 @@ class FakeAgentRunDao : AgentRunDao {
         }
     }
 
+    // ---- AR-9/AR-10 生命周期契约镜像 ----
+    override fun allRuns(): List<AgentRunEntity> = runs.values.toList()
+
+    override fun allSteps(): List<RunStepEntity> = steps.values.toList()
+
+    /** 镜像子查询语义：删该会话 runs 的步骤（须先于 deleteRunsOfConversation）。 */
+    override fun deleteStepsOfConversation(cid: String) {
+        val runIds = runs.values.filter { it.conversationId == cid }.map { it.id }.toSet()
+        steps.entries.removeAll { it.value.runId in runIds }
+    }
+
+    override fun deleteRunsOfConversation(cid: String) {
+        runs.entries.removeAll { it.value.conversationId == cid }
+    }
+
     // ---- run_steps ----
 
     override fun upsertStep(entity: RunStepEntity) {

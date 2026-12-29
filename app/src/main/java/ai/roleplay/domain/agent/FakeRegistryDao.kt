@@ -34,6 +34,19 @@ class FakeRegistryDao : RegistryDao {
         bindings.filter { it.refName == refName && (if (cid == null) it.conversationId == null else it.conversationId == cid) }
             .minByOrNull { it.createdAt } // 镜像 SQL ORDER BY createdAt ASC LIMIT 1
 
+    // ---- AR-9/AR-10 生命周期契约镜像 ----
+    override fun allCitations(): List<CitationEntity> = citations.toList()
+
+    override fun allBindings(): List<BindingEntity> = bindings.toList()
+
+    override fun deleteCitationsOfConversation(cid: String) {
+        citations.removeAll { it.conversationId == cid }
+    }
+
+    override fun deleteBindingsOfConversation(cid: String) {
+        bindings.removeAll { it.conversationId == cid }
+    }
+
     override fun bindingsOfRun(runId: String): List<BindingEntity> =
         bindings.filter { it.runId == runId }.sortedBy { it.createdAt }
 }

@@ -49,6 +49,13 @@ class ToolRunRecorderTest {
             }
         }
 
+        // ---- AR-9/AR-10 生命周期契约镜像 ----
+        override fun allRuns(): List<ToolRunEntity> = runs.values.toList()
+
+        override fun deleteRunsOfConversation(cid: String) {
+            runs.entries.removeAll { it.value.conversationId == cid }
+        }
+
         override fun recent(limit: Int): List<ToolRunEntity> =
             runs.values.sortedByDescending { it.createdAt }.take(limit)
 
@@ -156,6 +163,23 @@ class ToolRunRecorderTest {
         assertEquals("success", dao.runs[done.runIdForTest()]!!.status)   // 终态不动
         assertEquals("failed", dao.runs[failed.runIdForTest()]!!.status)
         assertEquals("cancelled", dao.runs[cancelled.runIdForTest()]!!.status)
+    }
+
+    @Test
+    fun failStaleRunsTimeBoundary() {
+        // AR-3 边界（Astra 裁决）：严格 < 清扫（< 清/＝不清/＞不清=新起 run）+ 终态保留不论时间
+        // fake 镜像 SQL 语义（项目先例：SQL 本体属 Room 层，真实 SQL 边界列设备清单）
+        val dao = FakeToolDao()
+        val before = 500L
+        dao.upsert(ToolRunEntity(id = "old-pending", conversationId = "c", messageId = null, serviceId = null, kind = "search", toolName = "web_search", status = "pending", createdAt = 499L))
+        dao.upsert(ToolRunEntity(id = "exact", conversationId = "c", messageId = null, serviceId = null, kind = "search", toolName = "web_search", status = "running", createdAt = 500L))
+        dao.upsert(ToolRunEntity(id = "new-run", conversationId = "c", messageId = null, serviceId = null, kind = "search", toolName = "web_search", status = "pending", createdAt = 501L))
+        dao.upsert(ToolRunEntity(id = "old-success", conversationId = "c", messageId = null, serviceId = null, kind = "search", toolName = "web_search", status = "success", createdAt = 100L))
+        dao.failStaleRuns(before)
+        assertEquals("failed", dao.runs["old-pending"]!!.status)   // < before → 清扫
+        assertEquals("running", dao.runs["exact"]!!.status)        // = before → 不清（严格 <）
+        assertEquals("pending", dao.runs["new-run"]!!.status)      // > before → 不清（进程启动后新起 run）
+        assertEquals("success", dao.runs["old-success"]!!.status)  // 终态保留
     }
 
     @Test
