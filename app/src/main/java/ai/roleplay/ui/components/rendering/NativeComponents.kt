@@ -115,6 +115,7 @@ fun NativeJsxBlock(
     citationLookup: ((String) -> CitationEntity?)? = null, // N-3b-2：引用校验入口（null=本界面未启用校验，照现状呈现）
     exprScope: ExprEvalScope? = null, // N-4-1c：表达式求值作用域（null=EmptyExprScope 默认拒绝——{x} 字面量，与现状一致）
     messageScope: MessageScope? = null, // N-4-2：消息作用域状态（控件读写；读侧兼作表达式作用域——null=控件禁用态）
+    blockSeed: String = "", // N-5A-1（specs/06 §3.1）：结构派生块身份 seed（控件身份元组的块维度；空=未传，v1 过渡期 controlKey 兼用 source 指纹）
 ) {
     val tree = remember(source) {
         ComponentTreeBuilder.build(source, JsxScanner.scan(source, ComponentRegistry.classifier()))

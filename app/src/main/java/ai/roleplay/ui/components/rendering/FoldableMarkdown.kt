@@ -135,6 +135,7 @@ fun FoldableMarkdown(
                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     citationLookup = citationLookup,
                     messageScope = messageScope,
+                    blockSeed = seg.blockSeed, // N-5A-1：结构派生块身份（流式追加稳定，specs/06 §3.1）
                 )
                 return@forEach
             }

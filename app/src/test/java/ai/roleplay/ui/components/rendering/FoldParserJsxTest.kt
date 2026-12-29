@@ -10,6 +10,8 @@ class FoldParserJsxTest {
 
     private fun parse(content: String) = FoldParser.parse(content, "m1")
 
+    private fun parse(content: String, seed: String) = FoldParser.parse(content, seed)
+
     @Test
     fun singleLineBadgeIsJsxBlock() {
         val segs = parse("""状态：<badge color="success">正常</badge>""")
@@ -152,5 +154,46 @@ class FoldParserJsxTest {
         assertTrue("孤立闭合标签应降级为文本", segs.any { it.kind == FoldParser.Kind.TEXT && it.rawText.contains("</text>") })
         assertTrue("后续 JSX 块应仍识别", segs.any { it.kind == FoldParser.Kind.JSX })
         assertTrue("后续表格应仍识别", segs.any { it.kind == FoldParser.Kind.TABLE })
+    }
+
+    // ---- N-5A-1（specs/06 §3.1）：blockSeed 结构派生——流式追加既有块身份稳定 ----
+
+    @Test
+    fun jsxBlockSeedStableOnStreamingAppend() {
+        val before = """<card><text>你好</text></card>"""
+        val after = """<card><text>你好，世界</text></card>"""
+        val s1 = parse(before, "m1").first { it.kind == FoldParser.Kind.JSX }.blockSeed
+        val s2 = parse(after, "m1").first { it.kind == FoldParser.Kind.JSX }.blockSeed
+        assertEquals("文本追加不改结构派生块身份（流式稳定）", s1, s2)
+    }
+
+    @Test
+    fun jsxBlockSeedChangesOnStructureChange() {
+        val a = parse("""<card><text>你好</text></card>""", "m1").first { it.kind == FoldParser.Kind.JSX }.blockSeed
+        val b = parse("""<badge>你好</badge>""", "m1").first { it.kind == FoldParser.Kind.JSX }.blockSeed
+        assertTrue("结构变化（tag 序列不同）应改块身份", a != b)
+    }
+
+    @Test
+    fun jsxBlockSeedDiffersPerMessageSeed() {
+        val src = """<card><text>你好</text></card>"""
+        val s1 = parse(src, "msg1").first { it.kind == FoldParser.Kind.JSX }.blockSeed
+        val s2 = parse(src, "msg2").first { it.kind == FoldParser.Kind.JSX }.blockSeed
+        assertTrue("不同消息 seed 应隔离块身份", s1 != s2)
+    }
+
+    @Test
+    fun jsxBlockSeedAttrValueChangeKeepsIdentity() {
+        // 属性值变化=状态变化（如 checkbox checked），结构未变 → 块身份不变（N-5A 语义）
+        val a = parse("""<checkbox label="x" defaultChecked="true"/>""", "m1").first { it.kind == FoldParser.Kind.JSX }.blockSeed
+        val b = parse("""<checkbox label="y" defaultChecked="false"/>""", "m1").first { it.kind == FoldParser.Kind.JSX }.blockSeed
+        assertEquals("属性名序列相同（值变=状态变非结构变）→ 块身份不变", a, b)
+    }
+
+    @Test
+    fun jsxBlockSeedStableAcrossIdenticalReparse() {
+        val src = """<card><text>你好</text></card>"""
+        assertEquals(parse(src, "m1").first { it.kind == FoldParser.Kind.JSX }.blockSeed,
+            parse(src, "m1").first { it.kind == FoldParser.Kind.JSX }.blockSeed)
     }
 }

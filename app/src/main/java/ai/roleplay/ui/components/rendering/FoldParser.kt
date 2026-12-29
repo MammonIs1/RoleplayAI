@@ -22,6 +22,10 @@ object FoldParser {
         val lineCount: Int,
         val autoCollapse: Boolean,
         val previewLines: List<String>, // 折叠态预览（前几行非空内容）
+        /** N-5A-1（specs/06 §3.1）：结构派生块身份 seed——JSX 块=seed:J{idx}:{结构哈希}
+         *  （tag 开合序列+属性名序列，不含属性值/文本内容——流式追加/文本编辑不改既有块身份）；
+         *  其余 Kind 暂空（N-5A-4 折叠身份批填充）。 */
+        val blockSeed: String = "",
     )
 
     /** 规则表（docs/research/06-folding.md §5）：超出阈值才自动折叠。 */
@@ -59,6 +63,25 @@ object FoldParser {
     private fun jsxBlockStarts(line: String): Boolean {
         val m = jsxOpenStartRegex.find(line.trimStart()) ?: return false
         return ComponentRegistry.known(m.groupValues[1])
+    }
+
+    // N-5A-1（specs/06 §3.1）：JSX 块结构派生——tag 开合序列+属性名序列（不含属性值/文本内容；
+    // 结构变化才改键，流式追加/文本编辑不改既有块身份）。确定性：同结构序列→同键。
+    // 诚实边界：属性值含 < > 的畸形 JSX 可能误切（结构派生尽力而为；失配降级=状态不继承，不假装）。
+    private val jsxStructRegex = Regex("<(/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\\s+[a-zA-Z][a-zA-Z0-9-]*\\s*=)*)")
+    private val jsxAttrNameRegex = Regex("[a-zA-Z][a-zA-Z0-9-]*")
+
+    private fun jsxStructureKey(text: String): String {
+        val sb = StringBuilder()
+        for (m in jsxStructRegex.findAll(text)) {
+            val closing = m.groupValues[1] == "/"
+            val tag = m.groupValues[2]
+            val attrs = jsxAttrNameRegex.findAll(m.groupValues[3]).joinToString(",") { it.value }
+            if (sb.isNotEmpty()) sb.append('|')
+            sb.append(if (closing) "/" else "").append(tag)
+            if (attrs.isNotEmpty()) sb.append(':').append(attrs)
+        }
+        return sb.toString()
     }
 
     /**
@@ -243,7 +266,12 @@ object FoldParser {
                     out += Segment(id, Kind.FILE, if (fn.isNotEmpty()) "文件 · $fn" else "交付文件", text, lineCount, false, emptyList())
                 }
                 'K' -> out += Segment(id, Kind.LINK, "链接", text, lineCount, false, emptyList())
-                'J' -> out += Segment(id, Kind.JSX, "组件", text, lineCount, false, emptyList())
+                'J' -> {
+                    // N-5A-1（specs/06 §3.1）：结构派生 blockSeed——tag 序列+属性名序列（文本无关，流式追加稳定）
+                    val structHash = jsxStructureKey(text).hashCode().toString()
+                        .let { if (it.startsWith("-")) it.drop(1) else it }.take(8)
+                    out += Segment(id, Kind.JSX, "组件", text, lineCount, false, emptyList(), blockSeed = "$seed:J$idx:$structHash")
+                }
                 else -> out += Segment(id, Kind.TEXT, "", text, lineCount, false, emptyList())
             }
         }
