@@ -284,6 +284,7 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 
 > 纪律：每项经主代理核实后登记；修复由主代理执行；完成标准=代码修复+测试+入档。严重度：P0=数据/安全/核心功能失效，P1=功能缺陷，P2=卫生/边界。
 > **修复批次 1171cd1（559 测全绿）**：AR-1/2/3/4/5/6/7 + AR-8 部分 + AR-11a + AR-12 已修；真机验证待装机。
+> **修复批次 33e70db（561 测全绿）**：AR-16/17/18/19 已修（render-reviewer 恢复发现）；真机验证待装机。APK：roleplayai-debug-20261229-203952.apk（md5 27f94ed0…2580c）。
 
 | ID | 严重度 | 缺陷 | 证据锚点 | 状态 |
 |---|---|---|---|---|
@@ -303,10 +304,10 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 | AR-13 | P1 | 工具循环 TIMEOUT 被当普通生成结果写入（用户无法区分「完成」与「预算耗尽」；DB 状态诚实但 UI 不区分） | ChatScreen runAgentRound `when (lr.status)` | ⏳ 待修（Astra §6③） |
 | AR-14 | 设计 | DEFAULT_SYSTEM=「沉浸式角色扮演引擎」专属回落（核实：用于 ROLEPLAY/CUSTOM/重生成路径，非所有普通会话——Astra 表述偏宽）；与通用平台定位的冲突需显式场景默认值 | RoleplayPromptBuilder:229 | 🔍 交叉校审议题（产品定位） |
 | AR-15 | P1 | 模型可控渲染无负载预算：深度/节点数/#each 展开量/解析时间（组合期直接解析展开，极端负载未测） | 渲染管线整体 | ⏳ 待修/设计（Astra §6①，与 AR-18 联动） |
-| AR-16 | P1 | 代码块折叠键=整文档 hash（mikepenz model.content 语义）→同消息所有代码块共享折叠状态+流式中 hash 变化重置状态 | RichMarkdown CopyableCodeBlock collapseKey | ⏳ 待修（render-reviewer 确证） |
-| AR-17 | P1 | 行首孤立闭合标签（如 `</text>`，常见 LLM 错误）被 jsxBlockStarts 吞并→余下整篇按 JSX 块渲染（表格/图表/文件卡降级丢失） | FoldParser consumeJsxBlock/jsxBlockStarts | ⏳ 待修（render-reviewer 确证） |
-| AR-18 | P1 | 表达式嵌套深度无上限→递归下降+ev 递归→StackOverflow（对抗性模型输出可崩主线程） | Expression Parser/ev | ⏳ 待修（深度上限——render-reviewer 推理确证；与 AR-15 联动） |
-| AR-19 | P1? | 空表格列宽 total=0 → weight(w/total)=NaN 疑似布局崩溃 | JsxTableGrid/TableLayoutEngine | 🔍 待运行验证（render-reviewer【疑似】） |
+| AR-16 | P1 | 代码块折叠键=整文档 hash（mikepenz model.content 语义）→同消息所有代码块共享折叠状态+流式中 hash 变化重置状态 | RichMarkdown CopyableCodeBlock collapseKey | ✅ 已修（33e70db：本块文本 hash getTextInNode） |
+| AR-17 | P1 | 行首孤立闭合标签（如 `</text>`，常见 LLM 错误）被 jsxBlockStarts 吞并→余下整篇按 JSX 块渲染（表格/图表/文件卡降级丢失） | FoldParser consumeJsxBlock/jsxBlockStarts | ✅ 已修（33e70db：jsxOpenStartRegex 仅开标签+回归测试） |
+| AR-18 | P1 | 表达式嵌套深度无上限→递归下降+ev 递归→StackOverflow（对抗性模型输出可崩主线程） | Expression Parser/ev | ✅ 已修（33e70db：ternary 重入点深度上限 64→ParseException→字面量降级+契约测试；AR-15 渲染负载预算仍待设计） |
+| AR-19 | P1 | 空表格列宽 total=0 → weight(w/total)=NaN/Infinity 布局风险 | MarkdownTable colWeight | ✅ 已修（33e70db：total≤0 回落等分权重 1；运行验证仍列真机清单） |
 | AR-20 | P2 | 饼图负值→负 sweep 反向弧重叠误导；全负/和为零→垃圾百分比标签 | ChartBlock PieChart | ⏳ 待修（render-reviewer） |
 | AR-21 | P2 | FoldCollapseCache 无限增长+messageScopes 消息删除不清理（长会话内存卫生） | FoldCollapseCache / ChatViewModel | ⏳ 待修（render-reviewer） |
 | AR-22 | P2 | 流式中 FoldParser 段 idx 漂移（尾块重分类→后续段 id 变→折叠状态丢失/键不稳） | FoldParser 段 id 派生 | 🔍 待评估（render-reviewer） |
