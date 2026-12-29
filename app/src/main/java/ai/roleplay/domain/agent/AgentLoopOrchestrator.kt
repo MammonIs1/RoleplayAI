@@ -231,8 +231,10 @@ class AgentLoopOrchestrator(
         return arr.toString()
     }
 
-    /** 输入快照（checkpointer 恢复素材）：role+content 预览。
-     * AR-5 修复：redactSnapshots 默认 true=内容位存减敏标记（对齐 W0-05b prompt_builds 减敏政策——
+    /** 输入快照（审计素材）：role+content 预览。
+     * Astra 交叉审计裁决：本快照原为截断预览且缺 tool_calls 等字段——**并非完整可恢复 checkpoint**
+     * （亦无生产消费者反序列化重跑）；AR-5 减敏不改变该边界，只关闭全文落库的隐私旁路。
+     * redactSnapshots 默认 true=内容位存减敏标记（对齐 W0-05b prompt_builds 减敏政策——
      * system 角色卡/记忆/知识全文不得旁路进入 run/step 快照）；false=take(2000) 预览（诊断选项承接）。 */
     private fun snapshotJson(messages: List<ChatMessage>): String {
         val arr = JSONArray()

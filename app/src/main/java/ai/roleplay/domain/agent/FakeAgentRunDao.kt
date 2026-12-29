@@ -41,8 +41,9 @@ class FakeAgentRunDao : AgentRunDao {
     }
 
     // 镜像真实 SQL：UPDATE ... SET status='failed', error='进程中断（启动扫描标记）' WHERE status IN ('pending','running')
-    override fun failStaleRuns(now: Long) {
-        runs.values.filter { it.status == "pending" || it.status == "running" }.forEach {
+    override fun failStaleRuns(now: Long, before: Long) {
+        // 镜像真实 SQL：pending/running 且 updatedAt < before（AR-3 时间边界）
+        runs.values.filter { (it.status == "pending" || it.status == "running") && it.updatedAt < before }.forEach {
             runs[it.id] = it.copy(status = "failed", error = "进程中断（启动扫描标记）", updatedAt = now)
         }
     }

@@ -8,7 +8,7 @@ import androidx.room.PrimaryKey
 // 设计文档：docs/specs/02-agent-runtime-v13-design.md（契约蓝本：domain/runtime/RuntimeContracts）
 // 纯增量迁移：新表 + tool_runs 加列，v12 数据零风险。
 
-/** 一次 Agent 任务 = 一个 run（inputJson/resultJson 快照 = checkpointer 断点恢复素材）。 */
+/** 一次 Agent 任务 = 一个 run（inputJson/resultJson 快照=审计素材——截断预览且缺协议字段，非完整可恢复 checkpoint；Astra 交叉审计裁决如实化）。 */
 @Entity(
     tableName = "agent_runs",
     indices = [Index(value = ["conversationId"], name = "index_agent_runs_conversationId")],

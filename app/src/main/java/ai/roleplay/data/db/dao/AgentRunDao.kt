@@ -41,15 +41,16 @@ interface AgentRunDao {
     @Query("UPDATE agent_runs SET loopCount = :loops, updatedAt = :now WHERE id = :id")
     fun setLoopCount(id: String, loops: Int, now: Long = System.currentTimeMillis())
 
-    /** A-3 启动清扫：进程死亡遗留 pending/running → failed+中断标记（与 tool_runs failStaleRuns 同语义，D-R1）。 */
+    /** A-3 启动清扫：进程死亡遗留 pending/running → failed+中断标记（与 tool_runs failStaleRuns 同语义，D-R1）。
+     * AR-3 加固：before=时间边界（仅清扫进程启动前更新的 run——新起 run 不与清扫竞态；默认 MAX_VALUE=旧语义）。 */
     @Query(
         """
         UPDATE agent_runs
         SET status = 'failed', error = '进程中断（启动扫描标记）', updatedAt = :now
-        WHERE status IN ('pending','running')
+        WHERE status IN ('pending','running') AND updatedAt < :before
         """
     )
-    fun failStaleRuns(now: Long = System.currentTimeMillis())
+    fun failStaleRuns(now: Long = System.currentTimeMillis(), before: Long = Long.MAX_VALUE)
 
     // ---- run_steps ----
 

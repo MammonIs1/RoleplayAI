@@ -68,6 +68,8 @@ import ai.roleplay.data.db.entity.CitationEntity
 import ai.roleplay.ui.components.UriGuard
 import ai.roleplay.domain.tools.validateImageUrl
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URL
@@ -1275,10 +1277,13 @@ private fun textContent(nodes: List<ContentNode>, source: String, scope: ExprEva
  * 安全与诚实边界（失败=failed 态可见反馈）：
  * - http/https：validateImageUrl 逐跳（初始+每一重定向目标——原实现自动重定向无复验=SSRF 可绕私网）；
  *   instanceFollowRedirects=false 手动跟随≤3 跳；读取大小上限 12MB（原 readBytes 无上限=内存耗尽；降采样在全量读入后，上限必须前置）。
+ * - AR-4 加固（Astra 裁决）：suspend+逐跳/读循环 ensureActive 取消桥（组合离开→协程取消→加载停止）；
+ *   30s 总 deadline；重定向前断开前一跳连接（原 finally 只关最后一跳）。
+ * - 残余登记：DNS 校验与实际连接分离的重解析窗口（TOCTOU，与 W0-07 同类；IP pinning 未做——未攻击复现）。
  * - data:image：base64 预检+解码后双上限。
  * - file/裸路径：UriGuard 沙箱门（W0-13 语义不变）。
  */
-internal fun loadImageBytes(context: android.content.Context, url: String): ByteArray {
+internal suspend fun loadImageBytes(context: android.content.Context, url: String): ByteArray {
     val maxBytes = 12L * 1024 * 1024
     if (url.startsWith("data:image")) {
         val encoded = url.substringAfter("base64,", "")
@@ -1290,14 +1295,18 @@ internal fun loadImageBytes(context: android.content.Context, url: String): Byte
     if (url.startsWith("http")) {
         var current = url
         var hops = 0
+        val deadline = System.currentTimeMillis() + 30_000L // AR-4 加固：总 deadline
         var conn: java.net.HttpURLConnection? = null
         try {
             while (true) {
+                currentCoroutineContext().ensureActive() // AR-4 加固：取消桥（每跳）
+                if (System.currentTimeMillis() > deadline) error("图片加载超时（>30s）")
                 validateImageUrl(current) // 逐跳复验（AR-4：SSRF 收口完整）
                 val c = URL(current).openConnection() as java.net.HttpURLConnection
                 c.connectTimeout = 8000
                 c.readTimeout = 15000
                 c.instanceFollowRedirects = false // AR-4：禁自动重定向——手动逐跳 SSRF 复验
+                runCatching { conn?.disconnect() } // AR-4 加固：重定向前释放前一跳连接
                 conn = c
                 val code = c.responseCode
                 if (code in 301..308) {
@@ -1311,6 +1320,8 @@ internal fun loadImageBytes(context: android.content.Context, url: String): Byte
                 c.inputStream.use { input ->
                     val buf = ByteArray(8192)
                     while (true) {
+                        currentCoroutineContext().ensureActive() // AR-4 加固：读循环取消桥
+                        if (System.currentTimeMillis() > deadline) error("图片加载超时（>30s）")
                         val n = input.read(buf)
                         if (n <= 0) break
                         if (out.size() + n > maxBytes) error("图片超大小上限（>${maxBytes / 1024 / 1024}MB）")

@@ -42,8 +42,10 @@ interface ToolDao {
     @Query("SELECT * FROM tool_runs WHERE conversationId = :cid ORDER BY createdAt DESC LIMIT :limit")
     fun forConversation(cid: String, limit: Int = 50): List<ToolRunEntity>
     // W0-10：启动扫描——进程死亡遗留的 pending/running 标记为 failed（不伪装完成）
-    @Query("UPDATE tool_runs SET status = 'failed', error = '进程中断（启动扫描标记）' WHERE status IN ('pending', 'running')")
-    fun failStaleRuns()
+    // AR-3 加固（Astra 裁决）：时间边界——仅清扫进程启动前创建的 run（tool_runs 无 updatedAt 列，用 createdAt）；
+    // 默认 MAX_VALUE=旧语义（测试镜像）；AppContainer 传进程启动时刻 → 新起 run 不与清扫竞态
+    @Query("UPDATE tool_runs SET status = 'failed', error = '进程中断（启动扫描标记）' WHERE status IN ('pending', 'running') AND createdAt < :before")
+    fun failStaleRuns(before: Long = Long.MAX_VALUE)
 
     @Query("SELECT * FROM tool_runs ORDER BY createdAt DESC LIMIT :limit")
     fun recent(limit: Int = 100): List<ToolRunEntity>

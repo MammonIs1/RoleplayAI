@@ -21,6 +21,9 @@ import ai.roleplay.domain.usecase.RegenerateUseCase
  */
 class AppContainer(val context: Context) {
 
+    /** AR-3 加固：进程启动时刻——启动清扫仅处理此刻之前遗留的 run（readiness 竞态关闭：新起 run 不被误清扫）。 */
+    private val processStartedAt = System.currentTimeMillis()
+
     val database: AppDatabase by lazy {
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
             .addMigrations(
@@ -99,8 +102,9 @@ class AppContainer(val context: Context) {
         // AR-3 修复：Room 禁主线程查询——原实现 init（主线程）同步执行且 runCatching 吞异常=清扫从未生效；
         // 移入后台守护线程（DB lazy 初始化随之移出主线程，升级迁移亦避开主线程）
         kotlin.concurrent.thread(name = "rp-fail-stale-runs", isDaemon = true) {
-            runCatching { database.toolDao().failStaleRuns() }
-            runCatching { database.agentRunDao().failStaleRuns() } // A-3：Agent 运行启动清扫（D-R1 中断标记）
+            // AR-3 加固：时间边界——仅清扫进程启动前遗留的 run（before=processStartedAt）
+            runCatching { database.toolDao().failStaleRuns(processStartedAt) }
+            runCatching { database.agentRunDao().failStaleRuns(before = processStartedAt) } // A-3：Agent 运行启动清扫（D-R1 中断标记）
         }
     }
 

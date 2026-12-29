@@ -42,9 +42,9 @@ class ToolRunRecorderTest {
         override fun forConversation(cid: String, limit: Int): List<ToolRunEntity> =
             runs.values.filter { it.conversationId == cid }.sortedByDescending { it.createdAt }.take(limit)
 
-        // 镜像真实 SQL：UPDATE tool_runs SET status='failed', error='进程中断（启动扫描标记）' WHERE status IN ('pending','running')
-        override fun failStaleRuns() {
-            runs.values.filter { it.status == "pending" || it.status == "running" }.forEach {
+        // 镜像真实 SQL：UPDATE tool_runs SET status='failed', error='进程中断（启动扫描标记）' WHERE status IN ('pending','running') AND createdAt < :before（AR-3 时间边界）
+        override fun failStaleRuns(before: Long) {
+            runs.values.filter { (it.status == "pending" || it.status == "running") && it.createdAt < before }.forEach {
                 runs[it.id] = it.copy(status = "failed", error = "进程中断（启动扫描标记）", finishedAt = System.currentTimeMillis())
             }
         }
