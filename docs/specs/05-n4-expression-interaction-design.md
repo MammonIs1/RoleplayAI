@@ -131,3 +131,23 @@ path      := IDENT ('.' IDENT | '[' NUMBER ']')*     ← 绑定路径引用（§
 - **D-N4-4**：局部函数定义首版不支持（降级字面量+日志；规范「可以」=可选能力）。
 - **D-N4-5**：表达式与控件**联动分期**（4-1 求值先行，4-2 控件紧随——9.12 #4 要求两块联动交付，分期粒度保证每期可验证）。
 - **D-N4-6**：radio∈radio-group 走 allowedParent 强制（stack-item∈stack 先例复用）。
+
+## 7. 表单提交回路（表单批，2026-12-30 补记——最小可提交闭环）
+
+> 依据：GPT-6.1 Sol 02 报告 §3 建议（「最小集=input+checkbox+本地 submit；编辑→验证→预览结构化摘要→回填输入框→用户明确发送→模型消费。不自动发、不执行任意模型回调，协议仅白名单本地 action」）+ 用户模型身份规则（docs/MODEL_IDENTITY.md：该建议属 GPT-6.1 Sol 历史判断，待 GPT-6.3 Astra 重新定标确认）。
+
+**交付**（585 测全绿）：
+1. **form 容器渲染**（原走容器降级）：renderForm 下发 FormContext（collect 遍历子树读控件值 + submit 白名单动作）；无 onFormSubmit 处理器→不下发→submit 按钮禁用态（诚实）。
+2. **submit 按钮**（AR-1 唯一例外）：button 带 submit 属性（≠false）且处于有处理器的 form 内→启用；onClick=collect→submit。**不自动发送、不执行模型任意回调**（9.12 #8 边界不变——submit=收集控件值回填输入框，用户明确发送）。
+3. **值收集**（collectFormValues 纯函数）：遍历 form 子树，控件标签集（input/textarea/checkbox/segmented-control/slider）经 MessageScope 读交互值（初值兜底）；键名回退链 id→name→label→tag#序号。
+4. **回填桥**：VM formDraftInsert StateFlow→输入框 LaunchedEffect 应用+saveDraft+consume（一次即清防重复回填）；formatFormSummary 纯函数格式化（【表单提交】+逐字段）。
+5. **接线**：NativeJsxBlock.onFormSubmit→LocalFormSubmitHandler→renderForm；FoldableMarkdown/Bubble 透传；主聊天消息注入 vm::submitFormValues。
+
+**诚实边界（登记）**：
+- form 内 #each 控件：静态遍历共享键→单值收集（实例级收集待身份层迭代穿透——N-5 后续）；
+- segmented-control A3 白名单无 name 属性→表单键名走 label 回退（与 input/checkbox/textarea 不对称，如实登记）；
+- 无 key each 重排错位（specs/06 §5 同边界）；
+- 提交不触发模型调用（用户审阅摘要后自行发送——模型消费在发送后）；
+- Compose 接线（按钮 enabled/onClick/回填时序）无 JVM 测试→真机验证列设备清单。
+
+**决策**：D-FORM-1 submit=唯一放行本地动作（白名单）；D-FORM-2 回填不自动发送（用户明确发送）；D-FORM-3 无处理器→禁用态（不假装可提交）。

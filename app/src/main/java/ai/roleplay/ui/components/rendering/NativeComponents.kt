@@ -117,6 +117,7 @@ fun NativeJsxBlock(
     messageScope: MessageScope? = null, // N-4-2：消息作用域状态（控件读写；读侧兼作表达式作用域——null=控件禁用态）
     blockSeed: String = "", // N-5A-1（specs/06 §3.1）：结构派生块身份 seed（控件身份元组的块维度；空=未传，v1 过渡期 controlKey 兼用 source 指纹）
     complete: Boolean = true, // N-5A-4（specs/06 §3.5）：JSX 块完成标记——false=流式中/未闭合（控件禁用态，状态无稳定身份可挂）
+    onFormSubmit: ((Map<String, Any?>) -> Unit)? = null, // 表单批：提交处理器（null=submit 按钮禁用态——诚实；白名单本地动作）
 ) {
     val tree = remember(source) {
         ComponentTreeBuilder.build(source, JsxScanner.scan(source, ComponentRegistry.classifier()))
@@ -130,6 +131,7 @@ fun NativeJsxBlock(
         LocalMessageScope provides messageScope,
         LocalBlockSeed provides blockSeed, // N-5A-2：块身份 seed 下发（控件键结构派生，specs/06 §3.1/3.2）
         LocalJsxComplete provides complete, // N-5A-4：完成标记下发（流式门控，specs/06 §3.5）
+        LocalFormSubmitHandler provides onFormSubmit, // 表单批：提交处理器下发（form 容器消费）
     ) {
         Column(modifier) {
             renderParts(source, structure, scope)
@@ -226,6 +228,56 @@ val LocalEachInstance = compositionLocalOf<Int> { -1 }
  *  false=流式中/未闭合（控件禁用态，状态无稳定身份可挂）；true=完成块（控件可交互）。 */
 val LocalJsxComplete = compositionLocalOf<Boolean> { true }
 
+/** 表单批 · 提交处理器 CompositionLocal——NativeJsxBlock 注入 onFormSubmit（null=submit 按钮禁用态，诚实）。 */
+val LocalFormSubmitHandler = compositionLocalOf<((Map<String, Any?>) -> Unit)?> { null }
+
+/** 表单批 · 表单上下文——collect（遍历子树读控件值）+ submit（白名单本地动作→回填输入框→用户明确发送）。
+ *  诚实边界（Astra）：不自动发送、不执行模型任意回调；submit=唯一放行的本地动作。
+ *  已知局限（登记）：form 内 #each 控件静态遍历共享键→单值收集（实例级收集待身份层迭代穿透）。 */
+data class FormContext(val collect: () -> Map<String, Any?>, val submit: (Map<String, Any?>) -> Unit)
+val LocalFormContext = compositionLocalOf<FormContext?> { null }
+
+/** 表单批 · 控件标签集（值收集范围——与 PART 9 注册控件一致）。 */
+private val formControlTags = setOf("input", "textarea", "checkbox", "segmented-control", "slider")
+
+/** 表单批 · 表单值收集（纯函数——生产胶水可测）：遍历子树读控件交互值（MessageScope），初值兜底。
+ *  键名：id → name → label → tag#序号 兜底（与控件状态键派生同源 controlKey）。 */
+internal fun collectFormValues(
+    source: String,
+    blockSeed: String,
+    eachInstance: Int,
+    form: ComponentNode,
+    scope: MessageScope?,
+): Map<String, Any?> {
+    val out = LinkedHashMap<String, Any?>()
+    if (scope == null) return out // 无状态容器→控件禁用态→无值可收（诚实）
+    var auto = 0
+    fun walk(nodes: List<ContentNode>) {
+        for (n in nodes) when (n) {
+            is ContentNode.Component -> {
+                val node = n.node
+                if (node.tag in formControlTags) {
+                    val key = controlKey(source, blockSeed, eachInstance, node)
+                    val initial: Any? = when (node.tag) {
+                        "checkbox" -> isTrueAttr(node.attrs["defaultChecked"]) || isTrueAttr(node.attrs["checked"])
+                        "slider" -> (staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"]))?.toDoubleOrNull()
+                            ?: (staticText(node.attrs["min"])?.toDoubleOrNull() ?: 0.0)
+                        else -> staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"]) ?: ""
+                    }
+                    val name = staticText(node.attrs["id"]) ?: staticText(node.attrs["name"])
+                        ?: staticText(node.attrs["label"]) ?: "${node.tag}#${auto}"
+                    out[name] = scope.current(key, initial)
+                    auto++
+                }
+                walk(node.children)
+            }
+            is ContentNode.Text, is ContentNode.Expr -> {} // 无控件
+        }
+    }
+    walk(form.children)
+    return out
+}
+
 /** 控件状态键（N-5A-3，specs/06 §3.2/3.3）：blockSeed 优先（结构派生，流式稳定）→ source 指纹（过渡）→ tag@start 兜底。
  *  #each 实例段：eachInstance≥0 时拼入（同节点多实例独立状态）；-1=不在 #each 内（无实例段）。
  *  实例索引经参数传入（非 @Composable 属性读取——controlKey 非 @Composable 上下文）。
@@ -277,6 +329,7 @@ private fun renderComponent(source: String, c: ComponentNode) {
         "async-image" -> renderAsyncImage(c)
         "async-image-group" -> renderImageGroup(c)
         // PART 9 交互控件（N-4-2 首批六件；AR-8：控件键需 source 指纹 → 透传 source）
+        "form" -> renderForm(source, c) // 表单批：form 容器（FormContext 下发——collect+submit 白名单本地动作）
         "button" -> renderButton(c)
         "checkbox" -> renderCheckbox(source, c)
         "input" -> renderInput(source, c)
@@ -789,12 +842,39 @@ private fun ReadOnlyCarousel(items: List<ComponentNode>) {
  * 表达式子集无函数支持=模型回调不可执行）→ **禁用态呈现**（9.12 #5/#7：禁装饰性控件、不假装可操作）。
  * variant=outlined → OutlinedButton；余 filled Button。label 属性优先，子文本兜底。
  */
+/** 表单批 · form 容器（5.1）——提供 FormContext 给子级（collect 遍历子树读控件值 + submit 白名单本地动作）。
+ *  无处理器（onFormSubmit=null）→ 不下发上下文 → submit 按钮保持禁用态（诚实——不自动发送、不执行模型任意回调）。 */
+@Composable
+private fun renderForm(source: String, c: ComponentNode) {
+    val scope = LocalMessageScope.current
+    val handler = LocalFormSubmitHandler.current
+    val blockSeed = LocalBlockSeed.current
+    val instance = LocalEachInstance.current
+    Column(Modifier.fillMaxWidth()) {
+        if (handler != null) {
+            CompositionLocalProvider(
+                LocalFormContext provides FormContext(
+                    collect = { collectFormValues(source, blockSeed, instance, c, scope) },
+                    submit = { handler(it) },
+                )
+            ) { c.children.forEach { renderContentNode(source, it) } }
+        } else {
+            c.children.forEach { renderContentNode(source, it) }
+        }
+    }
+}
+
 @Composable
 private fun renderButton(c: ComponentNode) {
     val label = staticText(c.attrs["label"]) ?: textContent(c.children, "", LocalExprScope.current)?.ifBlank { null } ?: "Button"
-    // AR-1 修复：v1 回调执行基础设施未就绪（9.12 #8=v3+ 议题）→ 一律禁用态呈现（诚实纪律 9.12 #5/#7）。
-    // 原实现仅属性存在才禁用=默认亮+空 onClick=装饰性控件（Astra 独立审查确证）；disabled 属性被本态涵摄
-    val disabled = true
+    // AR-1 修复：v1 回调执行基础设施未就绪 → 一律禁用态呈现（诚实纪律 9.12 #5/#7）。
+    // 表单批唯一例外（Astra 裁决「白名单本地动作」）：form 内 submit 按钮且有本地提交处理器 →
+    // 收集控件值→回填输入框→用户明确发送（不自动发送、不执行模型任意回调——9.12 #8 边界不变）。
+    val submitMode = c.attrs.containsKey("submit") && staticText(c.attrs["submit"])?.lowercase() != "false"
+    val formCtx = LocalFormContext.current
+    val attrDisabled = isTrueAttr(c.attrs["disabled"])
+    val enabled = submitMode && formCtx != null && !attrDisabled
+    val onClick: () -> Unit = if (enabled && formCtx != null) {{ formCtx.submit(formCtx.collect()) }} else {{}}
     val variant = staticText(c.attrs["variant"])?.lowercase()
     // pill 默认胶囊（percent 50）；pill="false" → 8dp 方角（Dp/percent 类型分立，if 分支）
     val shape = if (staticText(c.attrs["pill"])?.lowercase() == "false") {
@@ -806,9 +886,9 @@ private fun renderButton(c: ComponentNode) {
         Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
     if (variant == "outlined" || variant == "outline") {
-        OutlinedButton(onClick = {}, enabled = !disabled, shape = shape) { content() }
+        OutlinedButton(onClick = onClick, enabled = enabled, shape = shape) { content() }
     } else {
-        Button(onClick = {}, enabled = !disabled, shape = shape) { content() }
+        Button(onClick = onClick, enabled = enabled, shape = shape) { content() }
     }
 }
 

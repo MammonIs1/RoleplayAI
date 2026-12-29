@@ -66,6 +66,7 @@ fun FoldableMarkdown(
     modifier: Modifier = Modifier,
     citationLookup: ((String) -> CitationOutcome)? = null, // N-3b-2+AR-2 残余：JSX 块引用校验入口（null=未启用校验；三态结果）
     messageScope: MessageScope? = null, // N-4-2：消息作用域状态（控件受控接线；null=控件禁用态）
+    onFormSubmit: ((Map<String, Any?>) -> Unit)? = null, // 表单批：提交处理器（null=submit 按钮禁用态）
 ) {
     val segments = remember(content, seed) { FoldParser.parse(content, seed) }
     // 用户显式展开/折叠覆盖（null=跟随自动规则）
@@ -137,6 +138,7 @@ fun FoldableMarkdown(
                     messageScope = messageScope,
                     blockSeed = seg.blockSeed, // N-5A-1：结构派生块身份（流式追加稳定，specs/06 §3.1）
                     complete = seg.complete, // N-5A-4：完成标记（流式门控，specs/06 §3.5）
+                    onFormSubmit = onFormSubmit, // 表单批：提交处理器透传
                 )
                 return@forEach
             }

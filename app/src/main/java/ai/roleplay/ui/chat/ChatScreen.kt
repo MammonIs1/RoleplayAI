@@ -102,6 +102,30 @@ data class ChatUiMessage(
 )
 data class ModelOption(val id: String, val title: String, val providerName: String, val spec: ReasoningSpecs.Spec, val configuredLevel: String? = null)
 
+/** 表单批 · 提交值→结构化摘要（回填输入框供用户审阅——纯函数可测；不自动发送）。 */
+internal fun formatFormSummary(values: Map<String, Any?>): String {
+    if (values.isEmpty()) return "【表单提交】（无字段值）"
+    val sb = StringBuilder("【表单提交】")
+    values.forEach { (k, v) ->
+        sb.append('\n').append("- ").append(k).append(": ").append(
+            when (v) {
+                null -> "（空）"
+                is Boolean -> if (v) "已勾选" else "未勾选"
+                is List<*> -> if (v.isEmpty()) "（空列表）" else v.joinToString(", ") { formatFormInline(it) }
+                is Map<*, *> -> v.entries.joinToString(", ") { "${it.key}=${it.value}" }
+                else -> v.toString()
+            }
+        )
+    }
+    return sb.toString()
+}
+
+private fun formatFormInline(v: Any?): String = when (v) {
+    null -> "（空）"
+    is Boolean -> if (v) "是" else "否"
+    else -> v.toString()
+}
+
 class ChatViewModel(private val container: AppContainer, private val conversationId: String) : ViewModel() {
 
     // N-4-2：消息作用域状态容器（VM 持有——滚出组合不丢状态；get-or-create）
@@ -149,6 +173,14 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     /** 组合期纯读查询（AR-2：无主线程 DB 访问；快照状态读=Compose 订阅；三态结果）。 */
     fun citationLookup(id: String): ai.roleplay.ui.components.rendering.CitationOutcome =
         ai.roleplay.ui.components.rendering.resolveCitation(citationUiState, id)
+
+    // 表单批：提交回路——form submit → 结构化摘要 → 回填输入框 → 用户明确发送（不自动发送，Astra 裁决）。
+    private val _formDraftInsert = MutableStateFlow<String?>(null)
+    val formDraftInsert = _formDraftInsert.asStateFlow()
+    fun consumeFormInsert() { _formDraftInsert.value = null } // 应用一次即清（防重组重复回填）
+    fun submitFormValues(values: Map<String, Any?>) {
+        _formDraftInsert.value = formatFormSummary(values)
+    }
     private val _messages = MutableStateFlow<List<ChatUiMessage>>(emptyList())
     val messages = _messages.asStateFlow()
     private val _title = MutableStateFlow("会话"); val title = _title.asStateFlow()
@@ -1306,6 +1338,15 @@ fun ChatScreen(
     val loading by vm.loading.collectAsStateWithLifecycle()
     // A1-P0-4：草稿按会话保留（缓存初始化+键入即存）；rememberSaveable 兜底进程死亡
     var input by rememberSaveable { mutableStateOf(vm.getDraft()) }
+    // 表单批：form submit → 摘要回填输入框（用户明确发送——不自动发送；应用一次即清防重复回填）
+    val formInsert by vm.formDraftInsert.collectAsStateWithLifecycle()
+    LaunchedEffect(formInsert) {
+        formInsert?.let {
+            input = it
+            vm.saveDraft(it)
+            vm.consumeFormInsert()
+        }
+    }
     var showModelPicker by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) } // T-CONFARCH UI：右侧滑出对话设置
     // T-FOLDSYS F2：消息内搜索
@@ -1561,6 +1602,7 @@ fun ChatScreen(
                         onOpenCanvas = if (!msg.isUser) ({ onOpenCanvas(msg.messageId) }) else null,
                         citationLookup = vm::citationLookup, // AR-2 修复：VM 缓存纯读（原主线程 Room 查询+吞异常=引用全误判缺失）
                         messageScope = vm.messageScopeFor(msg.messageId, msg.versionId), // N-4-2+AR-8 修复：消息作用域状态（版本隔离）
+                        onFormSubmit = vm::submitFormValues, // 表单批：提交回路（回填输入框→用户明确发送）
                         avatarUri = msg.speakerId?.let { characterAvatars[it] },
                         posRecorder = { id, y, h -> bubblePos[id] = y to h },
                         highlighted = msg.id == highlightedMsgId,
@@ -1942,6 +1984,7 @@ private fun Bubble(
     reasoningDurationMs: Long? = null, // A1-P1-3：推理耗时实测（仅本次生成）
     citationLookup: ((String) -> ai.roleplay.ui.components.rendering.CitationOutcome)? = null, // N-3b-2+AR-2 残余：JSX 引用校验三态（主聊天界面注入）
     messageScope: ai.roleplay.ui.components.rendering.MessageScope? = null, // N-4-2：消息作用域状态（控件受控接线）
+    onFormSubmit: ((Map<String, Any?>) -> Unit)? = null, // 表单批：提交处理器（null=submit 禁用态）
     modifier: Modifier = Modifier,
     onLongPress: () -> Unit,
 ) {
@@ -1977,7 +2020,7 @@ private fun Bubble(
                 Column {
                     if (!msg.reasoning.isNullOrEmpty()) { ReasoningBlock(msg.reasoning, msg.partial && msg.content.isEmpty(), reasoningDurationMs); Spacer(Modifier.height(6.dp)) }
                     // 批次1：用户消息可选中复制（与 AI 侧对齐）。
-                    if (msg.content.isNotEmpty()) { if (msg.isUser) SelectionContainer { Text(msg.content, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) } else SelectionContainer { ai.roleplay.ui.components.rendering.FoldableMarkdown(msg.content, seed = msg.id, citationLookup = citationLookup, messageScope = messageScope) } } // T-RENDER+T-FOLDSYS+N-3b-2+N-4-2：mikepenz 渲染+层级折叠+JSX 引用校验+控件状态
+                    if (msg.content.isNotEmpty()) { if (msg.isUser) SelectionContainer { Text(msg.content, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) } else SelectionContainer { ai.roleplay.ui.components.rendering.FoldableMarkdown(msg.content, seed = msg.id, citationLookup = citationLookup, messageScope = messageScope, onFormSubmit = onFormSubmit) } } // T-RENDER+T-FOLDSYS+N-3b-2+N-4-2+表单批：mikepenz 渲染+层级折叠+JSX 引用校验+控件状态+表单提交
                     if (msg.partial && msg.content.isEmpty() && msg.reasoning.isNullOrEmpty()) { Text(if (regenerating) "正在重新生成中……" else "生成中…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     msg.statsLine?.let { Spacer(Modifier.height(4.dp)); Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     // 版本箭头（ChatGPT 式）：多版本 AI 消息快速切换 ‹ n/N ›
