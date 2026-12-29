@@ -293,23 +293,23 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 |---|---|---|---|---|
 | AR-1 | P1 | button 默认 enabled+空 onClick=装饰性控件（注释宣称「禁用态呈现」未落实，违反 9.12 #5/#7 诚实纪律） | NativeComponents.kt renderButton | ✅ 已修（1171cd1：v1 一律禁用态） |
 | AR-2 | P0 | 引用查询组合期主线程同步 Room 查询+runCatching 吞异常→主聊天引用全部误判缺失（N-3b-2 校验闭环实际失效） | ChatScreen.kt → CitationRegistry.kt:106 | ✅ 修复+加固（1171cd1+abef805：主线程消除/StateFlow 可观察/预载先于发布/2000 上限）——**Astra 裁决仍属部分修复**：剩余=刷新频率（仅 text 非空 refresh）/Loading-Missing-Error 区分/分页补齐（loadOlderHistory）→ CitationUiState 重设计批 |
-| AR-3 | P2 | AppContainer init failStaleRuns 主线程 Room 查询+runCatching 吞→W0-10/A-3 启动清扫从未生效 | AppContainer.kt:98-100 | ✅ 修复+加固（1171cd1 后台线程+加固 2 时间边界 before=processStartedAt——Astra readiness 竞态关闭） |
-| AR-4 | P1 | 图片加载双份重复实现仅校验初始 URL；自动重定向无逐跳复验（SSRF 可绕）+readBytes 无上限（内存耗尽） | NativeComponents/RichMarkdown 图片块 | ✅ 修复+加固（1171cd1 loadImageBytes+加固 2：suspend/ensureActive 取消桥/30s 总 deadline/重定向断旧连接）——残余登记：file length→readBytes 增长窗口/像素-并发预算/DNS 绑定（TOCTOU 与 W0-07 同类） |
+| AR-3 | P2 | AppContainer init failStaleRuns 主线程 Room 查询+runCatching 吞→W0-10/A-3 启动清扫从未生效 | AppContainer.kt:98-100 | ✅ 修复+加固（1171cd1 后台线程+5c86378 时间边界 before=processStartedAt）——**Astra 窄范围验收：新起 run 误清扫竞态关闭（条件=生产时钟未回拨+新 run 用当下时间）；强契约=就绪门/session 归属（残余登记）**；边界测试=LaunchCleanupBoundaryTest（<清/＝不清/＞不清/终态保留）+ToolRunRecorderTest.failStaleRunsTimeBoundary |
+| AR-4 | P1 | 图片加载双份重复实现仅校验初始 URL；自动重定向无逐跳复验（SSRF 可绕）+readBytes 无上限（内存耗尽） | NativeComponents/RichMarkdown 图片块 | ✅ 修复+加固 v2（1171cd1 loadImageBytes+5c86378 取消桥/deadline+本批 v2：单调时钟 elapsedRealtime/剩余预算超时/读完成复核/Location 分支立即释放/CE 显式透传/入口取消检查）——**Astra 裁决：协作式取消检查/软截止**（ensureActive 不能打断进行中的阻塞读——真取消钩子=OkHttp callTimeout/cancel 桥，残余登记）；DNS/像素/并发预算残余继续保留 |
 | AR-5 | P1 | run/step 快照无条件持久化每消息前 2000 字（含 system 角色卡/记忆/知识）=旁路 W0-05b 减敏政策 | AgentLoopOrchestrator snapshotJson | ✅ 已修（1171cd1 默认减敏+diagKeepFullPrompts 承接）——**Astra 裁决**：无生产消费者重跑 inputJson→无功能回归；快照本截断+缺协议字段=非可恢复 checkpoint（注释已如实化）；剩余=审计摘要与恢复契约分离/诊断开关保留-删除语义 |
 | AR-6 | P1 | binding lookup 全库 `refName LIMIT 1` 无作用域→跨会话误绑定（N-4-4 前置） | RegistryDao / CitationRegistry:86 | ✅ 已修（跨会话，1171cd1+回归测试）——**Astra 裁决：同会话多 run refName 重生歧义未修**（最早命中≠归属规则+同毫秒无 tie-break）→N-4-4 前置：消息版本→来源 run/step 限定查找，多义报错 |
 | AR-7 | P1 | segmented-control 把 EvalOutcome 直接 `as? List<*>` 未解包→该控件从未可用 | NativeComponents renderSegmented | ✅ 已修（1171cd1：解包 Ok.value） |
 | AR-8 | P1 | 控件键碰撞（跨分段同 tag@start / #each 多实例同键）+messageScope 不按版本隔离 | NativeComponents:208 / ChatScreen:1507 | ✅ 部分修（1171cd1：source 指纹+版本隔离）——**Astra 裁决：source 指纹仅临时降碰撞**（同段文本变化改键/重复 id/each 实例仍碰撞；32 位摘要非身份）→停止内容 hash 补丁，**N-5 身份是正解** |
-| AR-9 | P2 | 备份导出未含 citations/bindings/agent_runs/run_steps（v13/v14 四表），消息正文已持久化 [ref:…] 文本→换机恢复后引用登记全失 | DataManageScreen buildBackupJson | ⏳ 待修（**生命周期契约批**：备份+恢复+删除+保留期一并落实，Astra P1-F 建议） |
-| AR-10 | P2 | deleteConversationCascade 不清理 citations/bindings/agent_runs/run_steps（无 FK 级联）→删除会话遗留登记与运行快照 | RoomMessageStore.kt:118-130 | ⏳ 待修（与 AR-9 同批——生命周期契约） |
+| AR-9 | P2 | 备份导出未含 citations/bindings/agent_runs/run_steps（v13/v14 四表），消息正文已持久化 [ref:…] 文本→换机恢复后引用登记全失 | DataManageScreen buildBackupJson | ✅ 已修（生命周期契约批：schemaVersion 2→3，五表全量导出/导入+预览计数+范围注释更新；DAO all* 方法+Fake 镜像） |
+| AR-10 | P2 | deleteConversationCascade 不清理 citations/bindings/agent_runs/run_steps（无 FK 级联）→删除会话遗留登记与运行快照 | RoomMessageStore.kt:118-130 | ✅ 已修（同批：RoomMessageStore db 类型改 AppDatabase+同事务清理五表；DAO delete*OfConversation+Fake 镜像） |
 | AR-11b | P1 | 块指令只处理 tree.roots；row/col/card 容器内部 {#if}/{#each} 不走处理器（指令字面泄漏） | NativeComponents renderParts / BlockDirective.process | ⏳ 待修（需递归处理设计——Astra P1-C） |
 | AR-11a | P1 | textContent 把 Expr 拼回字面量→`<text>{x}</text>` 有值也不求值 | NativeComponents textContent | ✅ 已修（1171cd1：scope 求值+fmt 结果/字面量回退） |
 | AR-12 | P2 | Expression.binary 无 &&/|| 短路（`false && missing` 误 Err） | Expression.kt binary | ✅ 已修（1171cd1：短路+契约测试） |
-| AR-13 | P1 | 工具循环 TIMEOUT 被当普通生成结果写入（用户无法区分「完成」与「预算耗尽」；DB 状态诚实但 UI 不区分） | ChatScreen runAgentRound `when (lr.status)` | ⏳ 待修（Astra §6③） |
+| AR-13 | P1 | 工具循环 TIMEOUT 被当普通生成结果写入（用户无法区分「完成」与「预算耗尽」；DB 状态诚实但 UI 不区分） | ChatScreen runAgentRound `when (lr.status)` | ✅ 已修（本批：TIMEOUT 分支独立——_error.value 诚实提示「预算耗尽（N 轮上限），已输出部分内容/无输出」；finalContent 仍透传供用户查看） |
 | AR-14 | 设计 | DEFAULT_SYSTEM=「沉浸式角色扮演引擎」专属回落（核实：用于 ROLEPLAY/CUSTOM/重生成路径，非所有普通会话——Astra 表述偏宽）；与通用平台定位的冲突需显式场景默认值 | RoleplayPromptBuilder:229 | 🔍 **交叉校准裁决：主代理纠正成立，Astra 撤回旧报告宽泛表述**；剩余=CUSTOM 含义与场景默认值不够显式（统一场景策略：CHAT 中性/ROLEPLAY 明确角色/CUSTOM 用户指令优先——产品定位设计项） |
 | AR-15 | P1 | 模型可控渲染无负载预算：深度/节点数/#each 展开量/解析时间（组合期直接解析展开，极端负载未测） | 渲染管线整体 | ⏳ 待修/设计（Astra §6①，与 AR-18 联动） |
 | AR-16 | P1 | 代码块折叠键=整文档 hash（mikepenz model.content 语义）→同消息所有代码块共享折叠状态+流式中 hash 变化重置状态 | RichMarkdown CopyableCodeBlock collapseKey | ✅ 部分修（33e70db：不同内容块隔离）——**Astra 裁决：相同内容跨消息仍共享全局键+自身流式增长仍重置键；「内容相同共享可接受」是 UX 判断非已验证事实**→并入 N-5/AR-22 身份验收 |
 | AR-17 | P1 | 行首孤立闭合标签（如 `</text>`，常见 LLM 错误）被 jsxBlockStarts 吞并→余下整篇按 JSX 块渲染（表格/图表/文件卡降级丢失） | FoldParser consumeJsxBlock/jsxBlockStarts | ✅ 已修（33e70db：jsxOpenStartRegex 仅开标签+回归测试） |
-| AR-18 | P1 | 表达式嵌套深度无上限→递归下降+ev 递归→StackOverflow（对抗性模型输出可崩主线程） | Expression Parser/ev | ✅ 修复+加固（33e70db ternary 深度 64+**abef805：token 上限 1024（界定左深 AST 的 ev 递归上界）/unary 自递归深度 64/unary 链+扁平链回归测试**）——Astra「重开」（报告基线 bc11088 早于加固）已被 abef805 覆盖；剩余=求值燃料/步骤上限并入 AR-15 累计预算设计 |
+| AR-18 | P1 | 表达式嵌套深度无上限→递归下降+ev 递归→StackOverflow（对抗性模型输出可崩主线程） | Expression Parser/ev | ✅ 修复+加固 v2（33e70db+abef805+本批：token 上限 1024/unary 深度 64/边界内最长链**真实求值**测试（Astra 裁决：仅 parse 非 null 不够）/混合嵌套/三元嵌套求值）——Astra 窄范围验收：紧急止血通过；完整预算（AST 深度 64/求值燃料/原文-lex 预算）并入 AR-15 |
 | AR-19 | P1 | 空表格列宽 total=0 → weight(w/total)=NaN/Infinity 布局风险 | MarkdownTable colWeight | ✅ **防御性加固**（33e70db）——**Astra 裁决降格：TableLayoutEngine 已钳制列宽≥64dp，「全空表必 total=0」为不可达推导**；guard 无害保留，登记为防御性增强+可达夹具待补（不得作为已复现崩溃修复宣传） |
 | AR-20 | P2 | 饼图负值→负 sweep 反向弧重叠误导；全负/和为零→垃圾百分比标签 | ChartBlock PieChart | ⏳ 待修（render-reviewer） |
 | AR-21 | P2 | FoldCollapseCache 无限增长+messageScopes 消息删除不清理（长会话内存卫生） | FoldCollapseCache / ChatViewModel | ⏳ 待修（render-reviewer） |

@@ -1109,9 +1109,15 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                                 onToolEvent = { s -> _toolStatus.value = s },
                             )
                             when (lr.status) {
-                                ai.roleplay.domain.runtime.RunStatus.SUCCESS,
-                                ai.roleplay.domain.runtime.RunStatus.TIMEOUT ->
+                                ai.roleplay.domain.runtime.RunStatus.SUCCESS ->
                                     ai.roleplay.domain.provider.GenerateResult(lr.finalContent, lr.usage) // W2 硬化：工具轮 usage 跨调用累计透传（null 时统计回退估算）
+                                // AR-13 修复（Astra §6③）：TIMEOUT=预算耗尽≠正常完成——诚实终态（DB 状态本诚实，UI 须区分）
+                                ai.roleplay.domain.runtime.RunStatus.TIMEOUT -> {
+                                    val budgetMsg = "工具循环预算耗尽（${lr.loops} 轮上限）" +
+                                        (lr.finalContent.ifBlank { null }?.let { "，已输出部分内容" } ?: "，无输出")
+                                    _error.value = budgetMsg
+                                    ai.roleplay.domain.provider.GenerateResult(lr.finalContent, lr.usage)
+                                }
                                 else -> error(lr.error ?: "Agent 循环结束：${lr.status}")
                             }
                         } else {
