@@ -1,7 +1,9 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-29 08:42（N-3d 交付：async-image-group 图片组，478 测全绿；目标 Round 4）
+> 最后更新：2026-12-29 08:47（N-3b 设计文档交付 specs/04，目标 Round 5；下一步=N-3b-1 实施）
+>
+> **🔄 N-3b 设计轮（2026-12-29 08:42-08:47，目标 Round 5/256，天枢）**：**N-3b 设计文档交付（ca4a06f，docs/specs/04-n3b-binding-registry-design.md）**：citations+bindings 双表 v14 提案（引用登记+PART 11 绑定登记侧，N-4 求值侧消费面就绪）+ image_search 工具（SearchProvider 三层路由扩展+Bing 图片兜底）+ src 授权宽松白名单（SsrfGuard 收口既有缺口）+ 分期 N-3b-1/2/3/4 + 决策 D-N3b-1~4。**设计 grounding=W2 资产文件级核查**（tool_runs 双落库点/ToolRegistry/v13 run_steps 轮次源）。**下一步=N-3b-1 实施**（v14 迁移+DAO+登记钩子，M 级，设计已备）。
 >
 > **🔄 N-3d 交付轮（2026-12-29 08:35-08:42，目标 Round 4/256，天枢）**：**N-3d（0e75538，测试 ×3，478 全绿）**：async-image-group 图片组——bento-four=2×2/bento-six=3×2 网格（方形单元+尾行补位）+ carousel/缺省=只读轮播（首图+指示点，交互=锚定库就绪后）；子项收集兼容 carousel-item 包裹；JsxImage cellMode（fillMaxSize+Crop，竖图居中裁切=主流 bento 行为）；query/refs 来源诚实占位=N-3b。新 APK：roleplayai-debug-20261229-084102.apk。**N-3 剩余**：N-3b（query/ref 绑定层+引用登记表，设计先行）。
 >
@@ -102,7 +104,7 @@
 ## 下一批任务（按优先级）
 
 1. **W2 真机验证轮**（需用户在场+装机审批）：装 roleplayai-debug-20261229-065056.apk→「搜索助手」开联网搜索→群聊工具循环 T1-T11（Bing 兜底零配置）→T5/T6 取消→T14/T15；**顺带 JSX 组件渲染目检**（模型输出 `<badge>`/`<table>` 等验证 N-1b）。**ModelScope 子代理为手机操控专职**（NIM 严禁参与）
-2. **N-3b：query/ref 绑定层+引用登记表**（设计先行，A3 §5-6 已备：async-image query→图片搜索工具（W2 web_search 现仅文本）、cite/filecite ref→登记表校验、src→PART 11 授权绑定；N-3a/c/d 呈现端已交付 5c8189e/10425bd/0e75538）——天枢主线
+2. **N-3b-1 实施：citations+bindings 表（v14 纯增量）+DAO+登记钩子**（设计已备 docs/specs/04，ca4a06f；M 级；验收=KSP 14.json+钩子单测+全量回归绿）——天枢主线；后续 3b-2（ref 校验+src 钩子）/3b-3（image_search）可并行
 3. 等天衡 ty5e0j 正式审查结论（N-1a 预读已过，问题随报随修）；协作室成员资格待负责人恢复
 4. W2 batch-2（approvals/artifacts 表）随 W2 中后期按需；N-3（图片组+引用）/N-4（表达式+交互）按 A3 盘点排期；U 系列 UX 随 UI 批次
 
