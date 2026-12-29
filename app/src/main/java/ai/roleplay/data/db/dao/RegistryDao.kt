@@ -1,0 +1,41 @@
+package ai.roleplay.data.db.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import ai.roleplay.data.db.entity.BindingEntity
+import ai.roleplay.data.db.entity.CitationEntity
+
+/**
+ * N-3b-1 · 引用/绑定登记数据访问（citations + bindings 同 DAO——同属登记侧基础设施，specs/04 D-N3b-2）。
+ * REPLACE upsert 安全性：两表均无 CASCADE 外键子表（D7 红线不适用——新表无子表级联风险）。
+ */
+@Dao
+interface RegistryDao {
+
+    // ---- citations ----
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun upsertCitation(entity: CitationEntity)
+
+    @Query("SELECT * FROM citations WHERE id = :id")
+    fun getCitation(id: String): CitationEntity?
+
+    @Query("SELECT * FROM citations WHERE conversationId = :cid ORDER BY createdAt DESC LIMIT :limit")
+    fun citationsOfConversation(cid: String, limit: Int = 50): List<CitationEntity>
+
+    @Query("SELECT * FROM citations WHERE runId = :runId ORDER BY createdAt ASC")
+    fun citationsOfRun(runId: String): List<CitationEntity>
+
+    // ---- bindings ----
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun upsertBinding(entity: BindingEntity)
+
+    @Query("SELECT * FROM bindings WHERE refName = :refName LIMIT 1")
+    fun getBinding(refName: String): BindingEntity?
+
+    @Query("SELECT * FROM bindings WHERE runId = :runId ORDER BY createdAt ASC")
+    fun bindingsOfRun(runId: String): List<BindingEntity>
+}

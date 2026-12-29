@@ -43,6 +43,8 @@ import ai.roleplay.data.db.entity.ToolRunEntity
 import ai.roleplay.data.db.entity.AppDefaultsEntity
 import ai.roleplay.data.db.entity.AgentRunEntity // A-3 v13
 import ai.roleplay.data.db.entity.RunStepEntity // A-3 v13
+import ai.roleplay.data.db.entity.BindingEntity // N-3b-1 v14
+import ai.roleplay.data.db.entity.CitationEntity // N-3b-1 v14
 
 /**
  * 主数据库。消息系统五表 + 供应商/模型配置 + 生成统计。
@@ -82,8 +84,11 @@ import ai.roleplay.data.db.entity.RunStepEntity // A-3 v13
         // A-3 v13 batch-1：W2 Agent Runtime 数据层（specs/02 设计文档）。
         AgentRunEntity::class,
         RunStepEntity::class,
+        // N-3b-1 v14：引用/绑定登记（specs/04 设计文档；PART 11/12 登记侧基础设施）。
+        CitationEntity::class,
+        BindingEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -101,6 +106,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun toolDao(): ai.roleplay.data.db.dao.ToolDao
 
     abstract fun agentRunDao(): ai.roleplay.data.db.dao.AgentRunDao // A-3 v13
+    abstract fun registryDao(): ai.roleplay.data.db.dao.RegistryDao // N-3b-1 v14
 
     companion object {
         const val NAME = "roleplay.db"
@@ -252,6 +258,47 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_run_steps_runId ON run_steps (runId)")
                 db.execSQL("ALTER TABLE tool_runs ADD COLUMN runId TEXT")
                 db.execSQL("ALTER TABLE tool_runs ADD COLUMN stepId TEXT")
+            }
+        }
+
+        // N-3b-1 v14：引用/绑定登记双表（specs/04 §3.1/3.2，纯增量——v13 既有数据零风险，同 v13 模式）。
+        val MIGRATE_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS citations (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        conversationId TEXT,
+                        runId TEXT,
+                        stepId TEXT,
+                        kind TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        uri TEXT,
+                        mimeType TEXT,
+                        sizeBytes INTEGER,
+                        metadataJson TEXT,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_citations_conversationId ON citations (conversationId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_citations_runId ON citations (runId)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS bindings (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        conversationId TEXT,
+                        runId TEXT,
+                        stepId TEXT,
+                        refName TEXT NOT NULL,
+                        toolKind TEXT NOT NULL,
+                        payloadJson TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bindings_refName ON bindings (refName)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bindings_runId ON bindings (runId)")
             }
         }
 

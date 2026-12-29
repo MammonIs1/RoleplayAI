@@ -323,4 +323,66 @@ class AgentLoopOrchestratorTest {
         assertEquals("failed", dao.steps.values.single { it.kind == "tool_call" }.status)
         assertEquals("未配置搜索服务", provider.requests.last().messages.last().content)
     }
+
+    // ---- N-3b-1：引用/绑定登记钩子（specs/04 §3.1） ----
+
+    @Test
+    fun toolResourcesRegisteredToCitationsAndBindings() {
+        val dao = FakeAgentRunDao()
+        val fakeReg = FakeRegistryDao()
+        val provider = QueuedProvider(
+            StreamResult("", "", null, listOf(ToolCall("c1", "web_search", """{"query":"测试"}"""))),
+            StreamResult("完成。", "", null),
+        )
+        val executor = RecordingExecutor(
+            ToolResult(
+                "c1", "搜索结果：页面A",
+                resourcesJson = """[{"kind":"url","name":"页面A","uri":"https://a.example","snippet":"摘要"}]""",
+            ),
+        )
+        val result = runBlocking {
+            AgentLoopOrchestrator(
+                runUseCase = AgentRunUseCase(dao, clock = { clock() }, idGen = { idGen() }),
+                toolExecutor = executor,
+                citationRegistry = CitationRegistry(fakeReg, clock = { clock() }),
+                idGen = { idGen() },
+                clock = { clock() },
+            ).runTurn("conv1", "ag1", history, provider, maxLoops = 3)
+        }
+        assertEquals(RunStatus.SUCCESS, result.status)
+        // 登记断言：citation（派生 id + 会话/run 关联）+ binding（turn{round} refName + payload）
+        assertEquals(1, fakeReg.citations.size)
+        val cit = fakeReg.citations[0]
+        assertEquals("url", cit.kind)
+        assertEquals("页面A", cit.name)
+        assertEquals("https://a.example", cit.uri)
+        assertEquals("conv1", cit.conversationId)
+        assertEquals(result.runId, cit.runId)
+        assertEquals(1, fakeReg.bindings.size)
+        val bind = fakeReg.bindings[0]
+        assertEquals("turn1websearch0", bind.refName) // round=toolCallCount（首工具调用=1）
+        assertTrue(bind.payloadJson.contains("页面A"))
+    }
+
+    @Test
+    fun noResourcesJsonNoRegistration() {
+        val dao = FakeAgentRunDao()
+        val fakeReg = FakeRegistryDao()
+        val provider = QueuedProvider(
+            StreamResult("", "", null, listOf(ToolCall("c1", "search", """{"q":"x"}"""))),
+            StreamResult("好。", "", null),
+        )
+        val executor = RecordingExecutor(ToolResult("c1", "结果")) // 无 resourcesJson
+        val result = runBlocking {
+            AgentLoopOrchestrator(
+                runUseCase = AgentRunUseCase(dao, clock = { clock() }, idGen = { idGen() }),
+                toolExecutor = executor,
+                citationRegistry = CitationRegistry(fakeReg, clock = { clock() }),
+                idGen = { idGen() },
+                clock = { clock() },
+            ).runTurn("conv1", "ag1", history, provider, maxLoops = 3)
+        }
+        assertEquals(RunStatus.SUCCESS, result.status)
+        assertTrue("无资源 → 零登记", fakeReg.citations.isEmpty() && fakeReg.bindings.isEmpty())
+    }
 }

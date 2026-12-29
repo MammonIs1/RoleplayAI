@@ -10,6 +10,7 @@ import ai.roleplay.domain.tools.WebFetchOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -220,5 +221,30 @@ class SearchToolRegistryTest {
         assertEquals("我的搜索", withService.label)
         val noService = ServiceSearchProvider(serviceProvider = { null }, apiKeyProvider = { null }, searchRunner = { _, _, _ -> SearchOutcome.Failure("x") })
         assertFalse(noService.available)
+    }
+
+    // ---- N-3b-1：resourcesJson 登记载荷（specs/04 §3.1） ----
+
+    @Test
+    fun webSearchSuccessPopulatesResourcesJson() = runBlocking {
+        val reg = registry(FakeProvider("p1")) // 默认 outcome=Success([SearchResult("标题A","https://u1","摘要A")])
+        val tr = reg.execute(search())
+        assertFalse(tr.isError)
+        assertNotNull("Success 必带结构化登记载荷", tr.resourcesJson)
+        val arr = org.json.JSONArray(tr.resourcesJson!!)
+        assertEquals(1, arr.length())
+        val item = arr.getJSONObject(0)
+        assertEquals("url", item.optString("kind"))
+        assertEquals("标题A", item.optString("name"))
+        assertEquals("https://u1", item.optString("uri"))
+        assertEquals("摘要A", item.optString("snippet"))
+    }
+
+    @Test
+    fun webSearchEmptyResultsNoResources() = runBlocking {
+        val reg = registry(FakeProvider("p1", outcome = SearchOutcome.Success(emptyList(), 0)))
+        val tr = reg.execute(search())
+        assertFalse(tr.isError)
+        assertNull("空结果 → null（非空数组）", tr.resourcesJson)
     }
 }

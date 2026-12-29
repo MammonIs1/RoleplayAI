@@ -26,7 +26,7 @@ class AppContainer(val context: Context) {
             .addMigrations(
                 AppDatabase.MIGRATE_1_2, AppDatabase.MIGRATE_2_3,
                 AppDatabase.MIGRATE_3_4, AppDatabase.MIGRATE_4_5,
-                AppDatabase.MIGRATE_5_6, AppDatabase.MIGRATE_6_7, AppDatabase.MIGRATE_7_8, AppDatabase.MIGRATE_8_9, AppDatabase.MIGRATE_9_10, AppDatabase.MIGRATE_10_11, AppDatabase.MIGRATE_11_12, AppDatabase.MIGRATE_12_13,
+                AppDatabase.MIGRATE_5_6, AppDatabase.MIGRATE_6_7, AppDatabase.MIGRATE_7_8, AppDatabase.MIGRATE_8_9, AppDatabase.MIGRATE_9_10, AppDatabase.MIGRATE_10_11, AppDatabase.MIGRATE_11_12, AppDatabase.MIGRATE_12_13, AppDatabase.MIGRATE_13_14,
             )
             .build()
     }
@@ -40,6 +40,9 @@ class AppContainer(val context: Context) {
     val statsDao by lazy { database.statsDao() }
     val toolDao by lazy { database.toolDao() }
     val agentRunDao by lazy { database.agentRunDao() } // A-3 v13
+    val registryDao by lazy { database.registryDao() } // N-3b-1 v14
+    /** N-3b-1：引用/绑定登记 use case（工具结果登记钩子 + lookup 校验；specs/04）。 */
+    val citationRegistry by lazy { ai.roleplay.domain.agent.CitationRegistry(registryDao) }
 
     /** 阅读器模式抓取器（web_fetch + 内置搜索引擎取原始 HTML 共用；SSRF/2MB/超时/重定向复验全在位）。 */
     val webFetcher: ai.roleplay.domain.tools.WebFetcher by lazy { ai.roleplay.domain.tools.WebFetcher() }

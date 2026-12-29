@@ -55,6 +55,8 @@ class AgentLoopOrchestrator(
     private val toolExecutor: ToolExecutor,
     /** W2 工具接入：非 null → 请求声明 tools 定义并优先执行（null=纯对话/旧执行器路径，行为不变）。 */
     private val toolRegistry: ToolRegistry? = null,
+    /** N-3b-1：引用/绑定登记钩子（null=不登记，行为不变；登记失败 runCatching 不影响主流程）。 */
+    private val citationRegistry: CitationRegistry? = null,
     private val idGen: () -> String = { UUID.randomUUID().toString() },
     private val clock: () -> Long = System::currentTimeMillis,
     /** onDelta 节流间隔（ms）——与 VM 100ms flush 节奏同语义；同步循环内按时间驱动 tick。 */
@@ -170,7 +172,24 @@ class AgentLoopOrchestrator(
                     val tr = outcome.getOrNull()
                     if (tr != null) {
                         if (tr.isError) runUseCase.finishStep(tStep.id, RunStatus.FAILED, error = tr.content.take(200))
-                        else runUseCase.finishStep(tStep.id, RunStatus.SUCCESS, outputJson = tr.content)
+                        else {
+                            runUseCase.finishStep(tStep.id, RunStatus.SUCCESS, outputJson = tr.content)
+                            // N-3b-1：资源型工具结果 → citations+bindings 登记（specs/04 §3.1；
+                            // runCatching 逐项容错——登记失败绝不影响工具结果回填主流程）
+                            val reg = citationRegistry // 局部 val 获智能转换（类属性不可）
+                            if (reg != null && !tr.resourcesJson.isNullOrBlank()) {
+                                runCatching {
+                                    reg.register(
+                                        conversationId = conversationId,
+                                        runId = run.id,
+                                        stepId = tStep.id,
+                                        toolName = tc.name,
+                                        round = toolCallCount,
+                                        resourcesJson = tr.resourcesJson,
+                                    )
+                                }
+                            }
+                        }
                         messages += ChatMessage(role = "tool", content = tr.content, toolCallId = tc.id, toolName = tc.name)
                     } else {
                         val err = (outcome.exceptionOrNull()?.message ?: "工具执行失败").take(200)

@@ -1076,6 +1076,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                                     ai.roleplay.domain.runtime.ToolResult(tc.id, "工具未实现", isError = true)
                                 },
                                 toolRegistry = container.searchToolRegistry,
+                                citationRegistry = container.citationRegistry, // N-3b-1：资源登记钩子
                             )
                             val lr = orch.runTurn(
                                 conversationId = conversationId, agentId = turn.agent.id,

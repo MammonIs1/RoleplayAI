@@ -47,6 +47,12 @@ data class ToolResult(
     val callId: String,
     val content: String,
     val isError: Boolean = false,
+    /**
+     * N-3b-1：结构化资源载荷（JSON 数组 [{kind?,name,uri?,mimeType?,...meta}]）——
+     * 工具结果含可登记资源时由工具方填充（如 web_search 结果集）；编排器登记钩子消费
+     * （citations+bindings，specs/04）。null=无资源（既有工具零行为变化）。
+     */
+    val resourcesJson: String? = null,
 )
 
 /** 解析后的模型配置——provider 路由结果（modelConfigId → 实际端点/模型/参数）。 */

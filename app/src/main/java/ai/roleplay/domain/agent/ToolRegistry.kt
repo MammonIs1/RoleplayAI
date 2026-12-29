@@ -9,6 +9,7 @@ import ai.roleplay.domain.tools.SearchProvider
 import ai.roleplay.domain.tools.SearchProviderKind
 import ai.roleplay.domain.tools.WebFetchOutcome
 import kotlinx.coroutines.CancellationException
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -125,7 +126,21 @@ class SearchToolRegistry(
                         val body = outcome.results.joinToString("\n") { "• ${it.title}\n  ${it.url}\n  ${it.snippet}" }
                         "搜索结果（${outcome.results.size} 条$source）：\n$body"
                     }
-                    ToolResult(request.id, formatted.take(8000))
+                    // N-3b-1：结构化资源登记载荷（格式化前的结构化结果 → resourcesJson；
+                    // 编排器登记钩子消费 → citations(kind=url)+bindings，specs/04 §3.1）
+                    val resourcesJson = if (outcome.results.isEmpty()) null else JSONArray().apply {
+                        outcome.results.forEach { r ->
+                            put(
+                                JSONObject().apply {
+                                    put("kind", "url")
+                                    put("name", r.title)
+                                    put("uri", r.url)
+                                    put("snippet", r.snippet)
+                                },
+                            )
+                        }
+                    }.toString()
+                    ToolResult(request.id, formatted.take(8000), resourcesJson = resourcesJson)
                 }
                 is SearchOutcome.Failure -> {
                     failures += "${provider.label}：${outcome.message.take(150)}"
