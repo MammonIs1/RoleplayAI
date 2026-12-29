@@ -169,7 +169,11 @@ private fun renderParts(source: String, parts: List<RenderPart>, scope: ExprEval
             }
             is RenderPart.EachBlock -> when (val r = BlockDirective.resolveEach(part.itemsExpr, scope)) {
                 is BlockDirective.EachResolution.Items -> r.items.forEachIndexed { i, item ->
-                    CompositionLocalProvider(LocalExprScope provides ChildScope(scope, part.itemName, item, part.indexName, i)) {
+                    // N-5A-3：实例索引穿透——LocalEachInstance 注入（控件键含实例段，同节点多实例独立状态）
+                    CompositionLocalProvider(
+                        LocalExprScope provides ChildScope(scope, part.itemName, item, part.indexName, i),
+                        LocalEachInstance provides i,
+                    ) {
                         renderParts(source, part.body, ChildScope(scope, part.itemName, item, part.indexName, i))
                     }
                 }
@@ -212,12 +216,20 @@ val LocalMessageScope = compositionLocalOf<MessageScope?> { null }
  *  控件键结构派生优先（流式稳定）；空=未传（v1 过渡，controlKey 兼用 source 指纹）。 */
 val LocalBlockSeed = compositionLocalOf<String> { "" }
 
-/** 控件状态键（N-5A-2，specs/06 §3.2）：blockSeed 优先（结构派生，流式稳定）→ source 指纹（过渡）→ tag@start 兜底。
- *  局限如实登记（N-5A-3 解决）：#each 同节点多实例仍共享键（迭代索引穿透=下一子轮）；
- *  重复显式 id 歧义检测待 N-5A-2b（本批先落 blockSeed 优先，重复 id 行为不变）。 */
-private fun controlKey(source: String, blockSeed: String, c: ComponentNode): String = when {
-    blockSeed.isNotEmpty() -> "$blockSeed:${c.tag}@${c.start}"
-    else -> "${c.tag}@${c.start}:${source.hashCode()}"
+/** N-5A-3 · #each 实例索引 CompositionLocal（specs/06 §3.3）——EachBlock 渲染时注入迭代索引；
+ *  控件键含实例段（同节点多实例独立状态）；-1=不在 #each 内（无实例段）。 */
+val LocalEachInstance = compositionLocalOf<Int> { -1 }
+
+/** 控件状态键（N-5A-3，specs/06 §3.2/3.3）：blockSeed 优先（结构派生，流式稳定）→ source 指纹（过渡）→ tag@start 兜底。
+ *  #each 实例段：eachInstance≥0 时拼入（同节点多实例独立状态）；-1=不在 #each 内（无实例段）。
+ *  实例索引经参数传入（非 @Composable 属性读取——controlKey 非 @Composable 上下文）。
+ *  局限如实登记：重复显式 id 歧义检测待 N-5A-2b（本批先落实例身份，重复 id 行为不变）。 */
+private fun controlKey(source: String, blockSeed: String, eachInstance: Int, c: ComponentNode): String {
+    val instanceSeg = if (eachInstance >= 0) "@$eachInstance" else ""
+    return when {
+        blockSeed.isNotEmpty() -> "$blockSeed:${c.tag}@${c.start}$instanceSeg"
+        else -> "${c.tag}@${c.start}:${source.hashCode()}$instanceSeg"
+    }
 }
 
 @Composable
@@ -788,7 +800,7 @@ private fun renderButton(c: ComponentNode) {
 @Composable
 private fun renderCheckbox(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(source, LocalBlockSeed.current, c)
+    val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
     val label = staticText(c.attrs["label"])
     val initial = isTrueAttr(c.attrs["defaultChecked"]) || isTrueAttr(c.attrs["checked"])
     val checked = (scope?.current(key, initial) as? Boolean) ?: initial
@@ -810,7 +822,7 @@ private fun renderCheckbox(source: String, c: ComponentNode) {
 @Composable
 private fun renderInput(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(source, LocalBlockSeed.current, c)
+    val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
     val value = (scope?.current(key, initial) as? String) ?: initial
@@ -839,7 +851,7 @@ private fun renderInput(source: String, c: ComponentNode) {
 @Composable
 private fun renderTextarea(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(source, LocalBlockSeed.current, c)
+    val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
     val value = (scope?.current(key, initial) as? String) ?: initial
@@ -872,7 +884,7 @@ private fun renderTextarea(source: String, c: ComponentNode) {
 @Composable
 private fun renderSegmented(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(source, LocalBlockSeed.current, c)
+    val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
     val optionsRaw = (c.attrs["options"] as? JsxAttrValue.Expr)?.raw
     // AR-7 修复：evaluateExpression 返回 EvalOutcome——原实现直接 as? List 必失败=options 必落占位（该件从未可用）；
     // 解包 Ok.value 再类型判定（Err/不可解析→占位=诚实降级不变）
@@ -935,7 +947,7 @@ private fun renderSegmented(source: String, c: ComponentNode) {
 @Composable
 private fun renderSlider(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(source, LocalBlockSeed.current, c)
+    val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
     val min = staticText(c.attrs["min"])?.toDoubleOrNull() ?: 0.0
     val max = staticText(c.attrs["max"])?.toDoubleOrNull() ?: 100.0
     val step = staticText(c.attrs["step"])?.toDoubleOrNull()
