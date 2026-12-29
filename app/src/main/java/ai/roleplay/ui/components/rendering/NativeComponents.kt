@@ -63,16 +63,25 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URL
 import java.util.Base64
+import ai.roleplay.domain.rendering.BlockDirective
+import ai.roleplay.domain.rendering.ChildScope
 import ai.roleplay.domain.rendering.ComponentNode
 import ai.roleplay.domain.rendering.ComponentRegistry
 import ai.roleplay.domain.rendering.ComponentTreeBuilder
 import ai.roleplay.domain.rendering.ContentNode
+import ai.roleplay.domain.rendering.EmptyExprScope
+import ai.roleplay.domain.rendering.EvalOutcome
+import ai.roleplay.domain.rendering.ExprEvalScope
 import ai.roleplay.domain.rendering.JsxAttrValue
 import ai.roleplay.domain.rendering.JsxGrid
 import ai.roleplay.domain.rendering.JsxScanner
 import ai.roleplay.domain.rendering.JsxTableGridModel
+import ai.roleplay.domain.rendering.RenderPart
+import ai.roleplay.domain.rendering.evaluateExpression
 import ai.roleplay.domain.rendering.extractTableSpec
+import ai.roleplay.domain.rendering.fmt
 import ai.roleplay.domain.rendering.isTrueAttr
+import ai.roleplay.domain.rendering.parseExpression
 import ai.roleplay.ui.theme.RSpacing
 
 /**
@@ -93,13 +102,68 @@ fun NativeJsxBlock(
     source: String,
     modifier: Modifier = Modifier,
     citationLookup: ((String) -> CitationEntity?)? = null, // N-3b-2：引用校验入口（null=本界面未启用校验，照现状呈现）
+    exprScope: ExprEvalScope? = null, // N-4-1c：表达式求值作用域（null=EmptyExprScope 默认拒绝——{x} 字面量，与现状一致）
 ) {
     val tree = remember(source) {
         ComponentTreeBuilder.build(source, JsxScanner.scan(source, ComponentRegistry.classifier()))
     }
-    CompositionLocalProvider(LocalCitationLookup provides citationLookup) {
+    // N-4-1c：块指令静态配对（remember 级——结构确定性）；条件/迭代解析每组合成（scope 依赖）
+    val structure = remember(tree) { BlockDirective.process(tree.roots) }
+    val scope = exprScope ?: EmptyExprScope
+    CompositionLocalProvider(LocalCitationLookup provides citationLookup, LocalExprScope provides scope) {
         Column(modifier) {
-            tree.roots.forEach { renderContentNode(source, it) }
+            renderParts(source, structure, scope)
+        }
+    }
+}
+
+/**
+ * N-4-1c · RenderPart 树渲染（每组合成解析）：
+ * - Nodes → 常规节点（内联 Expr 经 LocalExprScope 求值：Ok=结果文本 / Err=字面量 {raw}）；
+ * - Degraded → 指令源文字面 + 子内容照常（诚实降级，不隐藏）；
+ * - IfBlock → resolveIf 选支（Selected=渲染该支 / None=不渲染 / Degrade=指令字面+全部子内容照常）；
+ * - EachBlock → resolveEach 迭代（ChildScope 注入 item/index 逐项渲染；Degrade=指令字面+body 一次照常）。
+ */
+@Composable
+private fun renderParts(source: String, parts: List<RenderPart>, scope: ExprEvalScope) {
+    parts.forEach { part ->
+        when (part) {
+            is RenderPart.Nodes -> part.nodes.forEach { renderContentNode(source, it) }
+            is RenderPart.Degraded -> {
+                Text(
+                    part.rawText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                renderParts(source, part.children, scope)
+            }
+            is RenderPart.IfBlock -> when (val r = BlockDirective.resolveIf(part.branches, scope)) {
+                is BlockDirective.IfResolution.Selected -> renderParts(source, part.branches[r.branchIndex].parts, scope)
+                BlockDirective.IfResolution.None -> {} // 无 truthy 且无 else → 不渲染（条件语义正常路径）
+                is BlockDirective.IfResolution.Degrade -> {
+                    Text(
+                        part.rawText,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    renderParts(source, part.branches.flatMap { it.parts }, scope)
+                }
+            }
+            is RenderPart.EachBlock -> when (val r = BlockDirective.resolveEach(part.itemsExpr, scope)) {
+                is BlockDirective.EachResolution.Items -> r.items.forEachIndexed { i, item ->
+                    CompositionLocalProvider(LocalExprScope provides ChildScope(scope, part.itemName, item, part.indexName, i)) {
+                        renderParts(source, part.body, ChildScope(scope, part.itemName, item, part.indexName, i))
+                    }
+                }
+                is BlockDirective.EachResolution.Degrade -> {
+                    Text(
+                        part.rawText,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    renderParts(source, part.body, scope)
+                }
+            }
         }
     }
 }
@@ -111,15 +175,33 @@ fun NativeJsxBlock(
  */
 val LocalCitationLookup = compositionLocalOf<((String) -> CitationEntity?)?> { null }
 
+/**
+ * N-4-1c · 表达式求值作用域 CompositionLocal——NativeJsxBlock 注入（exprScope ?: EmptyExprScope）；
+ * 内联 Expr 渲染与 {#each} 项作用域（ChildScope 逐层 provide）经此取值。
+ * 默认 EmptyExprScope=默认拒绝（标识符全未声明 → 字面量降级，行为与 N-4 前一致）。
+ * N-4-2 MessageScope 接入后：state 变更 → 重组 → 重求值（9.12 #4 闭环）。
+ */
+val LocalExprScope = compositionLocalOf<ExprEvalScope> { EmptyExprScope }
+
 @Composable
 private fun renderContentNode(source: String, node: ContentNode) {
     when (node) {
         is ContentNode.Text -> RichMarkdown(node.raw, Modifier.fillMaxWidth())
-        is ContentNode.Expr -> Text(
-            "{${node.raw}}",
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        is ContentNode.Expr -> {
+            // N-4-1c：表达式求值（默认拒绝作用域）——Ok=结果文本（纯文本呈现，不注入 Markdown=安全）；
+            // Err/解析失败=字面量 {raw}（现状回退，诚实降级）
+            val scope = LocalExprScope.current
+            val outcome = parseExpression(node.raw)?.let { evaluateExpression(it, scope) }
+            if (outcome is EvalOutcome.Ok) {
+                Text(fmt(outcome.value), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            } else {
+                Text(
+                    "{${node.raw}}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         is ContentNode.Component -> renderComponent(source, node.node)
     }
 }

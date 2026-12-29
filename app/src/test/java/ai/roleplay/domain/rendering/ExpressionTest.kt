@@ -166,4 +166,65 @@ class ExpressionTest {
     fun whitespaceTolerated() {
         assertEquals(5.0, eval("  2  +  3  "))
     }
+
+    // ---- N-4-1b：点路径引用（specs/05 §3.4，PART 11 绑定路径求值侧） ----
+
+    /** JSON 作用域夹具（bindings payload 黑盒透传形态）。 */
+    private fun jsonScope(json: String): ExprEvalScope = object : ExprEvalScope {
+        private val root = org.json.JSONObject(json)
+        override fun has(name: String) = name == "a" || name == "xs" || name == "n"
+        override fun get(name: String): Any? = when (name) {
+            "a" -> root.opt("a"); "xs" -> root.opt("xs"); "n" -> root.opt("n")
+            else -> null
+        }
+    }
+
+    @Test
+    fun pathFieldAccess() {
+        val scope = jsonScope("""{"a":{"b":42},"xs":[10,20,30],"n":null}""")
+        assertEquals(42, eval("a.b", scope))
+        assertEquals(43.0, eval("a.b + 1", scope)) // Number 宽容（JSON Int 与字面量同权）
+        assertEquals(20, eval("xs[1]", scope))
+        assertEquals(40.0, eval("xs[0] + xs[2]", scope))
+        assertNull(eval("n", scope)) // 显式 null 值（与未声明区分）
+    }
+
+    @Test
+    fun pathNestedChain() {
+        val scope = jsonScope("""{"a":{"xs":[{"v":"x"}]}}""")
+        assertEquals("x", eval("a.xs[0].v", scope))
+    }
+
+    @Test
+    fun pathFailuresAreHonest() {
+        val scope = jsonScope("""{"a":{"b":42},"xs":[10]}""")
+        // 缺失字段 / 越界下标 / 标量取段 → Err（不猜测不虚构——11.2 纪律）
+        assertTrue(err("a.missing", scope)?.contains("路径不存在") == true)
+        assertTrue(err("xs[5]", scope)?.contains("下标越界") == true)
+        assertTrue(err("a.b.c", scope)?.contains("路径类型不符") == true)
+        assertTrue(err("xs[0].x", scope)?.contains("路径类型不符") == true)
+        assertTrue(err("n.x", scope)?.contains("路径中断") == true)
+    }
+
+    @Test
+    fun mapAndListScopesSupported() {
+        // MessageScope 前瞻形态（Map/List）
+        val mapScope = object : ExprEvalScope {
+            override fun has(name: String) = name == "a"
+            override fun get(name: String): Any? = mapOf("b" to 7.0)
+        }
+        assertEquals(7.0, eval("a.b", mapScope))
+        val listScope = object : ExprEvalScope {
+            override fun has(name: String) = name == "xs"
+            override fun get(name: String): Any? = listOf(1.0, 2.0)
+        }
+        assertEquals(2.0, eval("xs[1]", listScope))
+    }
+
+    @Test
+    fun dynamicIndexRejected() {
+        // 动态下标/字符串下标 → 解析失败 → 字面量降级（11.2「不允许动态计算数组索引」）
+        assertNull(parseExpression("xs[0+1]"))
+        assertNull(parseExpression("""xs["a"]"""))
+    }
 }

@@ -79,7 +79,32 @@ private fun lex(src: String): List<Tok> {
                 val sb = StringBuilder()
                 while (i < n && (src[i].isLetterOrDigit() || src[i] == '_' || src[i] == '$')) { sb.append(src[i]); i++ }
                 val w = sb.toString()
-                out += if (w == "true" || w == "false" || w == "null") Tok.Keyword(w) else Tok.Ident(w)
+                if (w == "true" || w == "false" || w == "null") {
+                    out += Tok.Keyword(w)
+                } else {
+                    // N-4-1b：路径段延伸（.field / [常量整数下标]）——动态拼接/动态下标/字符串下标
+                    // 不匹配常量形态 → 不延伸（留解析器报错 → 字面量降级，11.2「不允许动态拼接」）
+                    val path = StringBuilder(w)
+                    while (i < n) {
+                        when {
+                            src[i] == '.' && i + 1 < n && (src[i + 1].isLetter() || src[i + 1] == '_' || src[i + 1] == '$') -> {
+                                path.append('.')
+                                i++
+                                while (i < n && (src[i].isLetterOrDigit() || src[i] == '_' || src[i] == '$')) { path.append(src[i]); i++ }
+                            }
+                            src[i] == '[' -> {
+                                var j = i + 1
+                                while (j < n && src[j].isDigit()) j++
+                                if (j > i + 1 && j < n && src[j] == ']') {
+                                    path.append(src, i, j + 1) // append(s, start, end)：end=绝对索引（exclusive）
+                                    i = j + 1
+                                } else break // 非「[常量整数]」形态 → 停止延伸
+                            }
+                            else -> break
+                        }
+                    }
+                    out += Tok.Ident(path.toString())
+                }
             }
             at("===") || at("!==") -> { out += Tok.Op(if (at("===")) "===" else "!=="); i += 3 }
             at("==") || at("!=") || at("<=") || at(">=") || at("&&") || at("||") -> {
@@ -220,6 +245,12 @@ interface ExprEvalScope {
     fun get(name: String): Any?
 }
 
+/** 空作用域（默认拒绝基线）：一切标识符未声明 → 字面量降级（N-4-1c 接线默认态，行为与现状一致）。 */
+object EmptyExprScope : ExprEvalScope {
+    override fun has(name: String) = false
+    override fun get(name: String): Any? = null
+}
+
 sealed class EvalOutcome {
     data class Ok(val value: Any?) : EvalOutcome()
     data class Err(val reason: String) : EvalOutcome()
@@ -236,20 +267,77 @@ private fun truthy(v: Any?): Boolean = when (v) {
     else -> true
 }
 
-/** 类型相等（== 语义子集：无隐式转换——{1=="1"}=false，文档化差异）。 */
+/** 类型相等（== 语义子集：无隐式转换——{1=="1"}=false，文档化差异；Number 间按数值相等）。 */
 private fun jsEquals(a: Any?, b: Any?): Boolean = when {
     a == null && b == null -> true
     a == null || b == null -> false
-    a is Double && b is Double -> a == b
+    a is Number && b is Number -> a.toDouble() == b.toDouble()
     a is String && b is String -> a == b
     a is Boolean && b is Boolean -> a == b
     else -> false // 跨类型=不相等（子集简化）
 }
 
 private fun toDouble(v: Any?, ctx: String): Double = when (v) {
-    is Double -> v
+    is Number -> v.toDouble() // N-4-1b：Number 宽容（bindings JSON Integer/Long 与字面量 Double 同权）
     else -> throw EvalException("$ctx 非数值：$v")
 }
+
+/**
+ * N-4-1b · 路径解析（specs/05 §3.4，PART 11 绑定路径引用的求值侧）：
+ * 根=首段（默认拒绝：未注入即失败）；段遍历 .field（JSONObject/Map）与 [常量下标]（JSONArray/List）；
+ * 缺失字段/越界下标/标量取段/跨类型 → Err（诚实降级字面量，不猜测不虚构——11.2 纪律）。
+ * 支持值形态：org.json.JSONObject/JSONArray（bindings payload 黑盒透传）+ Map/List（MessageScope 前瞻）。
+ */
+private fun resolvePath(path: String, scope: ExprEvalScope): Any? {
+    val rootEnd = path.indexOfFirst { it == '.' || it == '[' }
+    val root = if (rootEnd < 0) path else path.substring(0, rootEnd)
+    if (!scope.has(root)) throw EvalException("未声明标识符：$root（默认拒绝）")
+    var cur: Any? = norm(scope.get(root))
+    if (rootEnd < 0) return cur
+    var i = rootEnd
+    while (i < path.length) {
+        when (path[i]) {
+            '.' -> {
+                i++
+                val segStart = i
+                while (i < path.length && path[i] != '.' && path[i] != '[') i++
+                val seg = path.substring(segStart, i)
+                cur = norm(
+                    when (cur) {
+                        is org.json.JSONObject ->
+                            if (cur.has(seg)) cur.opt(seg) else throw EvalException("路径不存在：$root.$seg")
+                        is Map<*, *> ->
+                            if (cur.containsKey(seg)) cur[seg] else throw EvalException("路径不存在：$root.$seg")
+                        null -> throw EvalException("路径中断（null）：$root")
+                        else -> throw EvalException("路径类型不符（标量/数组取字段）：$root")
+                    },
+                )
+            }
+            '[' -> {
+                val close = path.indexOf(']', i)
+                if (close < 0) throw EvalException("畸形下标：$path")
+                val idx = path.substring(i + 1, close).toIntOrNull()
+                    ?: throw EvalException("非常量下标（子集不支持动态下标）：${path.substring(i + 1, close)}")
+                cur = norm(
+                    when (cur) {
+                        is org.json.JSONArray ->
+                            if (idx in 0 until cur.length()) cur.opt(idx) else throw EvalException("下标越界：$idx")
+                        is List<*> ->
+                            if (idx in cur.indices) cur[idx] else throw EvalException("下标越界：$idx")
+                        null -> throw EvalException("路径中断（null）：$root")
+                        else -> throw EvalException("路径类型不符（标量/对象取索引）：$root")
+                    },
+                )
+                i = close + 1
+            }
+            else -> throw EvalException("畸形路径：$path")
+        }
+    }
+    return cur
+}
+
+/** JSON null 哨兵归一：org.json 的 JSONObject.NULL → Kotlin null（bindings 显式 null=诚实 null 值）。 */
+private fun norm(v: Any?): Any? = if (v === org.json.JSONObject.NULL) null else v
 
 /** 求值入口：AST+作用域 → Ok/Err（Err=调用方降级字面量，诚实不虚构）。 */
 fun evaluateExpression(node: ExprNode, scope: ExprEvalScope): EvalOutcome = try {
@@ -263,10 +351,7 @@ private fun ev(node: ExprNode, scope: ExprEvalScope): Any? = when (node) {
     is ExprNode.StringLit -> node.v
     is ExprNode.BoolLit -> node.v
     ExprNode.NullLit -> null
-    is ExprNode.Ident -> {
-        if (!scope.has(node.name)) throw EvalException("未声明标识符：${node.name}（默认拒绝）")
-        scope.get(node.name)
-    }
+    is ExprNode.Ident -> resolvePath(node.name, scope)
     is ExprNode.Unary -> when (node.op) {
         "!" -> !truthy(ev(node.operand, scope))
         else -> -toDouble(ev(node.operand, scope), "一元负号")
@@ -312,11 +397,14 @@ private fun compare(op: String, l: Any?, r: Any?): Boolean {
     throw EvalException("比较类型不匹配（子集不跨类型）：$l $op $r")
 }
 
-/** 值→显示文本（拼接/错误消息用；整数去 .0）。 */
-private fun fmt(v: Any?): String = when (v) {
+/** 值→显示文本（拼接/错误消息/表达式结果渲染用；整数去 .0）。internal=渲染层共享。 */
+internal fun fmt(v: Any?): String = when (v) {
     null -> "null"
     is Boolean -> v.toString()
-    is Double -> if (v == v.toLong().toDouble() && kotlin.math.abs(v) < 1e15) v.toLong().toString() else v.toString()
+    is Number -> {
+        val d = v.toDouble()
+        if (d == d.toLong().toDouble() && kotlin.math.abs(d) < 1e15) d.toLong().toString() else d.toString()
+    }
     is String -> v
     else -> v.toString()
 }
