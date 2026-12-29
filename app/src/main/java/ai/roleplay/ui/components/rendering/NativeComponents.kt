@@ -127,6 +127,7 @@ fun NativeJsxBlock(
         LocalCitationLookup provides citationLookup,
         LocalExprScope provides scope,
         LocalMessageScope provides messageScope,
+        LocalBlockSeed provides blockSeed, // N-5A-2：块身份 seed 下发（控件键结构派生，specs/06 §3.1/3.2）
     ) {
         Column(modifier) {
             renderParts(source, structure, scope)
@@ -207,11 +208,17 @@ val LocalExprScope = compositionLocalOf<ExprEvalScope> { EmptyExprScope }
  */
 val LocalMessageScope = compositionLocalOf<MessageScope?> { null }
 
-/** 控件状态键：id 属性优先，否则 {tag}@{start}:{source指纹} 派生（v1 派生，N-5 身份层正式化）。
- * AR-8 修复：派生键加 source 指纹——区分不同 JSX 分段（同消息多段）的同 tag@start 控件；
- * 诚实局限（登记）：#each 同节点多实例仍共享键（需迭代索引穿透渲染路径=N-5 身份层工作）。 */
-private fun controlKey(source: String, c: ComponentNode): String =
-    staticText(c.attrs["id"]) ?: "${c.tag}@${c.start}:${source.hashCode()}"
+/** N-5A-2 · 块身份 seed CompositionLocal——NativeJsxBlock 注入 blockSeed（specs/06 §3.1）；
+ *  控件键结构派生优先（流式稳定）；空=未传（v1 过渡，controlKey 兼用 source 指纹）。 */
+val LocalBlockSeed = compositionLocalOf<String> { "" }
+
+/** 控件状态键（N-5A-2，specs/06 §3.2）：blockSeed 优先（结构派生，流式稳定）→ source 指纹（过渡）→ tag@start 兜底。
+ *  局限如实登记（N-5A-3 解决）：#each 同节点多实例仍共享键（迭代索引穿透=下一子轮）；
+ *  重复显式 id 歧义检测待 N-5A-2b（本批先落 blockSeed 优先，重复 id 行为不变）。 */
+private fun controlKey(source: String, blockSeed: String, c: ComponentNode): String = when {
+    blockSeed.isNotEmpty() -> "$blockSeed:${c.tag}@${c.start}"
+    else -> "${c.tag}@${c.start}:${source.hashCode()}"
+}
 
 @Composable
 private fun renderContentNode(source: String, node: ContentNode) {
@@ -781,7 +788,7 @@ private fun renderButton(c: ComponentNode) {
 @Composable
 private fun renderCheckbox(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(source, c)
+    val key = controlKey(source, LocalBlockSeed.current, c)
     val label = staticText(c.attrs["label"])
     val initial = isTrueAttr(c.attrs["defaultChecked"]) || isTrueAttr(c.attrs["checked"])
     val checked = (scope?.current(key, initial) as? Boolean) ?: initial
@@ -803,7 +810,7 @@ private fun renderCheckbox(source: String, c: ComponentNode) {
 @Composable
 private fun renderInput(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(source, c)
+    val key = controlKey(source, LocalBlockSeed.current, c)
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
     val value = (scope?.current(key, initial) as? String) ?: initial
@@ -832,7 +839,7 @@ private fun renderInput(source: String, c: ComponentNode) {
 @Composable
 private fun renderTextarea(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(source, c)
+    val key = controlKey(source, LocalBlockSeed.current, c)
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
     val value = (scope?.current(key, initial) as? String) ?: initial
@@ -865,7 +872,7 @@ private fun renderTextarea(source: String, c: ComponentNode) {
 @Composable
 private fun renderSegmented(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(source, c)
+    val key = controlKey(source, LocalBlockSeed.current, c)
     val optionsRaw = (c.attrs["options"] as? JsxAttrValue.Expr)?.raw
     // AR-7 修复：evaluateExpression 返回 EvalOutcome——原实现直接 as? List 必失败=options 必落占位（该件从未可用）；
     // 解包 Ok.value 再类型判定（Err/不可解析→占位=诚实降级不变）
@@ -928,7 +935,7 @@ private fun renderSegmented(source: String, c: ComponentNode) {
 @Composable
 private fun renderSlider(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(source, c)
+    val key = controlKey(source, LocalBlockSeed.current, c)
     val min = staticText(c.attrs["min"])?.toDoubleOrNull() ?: 0.0
     val max = staticText(c.attrs["max"])?.toDoubleOrNull() ?: 100.0
     val step = staticText(c.attrs["step"])?.toDoubleOrNull()
