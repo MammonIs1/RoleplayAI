@@ -100,6 +100,12 @@
 3. 等天衡 ty5e0j 正式审查结论（N-1a 预读已过，问题随报随修）；协作室成员资格待负责人恢复
 4. W2 batch-2（approvals/artifacts 表）随 W2 中后期按需；N-3（图片组+引用）/N-4（表达式+交互）按 A3 盘点排期；U 系列 UX 随 UI 批次
 
+### N-3 预研结论（2026-12-29 08:05，天枢只读核查）
+
+- **Coil 不需要**：RichImage（RichMarkdown.kt L234）已具备完整图片管线——data:image/base64 + http/https（HttpURLConnection 8s/15s 超时）+ file/沙箱路径（UriGuard W0-13 双收口）三来源 + decodeSampled 降采样 + 失败态可见反馈 + 长按保存/点按打开。N-3a（async-image 静态 src/alt/fallback 渲染）应**复用/抽取该模式**，避免新依赖（aarch64/proot 构建链脆弱，依赖谨慎史一致）。
+- N-3a 待办：注册表纳入 async-image（PART 8 未注册）+ Schema（src/alt/fallback/fit；src 与 query/ref 互斥校验）+ 渲染器（抽取 RichImage 加载逻辑为共享组件）。N-3b（query/ref 接工具与绑定层）照 A3 排期。
+- **安全观察项（登记不修）**：RichImage 的 http URL 加载无 SSRF 防护（消息内模型可控 URL——既有行为）；async-image src 设计时考虑 SsrfGuard（W0-07 已有）或维持与消息图片同等信任模型——N-3 设计决策点。
+
 ## ⚠️ 缺口登记（宪章 §11.8）
 
 - **四份并行方报告未落盘**：agent-platform / native-render / phase2-gap / chatgpt-app——台账引用的细节设计（数据契约草案/六层管线/18 表设计）已失；台账结论（N/A/U 系列）可用。用户 GPT 会话若存请补发；否则 W1 波次主代理重建。
