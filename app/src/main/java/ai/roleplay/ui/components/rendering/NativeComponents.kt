@@ -437,9 +437,10 @@ private fun renderAsyncImage(c: ComponentNode) {
                 )
             }
         } else {
-            // query 来源（N-3b-3 工具层图片搜索）：诚实占位，不伪造图片（PART 8 硬约束：不得虚构/包装）
+            // query 来源：渲染器不做运行时 IO（诚实边界）——N-3b-3 后模型侧路径=image_search 工具
+            // （结果登记 citations kind=image）→ 模型经 ref/src 引用；占位如实引导，不伪造图片（PART 8）
             Text(
-                fallback ?: "〔图片来源（query）暂未支持——async-image N-3b-3〕",
+                fallback ?: "〔图片来源（query）：请让模型调用 image_search 工具后以 ref/src 引用〕",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

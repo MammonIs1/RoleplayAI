@@ -69,6 +69,10 @@ class AppContainer(val context: Context) {
                 ai.roleplay.domain.tools.BuiltinSearchProvider(httpGet = { url -> webFetcher.downloadHtml(url) }),
             ),
             webFetcher = { url -> webFetcher.fetch(url) },
+            // N-3b-3：内置图片搜索（Bing 兜底恒可用——零配置图片搜索；SSRF/2MB/超时防护经 downloadHtml 全在位）
+            imageProviders = listOf(
+                ai.roleplay.domain.tools.BuiltinImageSearchProvider(httpGet = { url -> webFetcher.downloadHtml(url) }),
+            ),
         )
     }
     val characterDao by lazy { database.characterDao() }

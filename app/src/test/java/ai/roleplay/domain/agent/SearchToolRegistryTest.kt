@@ -2,6 +2,9 @@ package ai.roleplay.domain.agent
 
 import ai.roleplay.data.db.entity.ToolServiceEntity
 import ai.roleplay.domain.runtime.ToolCallRequest
+import ai.roleplay.domain.tools.ImageSearchOutcome
+import ai.roleplay.domain.tools.ImageSearchProvider
+import ai.roleplay.domain.tools.ImageSearchResult
 import ai.roleplay.domain.tools.SearchOutcome
 import ai.roleplay.domain.tools.SearchProvider
 import ai.roleplay.domain.tools.SearchProviderKind
@@ -265,6 +268,104 @@ class SearchToolRegistryTest {
     fun webSearchNoRefWithoutRunContext() = runBlocking {
         val reg = registry(FakeProvider("p1"))
         val tr = reg.execute(search()) // 无 runId/stepId（手动注入场景）
+        assertFalse(tr.isError)
+        assertFalse("无 run 上下文 → 不内嵌 ref（不虚构）", tr.content.contains("[ref:"))
+    }
+
+    // ---- N-3b-3：image_search 工具路由（specs/04 §3.3） ----
+
+    /** 可编程图片提供方 fake。 */
+    private class FakeImageProvider(
+        override val id: String = "fake-img",
+        override val label: String = "FakeImage",
+        override val available: Boolean = true,
+        private val outcome: ImageSearchOutcome = ImageSearchOutcome.Success(
+            listOf(ImageSearchResult("https://img.example/a.jpg", "https://page.example", "图A", "描述A")), 0,
+        ),
+        private val boom: Exception? = null,
+    ) : ImageSearchProvider {
+        var calls = 0
+        override suspend fun search(query: String, maxResults: Int): ImageSearchOutcome {
+            calls++
+            boom?.let { throw it }
+            return outcome
+        }
+    }
+
+    private fun imageRegistry(vararg providers: ImageSearchProvider) =
+        SearchToolRegistry(emptyList(), okFetch, imageProviders = providers.toList())
+
+    private fun imageCall(args: String = """{"query":"猫","count":3}""", runId: String? = "run-img123", stepId: String? = "step-img456") =
+        ToolCallRequest("i1", "image_search", args, runId = runId, stepId = stepId)
+
+    @Test
+    fun imageSearchSuccessFormatsAndRegisters() = runBlocking {
+        val reg = imageRegistry(FakeImageProvider())
+        assertTrue("提供方存在才声明工具", reg.definitions().any { it.name == "image_search" })
+        val tr = reg.execute(imageCall())
+        assertFalse(tr.isError)
+        assertTrue(tr.content.contains("图片搜索结果（1 张"))
+        assertTrue(tr.content.contains("https://img.example/a.jpg"))
+        assertTrue(tr.content.contains("源页：https://page.example"))
+        // ref 内嵌（image 派生：run-img123→run-img1，step-img456→step-img）
+        assertTrue("ref 内嵌", tr.content.contains("[ref:image-run-img1-step-img-0]"))
+        // resourcesJson kind=image（登记钩子 → citations+bindings）
+        val arr = org.json.JSONArray(tr.resourcesJson!!)
+        assertEquals(1, arr.length())
+        val item = arr.getJSONObject(0)
+        assertEquals("image", item.optString("kind"))
+        assertEquals("https://img.example/a.jpg", item.optString("uri"))
+        assertEquals("图A", item.optString("name"))
+    }
+
+    @Test
+    fun imageSearchFallsBackToNextProvider() = runBlocking {
+        val failing = FakeImageProvider(id = "f", label = "Failing", outcome = ImageSearchOutcome.Failure("服务挂了"))
+        val ok = FakeImageProvider(id = "o", label = "OkImg")
+        val tr = imageRegistry(failing, ok).execute(imageCall())
+        assertFalse(tr.isError)
+        assertEquals("降级到第二提供方", 1, ok.calls)
+        assertTrue(tr.content.contains("via OkImg"))
+    }
+
+    @Test
+    fun imageSearchProviderExceptionFallsBack() = runBlocking {
+        val boom = FakeImageProvider(id = "b", label = "Boom", boom = IllegalStateException("炸了"))
+        val ok = FakeImageProvider(id = "o", label = "OkImg")
+        val tr = imageRegistry(boom, ok).execute(imageCall())
+        assertFalse(tr.isError)
+        assertTrue(tr.content.contains("via OkImg"))
+    }
+
+    @Test
+    fun imageSearchNoProvidersDeclaredOrErrors() = runBlocking {
+        val reg = imageRegistry() // 空提供方
+        assertFalse("无提供方 → 不声明工具（诚实）", reg.definitions().any { it.name == "image_search" })
+        val tr = reg.execute(imageCall())
+        assertTrue(tr.isError)
+        assertTrue(tr.content.contains("无可用图片搜索方式"))
+    }
+
+    @Test
+    fun imageSearchMissingQueryErrors() = runBlocking {
+        val reg = imageRegistry(FakeImageProvider())
+        val tr = reg.execute(imageCall("""{}"""))
+        assertTrue(tr.isError)
+        assertTrue(tr.content.contains("缺少 query"))
+    }
+
+    @Test
+    fun imageSearchEmptyResultsHonestMessage() = runBlocking {
+        val reg = imageRegistry(FakeImageProvider(outcome = ImageSearchOutcome.Success(emptyList(), 0)))
+        val tr = reg.execute(imageCall())
+        assertFalse(tr.isError)
+        assertTrue(tr.content.contains("未找到相关图片"))
+        assertNull("空结果 → resourcesJson null", tr.resourcesJson)
+    }
+
+    @Test
+    fun imageSearchNoRefWithoutRunContext() = runBlocking {
+        val tr = imageRegistry(FakeImageProvider()).execute(imageCall(runId = null, stepId = null))
         assertFalse(tr.isError)
         assertFalse("无 run 上下文 → 不内嵌 ref（不虚构）", tr.content.contains("[ref:"))
     }
