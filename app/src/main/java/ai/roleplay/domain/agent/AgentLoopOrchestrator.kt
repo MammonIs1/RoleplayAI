@@ -57,6 +57,9 @@ class AgentLoopOrchestrator(
     private val toolRegistry: ToolRegistry? = null,
     /** N-3b-1：引用/绑定登记钩子（null=不登记，行为不变；登记失败 runCatching 不影响主流程）。 */
     private val citationRegistry: CitationRegistry? = null,
+    /** AR-5 修复：输入快照减敏（默认 true——对齐 W0-05b prompt_builds 减敏政策：system 角色卡/记忆/知识
+     * 全文默认不落 run/step 快照；false=take(2000) 预览原样（诊断开关 diagKeepFullPrompts 承接））。 */
+    private val redactSnapshots: Boolean = true,
     private val idGen: () -> String = { UUID.randomUUID().toString() },
     private val clock: () -> Long = System::currentTimeMillis,
     /** onDelta 节流间隔（ms）——与 VM 100ms flush 节奏同语义；同步循环内按时间驱动 tick。 */
@@ -228,11 +231,14 @@ class AgentLoopOrchestrator(
         return arr.toString()
     }
 
-    /** 输入快照（checkpointer 恢复素材）：role+content 截断预览（防快照膨胀）。 */
+    /** 输入快照（checkpointer 恢复素材）：role+content 预览。
+     * AR-5 修复：redactSnapshots 默认 true=内容位存减敏标记（对齐 W0-05b prompt_builds 减敏政策——
+     * system 角色卡/记忆/知识全文不得旁路进入 run/step 快照）；false=take(2000) 预览（诊断选项承接）。 */
     private fun snapshotJson(messages: List<ChatMessage>): String {
         val arr = JSONArray()
         messages.forEach { m ->
-            arr.put(JSONObject().put("role", m.role).put("content", m.content.take(2000)))
+            val content = if (redactSnapshots) "[redacted:${m.content.length}]" else m.content.take(2000)
+            arr.put(JSONObject().put("role", m.role).put("content", content))
         }
         return arr.toString()
     }

@@ -30,7 +30,9 @@ class FakeRegistryDao : RegistryDao {
         bindings += entity
     }
 
-    override fun getBinding(refName: String): BindingEntity? = bindings.firstOrNull { it.refName == refName }
+    override fun getBinding(refName: String, cid: String?): BindingEntity? =
+        bindings.filter { it.refName == refName && (if (cid == null) it.conversationId == null else it.conversationId == cid) }
+            .minByOrNull { it.createdAt } // 镜像 SQL ORDER BY createdAt ASC LIMIT 1
 
     override fun bindingsOfRun(runId: String): List<BindingEntity> =
         bindings.filter { it.runId == runId }.sortedBy { it.createdAt }

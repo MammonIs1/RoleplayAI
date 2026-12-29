@@ -105,9 +105,24 @@ data class ModelOption(val id: String, val title: String, val providerName: Stri
 class ChatViewModel(private val container: AppContainer, private val conversationId: String) : ViewModel() {
 
     // N-4-2：消息作用域状态容器（VM 持有——滚出组合不丢状态；get-or-create）
+    // AR-8 修复：键含 versionId——切换版本/编辑消息不复用旧版本控件状态
     private val messageScopes = mutableMapOf<String, ai.roleplay.ui.components.rendering.MessageScope>()
-    fun messageScopeFor(messageId: String): ai.roleplay.ui.components.rendering.MessageScope =
-        messageScopes.getOrPut(messageId) { ai.roleplay.ui.components.rendering.MessageScope() }
+    fun messageScopeFor(messageId: String, versionId: String = ""): ai.roleplay.ui.components.rendering.MessageScope =
+        messageScopes.getOrPut("$messageId:${versionId}") { ai.roleplay.ui.components.rendering.MessageScope() }
+
+    // AR-2 修复：引用查询缓存——原实现组合期同步调用 citationRegistry::lookupCitation（Room DAO），
+    // 主线程查询异常被 runCatching 吞没=引用全部误判缺失（N-3b-2 校验闭环实际失效）。
+    // 现：VM 在 IO 按会话预载（refresh() 每 agent 轮后调用→活登记即见），组合期纯 map 读取（零 DB 访问）。
+    private val citationCache = java.util.concurrent.ConcurrentHashMap<String, ai.roleplay.data.db.entity.CitationEntity>()
+    private suspend fun refreshCitationCache() {
+        runCatching {
+            val list = withContext(Dispatchers.IO) { container.registryDao.citationsOfConversation(conversationId, 500) }
+            citationCache.clear()
+            list.forEach { citationCache[it.id] = it }
+        }
+    }
+    /** 组合期纯读查询（AR-2：无主线程 DB 访问；缓存缺失=诚实缺失态）。 */
+    fun citationLookup(id: String): ai.roleplay.data.db.entity.CitationEntity? = citationCache[id]
     private val _messages = MutableStateFlow<List<ChatUiMessage>>(emptyList())
     val messages = _messages.asStateFlow()
     private val _title = MutableStateFlow("会话"); val title = _title.asStateFlow()
@@ -228,6 +243,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     row.speakerId?.let { _characterNames.value[it] }, meta?.optBoolean("partial", false) ?: false, reasoning, statsLine,
                     row.messageId, row.position, row.versionId, row.versionCount, row.createdAt ?: 0, speakerId = row.speakerId, locked = row.locked)
             }
+            refreshCitationCache() // AR-2 修复：引用缓存预载（refresh() 每 agent 轮后调用→活登记即见）
             loadStatsLine()
             val active = conv?.activeBranchId
             _branches.value = container.messageStore.branchesOf(conversationId).map { b -> BranchUi(b.id, b.name.ifBlank { if (b.isMain) "主线" else "分支" }, b.isMain, b.id == active) }
@@ -1082,6 +1098,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                                 },
                                 toolRegistry = container.searchToolRegistry,
                                 citationRegistry = container.citationRegistry, // N-3b-1：资源登记钩子
+                                redactSnapshots = !runCatching { container.appSettings.diagKeepFullPrompts }.getOrDefault(false), // AR-5：快照减敏随诊断开关
                             )
                             val lr = orch.runTurn(
                                 conversationId = conversationId, agentId = turn.agent.id,
@@ -1503,8 +1520,8 @@ fun ChatScreen(
                         onCopy = { clipboard.setText(AnnotatedString(msg.content)) },
                         onContinue = if (!msg.isUser) ({ vm.continueGeneration(msg.messageId) }) else null,
                         onOpenCanvas = if (!msg.isUser) ({ onOpenCanvas(msg.messageId) }) else null,
-                        citationLookup = container.citationRegistry::lookupCitation, // N-3b-2：引用校验接线
-                        messageScope = vm.messageScopeFor(msg.messageId), // N-4-2：消息作用域状态（控件受控接线；VM 持有滚出组合不丢）
+                        citationLookup = vm::citationLookup, // AR-2 修复：VM 缓存纯读（原主线程 Room 查询+吞异常=引用全误判缺失）
+                        messageScope = vm.messageScopeFor(msg.messageId, msg.versionId), // N-4-2+AR-8 修复：消息作用域状态（版本隔离）
                         avatarUri = msg.speakerId?.let { characterAvatars[it] },
                         posRecorder = { id, y, h -> bubblePos[id] = y to h },
                         highlighted = msg.id == highlightedMsgId,
@@ -1524,7 +1541,7 @@ fun ChatScreen(
                 // P1-2：TTFT 期间（内容为空字符串）也立即显示「生成中…」气泡。
                 if (streamingVisible) {
                     // 批次1：流式气泡带真实说话人身份（消除「智能体」→角色名跳变）。
-                    item(key = "streaming") { Bubble(ChatUiMessage("streaming", streamingContent ?: "", false, SpeakerType.AGENT, speakerName = streamingSpeaker, partial = true, reasoning = streamingReasoning?.ifEmpty { null }), reasoningDurationMs = reasoningDurMs, avatarUri = streamingSpeakerId?.let { characterAvatars[it] }, citationLookup = container.citationRegistry::lookupCitation) {} }
+                    item(key = "streaming") { Bubble(ChatUiMessage("streaming", streamingContent ?: "", false, SpeakerType.AGENT, speakerName = streamingSpeaker, partial = true, reasoning = streamingReasoning?.ifEmpty { null }), reasoningDurationMs = reasoningDurMs, avatarUri = streamingSpeakerId?.let { characterAvatars[it] }, citationLookup = vm::citationLookup) {} }
                 }
                 // P1-10：群聊/对抗回合进度占位。
                 if (runningAgents && speaking != null) {

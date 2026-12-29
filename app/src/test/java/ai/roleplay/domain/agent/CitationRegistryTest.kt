@@ -119,9 +119,21 @@ class CitationRegistryTest {
         assertNotNull(reg.lookupCitation("url-run1-step1-0"))
         assertNotNull(reg.lookupCitation("url-run1-step1-1"))
         assertNull(reg.lookupCitation("no-such-id"))
-        // binding lookup：声明表查询（N-4 入口）
-        assertNotNull(reg.lookupBinding("turn1websearch0"))
-        assertNull(reg.lookupBinding("turn9-nope"))
+        // binding lookup：声明表查询（N-4 入口；AR-6：会话作用域）
+        assertNotNull(reg.lookupBinding("turn1websearch0", "conv1"))
+        assertNull(reg.lookupBinding("turn9-nope", "conv1"))
+    }
+
+    @Test
+    fun bindingLookupScopedByConversation() {
+        // AR-6 回归：同 refName 跨会话同构再生——查询命中本会话，不串绑
+        val f = fake()
+        val reg = registry(f)
+        reg.register("c1", "rA", "sA", "web_search", 1, resources)
+        reg.register("c2", "rB", "sB", "web_search", 1, resources)
+        assertEquals("b-turn1websearch0-sA", reg.lookupBinding("turn1websearch0", "c1")?.id)
+        assertEquals("b-turn1websearch0-sB", reg.lookupBinding("turn1websearch0", "c2")?.id) // 命中 c2 自己的登记
+        assertNull(reg.lookupBinding("turn1websearch0", "c3")) // 未登记会话 → 缺失
     }
 
     @Test

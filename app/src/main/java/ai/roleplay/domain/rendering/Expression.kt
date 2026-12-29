@@ -405,12 +405,19 @@ private fun ev(node: ExprNode, scope: ExprEvalScope): Any? = when (node) {
 }
 
 private fun binary(node: ExprNode.Binary, scope: ExprEvalScope): Any? {
+    // AR-12 修复：&&/|| 短路（JS 语义）——右操作数仅在需要时求值；
+    // 原实现先求两边再判定 = `false && missing` 会 Err 而非 false（契约违例，Astra 独立审查登记）
+    if (node.op == "&&") {
+        val l = ev(node.l, scope)
+        return if (!truthy(l)) l else ev(node.r, scope) // 返回操作数（JS 语义，非布尔）
+    }
+    if (node.op == "||") {
+        val l = ev(node.l, scope)
+        return if (truthy(l)) l else ev(node.r, scope) // 返回操作数（JS 语义，非布尔）
+    }
     val l = ev(node.l, scope)
     val r = ev(node.r, scope)
     return when (node.op) {
-        // &&/|| 返回操作数（JS 语义，非布尔）
-        "&&" -> if (!truthy(l)) l else r
-        "||" -> if (truthy(l)) l else r
         "+" -> if (l is String || r is String) "${fmt(l)}${fmt(r)}" else toDouble(l, "+ 左") + toDouble(r, "+ 右")
         "-" -> toDouble(l, "- 左") - toDouble(r, "- 右")
         "*" -> toDouble(l, "* 左") * toDouble(r, "* 右")

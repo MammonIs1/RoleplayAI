@@ -1,6 +1,8 @@
 package ai.roleplay.domain.rendering
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -268,5 +270,22 @@ class ExpressionTest {
     fun literalIndexNotSupportedV1() {
         // v1 边界（如实登记）：字面量后直接下标（["a","b"][0]）不支持——下标访问仅限标识符路径
         assertNull(parseExpression("""["a","b"][0]"""))
+    }
+
+    // ---- AR-12：&&/|| 短路契约（JS 语义——右操作数仅在需要时求值；Astra 独立审查登记） ----
+
+    @Test
+    fun logicalShortCircuitContract() {
+        // false && missing = false（右操作数不求值——缺失标识符不致 Err）
+        assertEquals(false, eval("false && missing"))
+        // true || missing = true（右操作数不求值）
+        assertEquals(true, eval("true || missing"))
+        // false || missing = 仍 Err（右操作数需要——诚实失败，字面量降级）
+        assertNotNull(err("false || missing"))
+        // 操作数返回语义保留：true && 42 = 42 / false || "x" = "x"
+        assertEquals(42.0, eval("true && 42"))
+        assertEquals("x", eval("""false || "x""""))
+        // 短路链：false && missing || true = true
+        assertEquals(true, eval("false && missing || true"))
     }
 }

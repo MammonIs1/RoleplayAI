@@ -244,22 +244,8 @@ private fun RichImage(model: MarkdownComponentModel) {
     LaunchedEffect(url) {
         withContext(Dispatchers.IO) {
             runCatching<android.graphics.Bitmap?> {
-                val bytes: ByteArray? = when {
-                    url.startsWith("data:image") -> Base64.getMimeDecoder().decode(url.substringAfter("base64,"))
-                    url.startsWith("http") -> {
-                        // N-3b-2：SSRF 校验收口（specs/04 §3.4——消息内图片既有 http 无防护缺口一并关闭；
-                        // 公网放行不受影响；私网/环回/云元数据拦截→failed 态可见反馈）
-                        ai.roleplay.domain.tools.validateImageUrl(url)
-                        val conn = URL(url).openConnection() as java.net.HttpURLConnection
-                        conn.connectTimeout = 8000; conn.readTimeout = 15000
-                        conn.inputStream.use { it.readBytes() }
-                    }
-                    else -> {
-                        // W0-13：file/裸路径仅限应用私有沙箱，其余拦截（落入失败态可见反馈）
-                        if (!UriGuard.isReadable(context, url)) error("图片地址在应用沙箱外，已被安全策略拦截")
-                        File(url.removePrefix("file://")).readBytes()
-                    }
-                }
+                // AR-4 修复：收敛共享助手 loadImageBytes——SSRF 重定向逐跳复验+12MB 大小上限（原双实现无复验无上限）
+                val bytes: ByteArray = loadImageBytes(context, url)
                 decodeSampled(bytes)
             }.getOrNull()?.let { bitmap = it } ?: run { failed = true }
         }

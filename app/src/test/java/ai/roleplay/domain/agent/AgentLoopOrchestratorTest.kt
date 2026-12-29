@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelAndJoin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -206,12 +207,29 @@ class AgentLoopOrchestratorTest {
     }
 
     @Test
-    fun inputSnapshotRecordedForRecovery() {
+    fun inputSnapshotRedactedByDefault() {
         val dao = FakeAgentRunDao()
         val provider = QueuedProvider(StreamResult("好", "", null))
         val result = runBlocking { newOrchestrator(dao, RecordingExecutor()).runTurn("conv1", "ag1", history, provider) }
         val run = dao.getRun(result.runId)!!
-        assertTrue(run.inputJson.contains("你好"))  // checkpointer 恢复素材
+        // AR-5：默认减敏——内容位为减敏标记，role 结构保留（对齐 W0-05b prompt_builds 政策）
+        assertTrue(run.inputJson.contains("\"role\":\"user\""))
+        assertTrue(run.inputJson.contains("redacted"))
+        assertFalse(run.inputJson.contains("你好"))
+    }
+
+    @Test
+    fun inputSnapshotFullPreviewWhenDiagnostic() {
+        val dao = FakeAgentRunDao()
+        val provider = QueuedProvider(StreamResult("好", "", null))
+        val orch = AgentLoopOrchestrator(
+            runUseCase = AgentRunUseCase(dao),
+            toolExecutor = RecordingExecutor(),
+            redactSnapshots = false, // 诊断开关承接：保留完整预览
+        )
+        val result = runBlocking { orch.runTurn("conv1", "ag1", history, provider) }
+        val run = dao.getRun(result.runId)!!
+        assertTrue(run.inputJson.contains("你好"))  // checkpointer 恢复素材（诊断模式）
         assertTrue(run.inputJson.contains("\"role\":\"user\""))
     }
 

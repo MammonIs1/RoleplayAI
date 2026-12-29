@@ -96,8 +96,12 @@ class AppContainer(val context: Context) {
         // 表格默认模板加载（设置页可调）
         runCatching { ai.roleplay.ui.components.rendering.TableStyleController.load(context) }
         // W0-10：启动清扫遗留 tool_runs（pending/running → failed，不伪装完成）
-        runCatching { database.toolDao().failStaleRuns() }
-        runCatching { database.agentRunDao().failStaleRuns() } // A-3：Agent 运行启动清扫（D-R1 中断标记）
+        // AR-3 修复：Room 禁主线程查询——原实现 init（主线程）同步执行且 runCatching 吞异常=清扫从未生效；
+        // 移入后台守护线程（DB lazy 初始化随之移出主线程，升级迁移亦避开主线程）
+        kotlin.concurrent.thread(name = "rp-fail-stale-runs", isDaemon = true) {
+            runCatching { database.toolDao().failStaleRuns() }
+            runCatching { database.agentRunDao().failStaleRuns() } // A-3：Agent 运行启动清扫（D-R1 中断标记）
+        }
     }
 
     val appSettings: ai.roleplay.data.settings.AppSettings by lazy {

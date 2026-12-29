@@ -204,8 +204,11 @@ val LocalExprScope = compositionLocalOf<ExprEvalScope> { EmptyExprScope }
  */
 val LocalMessageScope = compositionLocalOf<MessageScope?> { null }
 
-/** 控件状态键：id 属性优先，否则 {tag}@{start} 派生（v1 派生，N-5 身份层正式化）。 */
-private fun controlKey(c: ComponentNode): String = staticText(c.attrs["id"]) ?: "${c.tag}@${c.start}"
+/** 控件状态键：id 属性优先，否则 {tag}@{start}:{source指纹} 派生（v1 派生，N-5 身份层正式化）。
+ * AR-8 修复：派生键加 source 指纹——区分不同 JSX 分段（同消息多段）的同 tag@start 控件；
+ * 诚实局限（登记）：#each 同节点多实例仍共享键（需迭代索引穿透渲染路径=N-5 身份层工作）。 */
+private fun controlKey(source: String, c: ComponentNode): String =
+    staticText(c.attrs["id"]) ?: "${c.tag}@${c.start}:${source.hashCode()}"
 
 @Composable
 private fun renderContentNode(source: String, node: ContentNode) {
@@ -245,13 +248,13 @@ private fun renderComponent(source: String, c: ComponentNode) {
         "table" -> renderJsxTable(c, source, Modifier.fillMaxWidth())
         "async-image" -> renderAsyncImage(c)
         "async-image-group" -> renderImageGroup(c)
-        // PART 9 交互控件（N-4-2 首批六件）
+        // PART 9 交互控件（N-4-2 首批六件；AR-8：控件键需 source 指纹 → 透传 source）
         "button" -> renderButton(c)
-        "checkbox" -> renderCheckbox(c)
-        "input" -> renderInput(c)
-        "textarea" -> renderTextarea(c)
-        "segmented-control" -> renderSegmented(c)
-        "slider" -> renderSlider(c)
+        "checkbox" -> renderCheckbox(source, c)
+        "input" -> renderInput(source, c)
+        "textarea" -> renderTextarea(source, c)
+        "segmented-control" -> renderSegmented(source, c)
+        "slider" -> renderSlider(source, c)
         // PART 12 引用组件（N-3c）
         "link" -> renderJsxLink(c)
         "cite" -> renderCiteBadge(c)
@@ -275,7 +278,7 @@ private fun renderBadge(c: ComponentNode, source: String) {
         color = fg.copy(alpha = 0.12f),
         border = androidx.compose.foundation.BorderStroke(1.dp, fg.copy(alpha = 0.35f)),
     ) {
-        val content = textContent(c.children, source)
+        val content = textContent(c.children, source, LocalExprScope.current)
         if (content != null) {
             Text(
                 content,
@@ -308,7 +311,7 @@ private fun renderStyledText(
         textDecoration = decorationOf(c.attrs),
     )
     val align = textAlignOf(c.attrs["textAlign"])
-    val content = textContent(c.children, source)
+    val content = textContent(c.children, source, LocalExprScope.current)
     if (content != null) {
         Text(
             content,
@@ -585,21 +588,8 @@ private fun JsxImage(
     LaunchedEffect(url) {
         withContext(Dispatchers.IO) {
             runCatching<android.graphics.Bitmap?> {
-                val bytes: ByteArray? = when {
-                    url.startsWith("data:image") -> Base64.getMimeDecoder().decode(url.substringAfter("base64,"))
-                    url.startsWith("http") -> {
-                        // N-3b-2：SSRF 校验（validateImageUrl：公网放行/私网·环回·云元数据拦截；失败→failed 态）
-                        validateImageUrl(url)
-                        val conn = URL(url).openConnection() as java.net.HttpURLConnection
-                        conn.connectTimeout = 8000; conn.readTimeout = 15000
-                        conn.inputStream.use { it.readBytes() }
-                    }
-                    else -> {
-                        // W0-13 同安全门：file/裸路径仅限应用私有沙箱
-                        if (!UriGuard.isReadable(context, url)) error("图片地址在应用沙箱外，已被安全策略拦截")
-                        File(url.removePrefix("file://")).readBytes()
-                    }
-                }
+                // AR-4 修复：收敛共享助手 loadImageBytes——SSRF 重定向逐跳复验+12MB 大小上限（原双实现无复验无上限）
+                val bytes: ByteArray = loadImageBytes(context, url)
                 decodeSampled(bytes)
             }.getOrNull()?.let { bitmap = it } ?: run { failed = true }
         }
@@ -760,8 +750,10 @@ private fun ReadOnlyCarousel(items: List<ComponentNode>) {
  */
 @Composable
 private fun renderButton(c: ComponentNode) {
-    val label = staticText(c.attrs["label"]) ?: textContent(c.children, "")?.ifBlank { null } ?: "Button"
-    val disabled = isTrueAttr(c.attrs["disabled"])
+    val label = staticText(c.attrs["label"]) ?: textContent(c.children, "", LocalExprScope.current)?.ifBlank { null } ?: "Button"
+    // AR-1 修复：v1 回调执行基础设施未就绪（9.12 #8=v3+ 议题）→ 一律禁用态呈现（诚实纪律 9.12 #5/#7）。
+    // 原实现仅属性存在才禁用=默认亮+空 onClick=装饰性控件（Astra 独立审查确证）；disabled 属性被本态涵摄
+    val disabled = true
     val variant = staticText(c.attrs["variant"])?.lowercase()
     // pill 默认胶囊（percent 50）；pill="false" → 8dp 方角（Dp/percent 类型分立，if 分支）
     val shape = if (staticText(c.attrs["pill"])?.lowercase() == "false") {
@@ -781,9 +773,9 @@ private fun renderButton(c: ComponentNode) {
 
 /** checkbox（9.5）——checked/defaultChecked 初值；scope 读写（9.12 #3）；无 scope/禁用属性 → 禁用态。 */
 @Composable
-private fun renderCheckbox(c: ComponentNode) {
+private fun renderCheckbox(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(c)
+    val key = controlKey(source, c)
     val label = staticText(c.attrs["label"])
     val initial = isTrueAttr(c.attrs["defaultChecked"]) || isTrueAttr(c.attrs["checked"])
     val checked = (scope?.current(key, initial) as? Boolean) ?: initial
@@ -803,9 +795,9 @@ private fun renderCheckbox(c: ComponentNode) {
 
 /** input（9.3）——value/defaultValue 初值；scope 受控（9.12 #2）；inputType 键盘映射（v1 基础五型）。 */
 @Composable
-private fun renderInput(c: ComponentNode) {
+private fun renderInput(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(c)
+    val key = controlKey(source, c)
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
     val value = (scope?.current(key, initial) as? String) ?: initial
@@ -832,9 +824,9 @@ private fun renderInput(c: ComponentNode) {
 
 /** textarea（9.4）——BasicTextField 自增高（rows/maxRows v1 呈现忽略=如实登记）；placeholder 空值叠层。 */
 @Composable
-private fun renderTextarea(c: ComponentNode) {
+private fun renderTextarea(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(c)
+    val key = controlKey(source, c)
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
     val value = (scope?.current(key, initial) as? String) ?: initial
@@ -865,12 +857,15 @@ private fun renderTextarea(c: ComponentNode) {
  * 不可解析 options → 诚实占位（不伪造控件）。
  */
 @Composable
-private fun renderSegmented(c: ComponentNode) {
+private fun renderSegmented(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(c)
+    val key = controlKey(source, c)
     val optionsRaw = (c.attrs["options"] as? JsxAttrValue.Expr)?.raw
+    // AR-7 修复：evaluateExpression 返回 EvalOutcome——原实现直接 as? List 必失败=options 必落占位（该件从未可用）；
+    // 解包 Ok.value 再类型判定（Err/不可解析→占位=诚实降级不变）
     val options = optionsRaw?.let { raw ->
-        runCatching { parseExpression(raw)?.let { evaluateExpression(it, LocalExprScope.current) } }.getOrNull() as? List<*>
+        val outcome = runCatching { parseExpression(raw)?.let { evaluateExpression(it, LocalExprScope.current) } }.getOrNull()
+        (outcome as? ai.roleplay.domain.rendering.EvalOutcome.Ok)?.value as? List<*>
     }
     if (options.isNullOrEmpty()) {
         Text(
@@ -925,9 +920,9 @@ private fun renderSegmented(c: ComponentNode) {
 
 /** slider（9.9）——min/max/step 属性（v1 marks/sliderStyle 忽略=如实登记）；scope 受控 Double；值显显反馈。 */
 @Composable
-private fun renderSlider(c: ComponentNode) {
+private fun renderSlider(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
-    val key = controlKey(c)
+    val key = controlKey(source, c)
     val min = staticText(c.attrs["min"])?.toDoubleOrNull() ?: 0.0
     val max = staticText(c.attrs["max"])?.toDoubleOrNull() ?: 100.0
     val step = staticText(c.attrs["step"])?.toDoubleOrNull()
@@ -1256,15 +1251,81 @@ private fun textAlignOf(v: JsxAttrValue?): TextAlign? = when (staticText(v)?.low
     else -> null
 }
 
-/** 子级全为 Text/Expr 时拼接纯文本（badge/文本组件的常见形态）；含组件子级 → null（走降级分支）。 */
-private fun textContent(nodes: List<ContentNode>, source: String): String? {
+/** 子级全为 Text/Expr 时拼接纯文本（badge/文本组件的常见形态）；含组件子级 → null（走降级分支）。
+ * AR-11a 修复：Expr 子节点经 scope 求值（Ok=结果文本 / Err 或不可解析=字面量 {raw} 回退——与顶层 renderParts 内联求值同语义；
+ * 原实现把 Expr 拼字面量=<text>{temp+1}</text> 在 scope 有值时也永不求值）。 */
+private fun textContent(nodes: List<ContentNode>, source: String, scope: ExprEvalScope): String? {
     val sb = StringBuilder()
     for (n in nodes) {
         when (n) {
             is ContentNode.Text -> sb.append(n.raw)
-            is ContentNode.Expr -> sb.append("{").append(n.raw).append("}")
+            is ContentNode.Expr -> {
+                val outcome = runCatching { parseExpression(n.raw)?.let { evaluateExpression(it, scope) } }.getOrNull()
+                if (outcome is ai.roleplay.domain.rendering.EvalOutcome.Ok) sb.append(fmt(outcome.value))
+                else sb.append("{").append(n.raw).append("}") // Err/不可解析=字面量回退（诚实降级）
+            }
             is ContentNode.Component -> return null
         }
     }
     return sb.toString().ifEmpty { null }
+}
+
+/**
+ * AR-4 修复：图片字节加载共享助手（JsxImage/RichImage 同族逻辑收敛单实现——双实现是原安全缺口温床）。
+ * 安全与诚实边界（失败=failed 态可见反馈）：
+ * - http/https：validateImageUrl 逐跳（初始+每一重定向目标——原实现自动重定向无复验=SSRF 可绕私网）；
+ *   instanceFollowRedirects=false 手动跟随≤3 跳；读取大小上限 12MB（原 readBytes 无上限=内存耗尽；降采样在全量读入后，上限必须前置）。
+ * - data:image：base64 预检+解码后双上限。
+ * - file/裸路径：UriGuard 沙箱门（W0-13 语义不变）。
+ */
+internal fun loadImageBytes(context: android.content.Context, url: String): ByteArray {
+    val maxBytes = 12L * 1024 * 1024
+    if (url.startsWith("data:image")) {
+        val encoded = url.substringAfter("base64,", "")
+        if (encoded.length.toLong() * 3 / 4 > maxBytes) error("图片数据超大小上限")
+        val bytes = Base64.getMimeDecoder().decode(encoded)
+        if (bytes.size > maxBytes) error("图片超大小上限（${bytes.size} 字节）")
+        return bytes
+    }
+    if (url.startsWith("http")) {
+        var current = url
+        var hops = 0
+        var conn: java.net.HttpURLConnection? = null
+        try {
+            while (true) {
+                validateImageUrl(current) // 逐跳复验（AR-4：SSRF 收口完整）
+                val c = URL(current).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 8000
+                c.readTimeout = 15000
+                c.instanceFollowRedirects = false // AR-4：禁自动重定向——手动逐跳 SSRF 复验
+                conn = c
+                val code = c.responseCode
+                if (code in 301..308) {
+                    val loc = c.getHeaderField("Location") ?: error("重定向缺 Location 头")
+                    if (++hops > 3) error("重定向过多（>3）")
+                    current = URL(URL(current), loc).toString() // 相对 Location 解析（URL context 构造）
+                    continue
+                }
+                if (code !in 200..299) error("HTTP $code")
+                val out = java.io.ByteArrayOutputStream()
+                c.inputStream.use { input ->
+                    val buf = ByteArray(8192)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        if (out.size() + n > maxBytes) error("图片超大小上限（>${maxBytes / 1024 / 1024}MB）")
+                        out.write(buf, 0, n)
+                    }
+                }
+                return out.toByteArray()
+            }
+        } finally {
+            runCatching { conn?.disconnect() }
+        }
+    }
+    // W0-13：file/裸路径仅限应用私有沙箱，其余拦截（落入失败态可见反馈）
+    if (!UriGuard.isReadable(context, url)) error("图片地址在应用沙箱外，已被安全策略拦截")
+    val f = File(url.removePrefix("file://"))
+    if (f.length() > maxBytes) error("图片超大小上限")
+    return f.readBytes()
 }

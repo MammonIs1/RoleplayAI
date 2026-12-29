@@ -33,8 +33,9 @@ interface RegistryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun upsertBinding(entity: BindingEntity)
 
-    @Query("SELECT * FROM bindings WHERE refName = :refName LIMIT 1")
-    fun getBinding(refName: String): BindingEntity?
+    // AR-6 修复：会话作用域+确定性排序（最早登记优先）——refName 跨 run 同构再生，无作用域=跨会话误绑定
+    @Query("SELECT * FROM bindings WHERE refName = :refName AND ((:cid IS NULL AND conversationId IS NULL) OR conversationId = :cid) ORDER BY createdAt ASC LIMIT 1")
+    fun getBinding(refName: String, cid: String?): BindingEntity?
 
     @Query("SELECT * FROM bindings WHERE runId = :runId ORDER BY createdAt ASC")
     fun bindingsOfRun(runId: String): List<BindingEntity>

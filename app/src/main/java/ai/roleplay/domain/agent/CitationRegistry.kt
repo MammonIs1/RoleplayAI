@@ -105,6 +105,8 @@ class CitationRegistry(
     /** 引用 lookup（PART 12 校验源）：存在=有效；缺失=null（渲染侧诚实错误态）。 */
     fun lookupCitation(id: String): CitationEntity? = runCatching { dao.getCitation(id) }.getOrNull()
 
-    /** 绑定 lookup（N-4 声明表查询入口）：refName 存在性=「已声明引用」。 */
-    fun lookupBinding(refName: String): BindingEntity? = runCatching { dao.getBinding(refName) }.getOrNull()
+    /** 绑定 lookup（N-4 声明表查询入口）：refName 存在性=「已声明引用」。
+     * AR-6 修复：会话作用域——refName=turn{round}{tool}0 跨 run 同构再生，无作用域查询=跨会话误绑定（N-4-4 前置）。 */
+    fun lookupBinding(refName: String, conversationId: String?): BindingEntity? =
+        runCatching { dao.getBinding(refName, conversationId) }.getOrNull()
 }
