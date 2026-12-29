@@ -1,0 +1,132 @@
+# 06 · N-5A 组件身份设计（v3 波）
+
+> v1.0 ｜ 2026-12-29 21:40 ｜ 主代理（lead，N-5A 设计先行）
+> 依据：Astra 02 报告 §6（N-5 拆分 A 身份/门控→B 内存状态清理→C 持久化迁移）+ §② AR-8/AR-16/AR-22 裁决 + 05-n4 §3.2（MessageScope 等价承接）+ 当前代码结构（ComponentNode/BlockDirective/MessageScope/controlKey/FoldSegment.id）。
+> 原则：**身份先于持久化**（Astra：持久化会固化错误身份）；**流式仅完成块开放交互**（Astra §6⑥）；**诚实降级**（歧义报错，不猜）。
+
+## 1. 目标与范围
+
+**N-5A 交付**（身份批第一子轮，后续身份修复的共同前提）：
+1. **稳定块 seed**：替代 `source.hashCode()`（AR-8 碰撞根因）与 FoldSegment idx 漂移（AR-22）——结构派生，流式追加不改既有块身份；
+2. **控件身份元组**：`(sessionId, messageId, versionId, blockSeed, nodePath)`——显式 id 加实例命名空间，重复 id 报歧义（不静默取第一个）；
+3. **#each 实例身份**：迭代索引穿透渲染路径（ChildScope 携带实例 key，控件键含实例段）；
+4. **折叠状态身份**（AR-16 裁决落实）：代码块折叠键=块 seed 派生（跨消息不共享，UX 决策如实登记）；
+5. **流式门控**：未完成块（未闭合/流式中）控件禁用态（诚实——状态无稳定身份可挂）。
+
+**明确不做**（如实边界，分期后续）：
+- N-5B 内存状态清理（messageScopes 消息删除/切换清理、LRU/容量——Astra §6⑥B）；
+- N-5C 持久化迁移（重启按版本恢复——Astra §6⑥C，依赖 N-5A 身份稳定后）；
+- 控件提交回路（form submit→回填输入框——最小回路批，依赖 N-5A）；
+- 跨消息状态共享（MessageScope v1=消息作用域不变）。
+
+## 2. 现状资产盘点（文件级，2026-12-29）
+
+| 资产 | 位置 | 与 N-5A 的关系 |
+|---|---|---|
+| ComponentNode | ComponentTree.kt:50-63 | tag/attrs/start/end/children/issues——身份元组的节点侧原料（start/end 是源偏移，流式追加后**前缀稳定**=可派生路径的基础） |
+| BlockDirective | BlockDirective.kt:20-44 | IfBlock/EachBlock/Branch——实例身份的载体（EachBlock 渲染需实例索引） |
+| controlKey | NativeComponents.kt:207-212 | 现状 `{tag}@{start}:{source.hashCode()}`——AR-8 碰撞根因（同段同 start 同 hash/段文本变化改键） |
+| MessageScope | MessageScope.kt | mutableStateMapOf 容器——键=controlKey（元组化后键空间升级，容器不变） |
+| FoldSegment.id | FoldParser.kt:18,201 | `$seed:$idx:$hash`——AR-22 漂移根因（idx 随尾块重分类变） |
+| ChatUiMessage | ChatScreen.kt:93-102 | id（含 versionId）/messageId/versionId/versionCount——版本隔离原料（AR-8 版本隔离已修的基础） |
+| messageScopeFor | ChatScreen.kt:107-109 | 键=messageId:versionId（AR-8 已修）——元组扩展的挂载点 |
+| citationCache | ChatScreen.kt:115-126 | mutableStateOf<Map>（AR-2 v2 已修）——引用状态与身份无关（ref 文本自带 id） |
+
+## 3. 设计
+
+### 3.1 稳定块 seed（替代 source.hashCode）
+
+**问题**：`source.hashCode()` 对段文本任何变化（流式追加/编辑）都改键——AR-8「同一段输入后追加说明即改 hash，草稿态可能重置」（Astra 裁决）；FoldSegment idx 漂移（AR-22）同源。
+
+**方案**：块 seed = **结构派生**（不依赖文本内容）：
+```
+blockSeed = sessionId + ":" + blockOrdinal + ":" + structureHash
+```
+- `sessionId`：会话 id（ChatViewModel 构造时已知——会话内唯一）；
+- `blockOrdinal`：消息内块序号（第几个 JSX 块——FoldParser 分段时已知，**不随尾块重分类变**：序号按块起始位置排序，重分类只影响序号之后的块，不影响既有块）；
+- `structureHash`：块结构哈希 = tag 序列 + 属性名序列（不含属性值/文本内容——结构变化才改 hash，文本追加不改）。
+
+**流式稳定性**：流式追加只增长最后一个块的文本，既有块的结构不变 → 既有块 seed 不变 → 状态不丢（Astra §6⑥「流式仅完成块开放交互，升级沿用同 seed」）。
+
+**实现挂载点**：FoldParser.parse 已按块分段（Segment 列表）——段 id 改用 blockSeed 派生（替代 `$seed:$idx:$hash`）；NativeJsxBlock 接收 blockSeed 参数（FoldableMarkdown 透传）。
+
+### 3.2 控件身份元组
+
+**问题**：AR-8 碰撞三源——①同段同 start 同 tag（多 JSX 块）②#each 同节点多实例 ③重复 id。source.hashCode 只部分缓解①（段文本变化即改键=新碰撞源）。
+
+**方案**：控件身份 = 五元组（Astra §6⑥「身份元组=会话/消息/版本/稳定块 seed/节点局部路径/each 实例 key」）：
+```
+controlIdentity = (sessionId, messageId, versionId, blockSeed, nodePath)
+nodePath = 节点在块内的局部路径（tag 序列 + 同 tag 序号，如 "card>col>checkbox#0"）
+eachInstanceKey = #each 实例索引（无 #each 时 = ""）
+```
+- **显式 id**：`id` 属性存在时仍参与（向后兼容），但加实例命名空间——`id` + nodePath（重复 id 不静默取第一个，报歧义→降级禁用态+日志）；
+- **无 id**：nodePath 派生（结构路径唯一——同块内两同 tag 同路径节点不存在，除非 #each 实例，由 eachInstanceKey 区分）；
+- **MessageScope 键**：`controlIdentity` 序列化（sessionId 已由 VM 持有，键可简化为 `messageId:versionId:blockSeed:nodePath:eachInstance`——会话内唯一即可）。
+
+**诚实降级**（Astra §6⑥「重复 id 报歧义」）：重复 id/路径歧义 → 控件禁用态 + 日志（不静默取第一个——「不假装成功」纪律）。
+
+### 3.3 #each 实例身份
+
+**问题**：AR-8「#each 同 AST 节点多实例同 key（列表内控件联动失灵）」——EachBlock 渲染时 body 克隆 ×N，所有实例共享同一 controlKey。
+
+**方案**：迭代索引穿透渲染路径：
+- `renderParts` 的 EachBlock 分支（NativeComponents.kt:163-176）已用 `ChildScope(scope, itemName, item, indexName, i)` 注入作用域——**扩展 ChildScope 携带实例索引**；
+- 控件渲染时从 CompositionLocal 读取当前实例索引（`LocalEachInstance.current`），拼入 controlIdentity 的 eachInstanceKey 段；
+- **无 key 的 each**（Astra §6⑥替代方案）：先只读（控件禁用态），完成消息后才可编辑——v1 如实登记（索引身份可用但重排后状态错位是已知边界）。
+
+### 3.4 折叠状态身份（AR-16 落实）
+
+**问题**：AR-16 代码折叠键=块文本 hash——相同内容跨消息共享全局键 + 自身流式增长仍重置键（Astra 裁决：「内容相同共享可接受」是 UX 判断非已验证事实）。
+
+**方案**：折叠键 = 块 seed 派生（`collapse:$blockSeed:$blockOrdinal`）：
+- 跨消息不共享（blockSeed 含 sessionId+messageId 语义）；
+- 流式增长不改键（结构派生，文本追加不改）；
+- **UX 决策如实登记**：相同内容不同消息 = 不同折叠状态（独立折叠——用户可能期望「都折叠」？v1 取独立折叠，真机 UX 验收后调整）。
+
+### 3.5 流式门控
+
+**问题**：Astra §6⑥「流式仅完成块开放交互」——未完成块（未闭合/流式中）控件状态无稳定身份可挂（块还在增长，nodePath 可能变）。
+
+**方案**：
+- FoldParser 已区分「完成块」（闭合）与「流式中块」（未闭合，jsxBlockStarts 平衡未满足）——Segment 标记 `complete: Boolean`；
+- NativeJsxBlock 接收 `complete` 参数：`complete=false` → 控件一律禁用态（诚实——状态无身份可挂，不假装可交互）；
+- 完成后（complete=true）升级渲染，沿用同 seed（状态无缝）。
+
+### 3.6 与现有 AR 修复的关系
+
+| AR | 现状 | N-5A 后 |
+|---|---|---|
+| AR-8 | source.hashCode（部分缓解） | 元组身份（根治）——source.hashCode 移除 |
+| AR-16 | 块文本 hash（跨消息共享+流式重置） | 块 seed 派生（根治） |
+| AR-22 | idx 漂移（折叠状态丢失） | blockOrdinal 结构派生（根治） |
+| AR-6 | 会话作用域（跨会话修） | 元组含 messageId/versionId（同会话跨 run 歧义仍待 run 上下文限定——N-4-4 前置） |
+| 最小提交回路 | 未做 | 身份稳定后做（form submit→回填输入框） |
+
+## 4. 分期与任务拆解（每期独立可验证）
+
+| 期 | 内容 | 量 | 验收标准 |
+|---|---|---|---|
+| **N-5A-1** | blockSeed 结构派生 + FoldSegment.id 改造 + NativeJsxBlock 透传 | M | 流式追加既有块 seed 不变测试 + 块序号稳定性测试 |
+| **N-5A-2** | 控件身份元组 + controlKey 改造（移除 source.hashCode）+ 重复 id 歧义降级 | M | 同段多块/重复 id 碰撞测试 + 歧义降级测试 |
+| **N-5A-3** | #each 实例身份（ChildScope 携带索引 + LocalEachInstance） | M | 列表内控件独立状态测试 + 无 key each 只读降级 |
+| **N-5A-4** | 折叠状态身份（AR-16）+ 流式门控（complete 标记） | M | 跨消息折叠独立测试 + 流式中控件禁用测试 |
+
+依赖：5A-1 → 5A-2/3/4（seed 是元组与折叠键的基础）。**N-5A 完成 = 身份批前提就绪**（后续 N-5B 清理/N-5C 持久化/最小提交回路）。
+
+## 5. 风险与诚实边界
+
+- blockSeed 结构派生的 structureHash 用 tag+属性名序列——**属性值变化不改键**（checkbox 的 checked 值变化是状态不是结构，正确）；但**属性名序列变化**（模型重写块结构）改键=状态丢（如实登记：结构重写=新控件，状态不继承是合理语义）。
+- nodePath 同 tag 序号：同块内两同 tag 节点靠出现序号区分——**模型输出两个同 tag 同位置节点**（罕见畸形）序号仍唯一；#each 实例由 eachInstanceKey 区分。
+- 无 key 的 each：索引身份可用但**重排后状态错位**是已知边界（v1 只读降级，Astra 替代方案）。
+- 流式门控的 complete 标记依赖 FoldParser 平衡判定——**畸形未闭合块**（模型输出错误）永远 complete=false=控件永久禁用（诚实——不假装可交互；错误块本身降级字面量）。
+- 折叠 UX 决策（独立 vs 统一）v1 取独立，真机验收后调整（如实登记，不假装已验证）。
+
+## 6. 决策记录（本设计内裁决，入 DECISIONS 候选）
+
+- **D-N5A-1**：块 seed 结构派生（tag 序列+属性名序列），**不用文本内容 hash**（流式追加/编辑不改既有块身份）。
+- **D-N5A-2**：控件身份五元组（会话/消息/版本/块 seed/节点路径+each 实例）——**显式 id 加实例命名空间，重复 id 报歧义降级**（不静默取第一个）。
+- **D-N5A-3**：#each 实例身份=迭代索引穿透（ChildScope 携带）；**无 key each v1 只读降级**（重排错位已知边界）。
+- **D-N5A-4**：折叠状态独立（块 seed 派生，跨消息不共享）——UX 决策 v1 独立，真机验收后调整。
+- **D-N5A-5**：流式门控——**未完成块控件禁用态**（状态无身份可挂，诚实不假装）。
+- **D-N5A-6**：N-5 拆分 A 身份→B 清理→C 持久化（Astra §6⑥）——**身份先于持久化**（持久化固化错误身份）。
