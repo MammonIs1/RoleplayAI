@@ -116,6 +116,7 @@ fun NativeJsxBlock(
     exprScope: ExprEvalScope? = null, // N-4-1c：表达式求值作用域（null=EmptyExprScope 默认拒绝——{x} 字面量，与现状一致）
     messageScope: MessageScope? = null, // N-4-2：消息作用域状态（控件读写；读侧兼作表达式作用域——null=控件禁用态）
     blockSeed: String = "", // N-5A-1（specs/06 §3.1）：结构派生块身份 seed（控件身份元组的块维度；空=未传，v1 过渡期 controlKey 兼用 source 指纹）
+    complete: Boolean = true, // N-5A-4（specs/06 §3.5）：JSX 块完成标记——false=流式中/未闭合（控件禁用态，状态无稳定身份可挂）
 ) {
     val tree = remember(source) {
         ComponentTreeBuilder.build(source, JsxScanner.scan(source, ComponentRegistry.classifier()))
@@ -128,6 +129,7 @@ fun NativeJsxBlock(
         LocalExprScope provides scope,
         LocalMessageScope provides messageScope,
         LocalBlockSeed provides blockSeed, // N-5A-2：块身份 seed 下发（控件键结构派生，specs/06 §3.1/3.2）
+        LocalJsxComplete provides complete, // N-5A-4：完成标记下发（流式门控，specs/06 §3.5）
     ) {
         Column(modifier) {
             renderParts(source, structure, scope)
@@ -219,6 +221,10 @@ val LocalBlockSeed = compositionLocalOf<String> { "" }
 /** N-5A-3 · #each 实例索引 CompositionLocal（specs/06 §3.3）——EachBlock 渲染时注入迭代索引；
  *  控件键含实例段（同节点多实例独立状态）；-1=不在 #each 内（无实例段）。 */
 val LocalEachInstance = compositionLocalOf<Int> { -1 }
+
+/** N-5A-4 · JSX 块完成标记 CompositionLocal（specs/06 §3.5）——NativeJsxBlock 注入 complete；
+ *  false=流式中/未闭合（控件禁用态，状态无稳定身份可挂）；true=完成块（控件可交互）。 */
+val LocalJsxComplete = compositionLocalOf<Boolean> { true }
 
 /** 控件状态键（N-5A-3，specs/06 §3.2/3.3）：blockSeed 优先（结构派生，流式稳定）→ source 指纹（过渡）→ tag@start 兜底。
  *  #each 实例段：eachInstance≥0 时拼入（同节点多实例独立状态）；-1=不在 #each 内（无实例段）。
@@ -804,7 +810,7 @@ private fun renderCheckbox(source: String, c: ComponentNode) {
     val label = staticText(c.attrs["label"])
     val initial = isTrueAttr(c.attrs["defaultChecked"]) || isTrueAttr(c.attrs["checked"])
     val checked = (scope?.current(key, initial) as? Boolean) ?: initial
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = checked, onCheckedChange = { scope?.set(key, it) }, enabled = !disabled)
         if (label != null) {
@@ -826,7 +832,7 @@ private fun renderInput(source: String, c: ComponentNode) {
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
     val value = (scope?.current(key, initial) as? String) ?: initial
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current
     val keyboard = when (staticText(c.attrs["inputType"])?.lowercase()) {
         "number", "numeric", "decimal" -> KeyboardType.Number
         "email" -> KeyboardType.Email
@@ -855,7 +861,7 @@ private fun renderTextarea(source: String, c: ComponentNode) {
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
     val value = (scope?.current(key, initial) as? String) ?: initial
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current
     Box(
         Modifier
             .fillMaxWidth()
@@ -912,7 +918,7 @@ private fun renderSegmented(source: String, c: ComponentNode) {
     val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"])
     val currentVal = scope?.current(key, initial)
     val selectedIdx = entries.indexOfFirst { it.second?.toString() == currentVal?.toString() }
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         entries.forEachIndexed { i, (label, value) ->
             val selected = i == selectedIdx
@@ -953,7 +959,7 @@ private fun renderSlider(source: String, c: ComponentNode) {
     val step = staticText(c.attrs["step"])?.toDoubleOrNull()
     val initial = (staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]))?.toDoubleOrNull() ?: min
     val value = ((scope?.current(key, initial) as? Number)?.toDouble()) ?: initial
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current
     val lo = minOf(min, max).toFloat()
     val hi = maxOf(min, max).toFloat()
     val clamped = value.toFloat().coerceIn(lo, hi)

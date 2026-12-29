@@ -196,4 +196,34 @@ class FoldParserJsxTest {
         assertEquals(parse(src, "m1").first { it.kind == FoldParser.Kind.JSX }.blockSeed,
             parse(src, "m1").first { it.kind == FoldParser.Kind.JSX }.blockSeed)
     }
+
+    // ---- N-5A-4（specs/06 §3.4/3.5）：折叠身份+流式门控 ----
+
+    @Test
+    fun jsxCompleteFlagForClosedBlock() {
+        val closed = parse("""<card><text>你好</text></card>""", "m1").first { it.kind == FoldParser.Kind.JSX }
+        assertTrue("闭合块 complete=true", closed.complete)
+    }
+
+    @Test
+    fun jsxIncompleteFlagForUnclosedBlock() {
+        // 流式中/未闭合（sawElement=false 或 balance>0）→ complete=false（控件禁用态）
+        val unclosed = parse("""<card><text>你好""", "m1").first { it.kind == FoldParser.Kind.JSX }
+        assertFalse("未闭合块 complete=false（流式门控）", unclosed.complete)
+    }
+
+    @Test
+    fun fenceBlockSeedStableOnStreamingAppend() {
+        // N-5A-4：代码块 blockSeed=seed:F{idx}:{lang}:{行数}——流式追加行数变化改键（如实登记：行数=结构特征）
+        val before = parse("```kotlin\nval x = 1\n```", "m1").first { it.kind == FoldParser.Kind.FENCE }
+        val after = parse("```kotlin\nval x = 1\nval y = 2\n```", "m1").first { it.kind == FoldParser.Kind.FENCE }
+        assertTrue("行数变化改 blockSeed（流式增长如实）", before.blockSeed != after.blockSeed)
+        assertTrue("blockSeed 含 lang", before.blockSeed.contains("kotlin"))
+    }
+
+    @Test
+    fun textBlockSeedPresent() {
+        val seg = parse("普通文本", "m1").first { it.kind == FoldParser.Kind.TEXT }
+        assertTrue("TEXT 块也有 blockSeed（N-5A-4 全 Kind 覆盖）", seg.blockSeed.isNotEmpty())
+    }
 }

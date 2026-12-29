@@ -22,10 +22,13 @@ object FoldParser {
         val lineCount: Int,
         val autoCollapse: Boolean,
         val previewLines: List<String>, // 折叠态预览（前几行非空内容）
-        /** N-5A-1（specs/06 §3.1）：结构派生块身份 seed——JSX 块=seed:J{idx}:{结构哈希}
-         *  （tag 开合序列+属性名序列，不含属性值/文本内容——流式追加/文本编辑不改既有块身份）；
-         *  其余 Kind 暂空（N-5A-4 折叠身份批填充）。 */
+        /** N-5A-1/4（specs/06 §3.1/3.4）：结构派生块身份 seed——
+         *  JSX=seed:J{idx}:{结构哈希}；FENCE=seed:F{idx}:{lang}:{行数}；其余=seed:{kind}:{idx}。
+         *  流式稳定（文本追加/编辑不改既有块身份）；折叠状态身份基础（N-5A-4）。 */
         val blockSeed: String = "",
+        /** N-5A-4（specs/06 §3.5）：JSX 块完成标记——闭合（sawElement 且 balance≤0）=true；
+         *  流式中/未闭合=false（控件禁用态，状态无稳定身份可挂）。其余 Kind 恒 true。 */
+        val complete: Boolean = true,
     )
 
     /** 规则表（docs/research/06-folding.md §5）：超出阈值才自动折叠。 */
@@ -231,13 +234,15 @@ object FoldParser {
                         lang in jsonLikeLangs -> bodyLines > JSON_MAX_LINES || fields > JSON_MAX_FIELDS
                         else -> bodyLines > codeMaxLines
                     }
+                    // N-5A-4（specs/06 §3.4）：代码块折叠身份=blockSeed 派生（跨消息不共享+流式稳定）
+                    val blockSeed = "$seed:F$idx:$lang:$lineCount"
                     val closed = buf.size >= 2 && fenceRegex.containsMatchIn(buf.last())
                     val unclosedTag = if (closed) "" else " · 未闭合"
                     val title = if (lang in jsonLikeLangs)
                         "结构化数据 · $lang · ${if (fields > 0) "$fields 字段 · " else ""}$lineCount 行$unclosedTag"
                         else "代码 · $lang · $lineCount 行$unclosedTag"
                     // 围栏预览跳过首尾围栏行（视觉审查：预览首行暴露 ```lang）
-                    out += Segment(id, Kind.FENCE, title, text, lineCount, collapse, previewOf(buf.drop(1).dropLast(1)))
+                    out += Segment(id, Kind.FENCE, title, text, lineCount, collapse, previewOf(buf.drop(1).dropLast(1)), blockSeed = blockSeed)
                 }
                 'T' -> {
                     val rows = (lineCount - 1).coerceAtLeast(0)
@@ -265,14 +270,18 @@ object FoldParser {
                     val fn = Regex(""""name"\s*:\s*"([^"]+)"""").find(text)?.groupValues?.get(1).orEmpty()
                     out += Segment(id, Kind.FILE, if (fn.isNotEmpty()) "文件 · $fn" else "交付文件", text, lineCount, false, emptyList())
                 }
-                'K' -> out += Segment(id, Kind.LINK, "链接", text, lineCount, false, emptyList())
+                'K' -> out += Segment(id, Kind.LINK, "链接", text, lineCount, false, emptyList(), blockSeed = "$seed:K$idx")
                 'J' -> {
                     // N-5A-1（specs/06 §3.1）：结构派生 blockSeed——tag 序列+属性名序列（文本无关，流式追加稳定）
                     val structHash = jsxStructureKey(text).hashCode().toString()
                         .let { if (it.startsWith("-")) it.drop(1) else it }.take(8)
-                    out += Segment(id, Kind.JSX, "组件", text, lineCount, false, emptyList(), blockSeed = "$seed:J$idx:$structHash")
+                    // N-5A-4（specs/06 §3.5）：完成标记——sawElement 且 balance≤0（闭合）；流式中/未闭合=false
+                    val (balance, sawElement) = jsxBlockBalance(buf)
+                    val complete = sawElement && balance <= 0
+                    out += Segment(id, Kind.JSX, "组件", text, lineCount, false, emptyList(),
+                        blockSeed = "$seed:J$idx:$structHash", complete = complete)
                 }
-                else -> out += Segment(id, Kind.TEXT, "", text, lineCount, false, emptyList())
+                else -> out += Segment(id, Kind.TEXT, "", text, lineCount, false, emptyList(), blockSeed = "$seed:X$idx")
             }
         }
         return out

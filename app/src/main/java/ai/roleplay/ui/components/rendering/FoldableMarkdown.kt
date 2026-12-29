@@ -96,11 +96,11 @@ fun FoldableMarkdown(
                     MarkdownTable(table, Modifier.fillMaxWidth().padding(vertical = 4.dp))
                     return@forEach
                 }
-                val expandedT = FoldCollapseCache.folds[foldKey(seg.id)] ?: false
+                val expandedT = FoldCollapseCache.folds[foldKey(seg.blockSeed.ifEmpty { seg.id })] ?: false
                 FoldSegmentCard(
                     segment = seg,
                     expanded = expandedT,
-                    onToggle = { FoldCollapseCache.folds[foldKey(seg.id)] = !expandedT },
+                    onToggle = { FoldCollapseCache.folds[foldKey(seg.blockSeed.ifEmpty { seg.id })] = !expandedT },
                     onCopy = {
                         clipboard.setText(AnnotatedString(seg.rawText))
                         copiedId = seg.id
@@ -136,6 +136,7 @@ fun FoldableMarkdown(
                     citationLookup = citationLookup,
                     messageScope = messageScope,
                     blockSeed = seg.blockSeed, // N-5A-1：结构派生块身份（流式追加稳定，specs/06 §3.1）
+                    complete = seg.complete, // N-5A-4：完成标记（流式门控，specs/06 §3.5）
                 )
                 return@forEach
             }
@@ -144,11 +145,11 @@ fun FoldableMarkdown(
                 return@forEach
             }
             flushTextRun()
-            val expanded = FoldCollapseCache.folds[foldKey(seg.id)] ?: false
+            val expanded = FoldCollapseCache.folds[foldKey(seg.blockSeed.ifEmpty { seg.id })] ?: false
             FoldSegmentCard(
                 segment = seg,
                 expanded = expanded,
-                onToggle = { FoldCollapseCache.folds[foldKey(seg.id)] = !expanded },
+                onToggle = { FoldCollapseCache.folds[foldKey(seg.blockSeed.ifEmpty { seg.id })] = !expanded },
                 onCopy = {
                     clipboard.setText(AnnotatedString(seg.rawText)) // 复制当前块原始内容（含全部后代）
                     copiedId = seg.id
