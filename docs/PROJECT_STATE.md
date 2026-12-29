@@ -1,7 +1,9 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-29 08:34（N-3c 交付：PART 12 引用组件呈现端，475 测全绿；目标 Round 3）
+> 最后更新：2026-12-29 08:42（N-3d 交付：async-image-group 图片组，478 测全绿；目标 Round 4）
+>
+> **🔄 N-3d 交付轮（2026-12-29 08:35-08:42，目标 Round 4/256，天枢）**：**N-3d（0e75538，测试 ×3，478 全绿）**：async-image-group 图片组——bento-four=2×2/bento-six=3×2 网格（方形单元+尾行补位）+ carousel/缺省=只读轮播（首图+指示点，交互=锚定库就绪后）；子项收集兼容 carousel-item 包裹；JsxImage cellMode（fillMaxSize+Crop，竖图居中裁切=主流 bento 行为）；query/refs 来源诚实占位=N-3b。新 APK：roleplayai-debug-20261229-084102.apk。**N-3 剩余**：N-3b（query/ref 绑定层+引用登记表，设计先行）。
 >
 > **🔄 N-3c 交付轮（2026-12-29 08:27-08:34，目标 Round 3/256，天枢）**：**N-3c（10425bd，测试 ×3，475 全绿）**：PART 12 引用组件呈现端——link（title 卡/LinkPreviewCard 复用/ref 占位）+ cite/codecite（CitationPill badge 词表，refs JSON 计数不伪造）+ filecite/filenavlist（FileCiteCard=FileBlock 同族，fileIconFor internal 化共享；items JSON 解析诚实占位）；Entity/FollowUp 按降级决策不注册（注释在案）；引用登记表校验=N-3b（本批呈现端，点击/校验降级在案）。新 APK：roleplayai-debug-20261229-083306.apk。**N-3 剩余**：N-3b（query/ref 绑定层+引用登记表）、carousel/bento 图片组（A3 §2.2）。
 >
@@ -47,8 +49,8 @@
 
 ## 构建/测试基线
 
-- **475 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29 + N-1b ×23 + N-2 ×54 + N-3a ×4 + N-3c ×3）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
-- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-083306.apk（含 W2 搜索 + N-0/N-1/N-2 全管线 + N-3a 图片 + N-3c 引用组件；装机可全验）
+- **478 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29 + N-1b ×23 + N-2 ×54 + N-3a ×4 + N-3c ×3 + N-3d ×3）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
+- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-084102.apk（含 W2 搜索 + N-0/N-1/N-2 全管线 + N-3 图片/引用/图片组；装机可全验）
 - Room schema **v13**（agent_runs/run_steps+tool_runs 加列，纯增量；specs/02 设计文档）；环境见 docs/ENVIRONMENT.md §7；真机 iQOO 15 Ultra / Android 17（API 37）（screencap/input 免授权，装机需用户确认）
 
 ## W0 台账现状（详见 MASTER_TASKS §3.8-A）
@@ -100,7 +102,7 @@
 ## 下一批任务（按优先级）
 
 1. **W2 真机验证轮**（需用户在场+装机审批）：装 roleplayai-debug-20261229-065056.apk→「搜索助手」开联网搜索→群聊工具循环 T1-T11（Bing 兜底零配置）→T5/T6 取消→T14/T15；**顺带 JSX 组件渲染目检**（模型输出 `<badge>`/`<table>` 等验证 N-1b）。**ModelScope 子代理为手机操控专职**（NIM 严禁参与）
-2. **N-3 剩余**：carousel/bento 图片组（A3 §2.2，注册表 Schema 已备；carousel 交互=只读首图+指示点，锚定库后置）——天枢主线候选；N-3b（query/ref 绑定层+引用登记表：async-image query→图片搜索工具、cite/filecite ref→登记表校验、src→PART 11 授权绑定——设计先行，A3 §5-6 已备）
+2. **N-3b：query/ref 绑定层+引用登记表**（设计先行，A3 §5-6 已备：async-image query→图片搜索工具（W2 web_search 现仅文本）、cite/filecite ref→登记表校验、src→PART 11 授权绑定；N-3a/c/d 呈现端已交付 5c8189e/10425bd/0e75538）——天枢主线
 3. 等天衡 ty5e0j 正式审查结论（N-1a 预读已过，问题随报随修）；协作室成员资格待负责人恢复
 4. W2 batch-2（approvals/artifacts 表）随 W2 中后期按需；N-3（图片组+引用）/N-4（表达式+交互）按 A3 盘点排期；U 系列 UX 随 UI 批次
 
