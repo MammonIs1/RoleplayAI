@@ -1,0 +1,133 @@
+# 05 · N-4 表达式子集与交互控件设计（v3 波）
+
+> v1.0 ｜ 2026-12-29 ｜ 主代理（天枢，N-4 设计先行）
+> 依据：A3 盘点 docs/research/phase1/A3-spec-parts7-13.md §3（PART 9 交互控件）/§4（PART 10 表达式）/§5（PART 11 数据绑定）+ native-render 报告结论（MASTER_TASKS §3.8-C 固化：自研词法+求值，**不引 QuickJS**）+ N-3b-1 已交付的 bindings 登记表（N-4 数据绑定消费面就绪）。
+> 原则：**表达式与控件联动交付**（9.12 第 4 条：控件改变→相关展示同步更新，依赖表达式求值）；**默认拒绝**求值环境（比黑名单拦截更稳）；**诚实降级**（不可解析/未声明/未注入 → 字面量或禁用态，不假装）。
+
+## 1. 目标与范围
+
+**N-4 交付**（宪章文件三最后一波，PART 9/10/11 求值侧）：
+1. **表达式子集**：词法→AST→求值三段（`{2+3}`/`{value}`/`{cond ? "a" : "b"}`）+ 块级指令（`{#if}/{:else if}/{:else}/{/if}`、`{#each … as item, i}…{/each}`）；
+2. **状态模型**：消息作用域 StateScope（受控组件 value+onChange / checkbox checked+onChange）；
+3. **交互控件**：PART 9 九控件 + Form 注册与 Compose M3 渲染 + 状态接线；
+4. **数据绑定路径引用**（PART 11）：`turn{N}{entity}{idx}.field.sub/array[0]` 路径解析，消费 N-3b-1 bindings 登记表（声明表语义落地）。
+
+**明确不做**（如实边界）：
+- 局部函数定义（10.4）——首版不支持，遇函数定义降级字面量+日志（A3 §4.4 建议，规范原文「可以」属可选能力）；
+- 控件 onClick 触发工具调用（9.12 第 8 条）——v3+ 议题，超出渲染器范围（接 W2 工具体系另案）；
+- 跨消息状态持久化/N-5 完整身份层——v1 消息作用域，身份派生留 seed+key 基础（N-5 对接后续）；
+- Entity/FollowUp 组件（N-3 降级决策后置项，不随 N-4）。
+
+## 2. 现状资产盘点（文件级，2026-12-29）
+
+| 资产 | 位置 | 与 N-4 的关系 |
+|---|---|---|
+| Expression token | JsxScanner（N-0）：`{…}` 切分+isComment 判定 | 求值输入已就绪（raw 串） |
+| ContentNode.Expr | ComponentTreeBuilder（N-1a） | 树挂点已就绪；块指令在树之上配对 |
+| bindings 登记表 | RegistryDao/BindingEntity（N-3b-1，v14） | 数据绑定声明表+payload 消费面就绪 |
+| CitationRegistry.lookup | N-3b-2 | 引用类绑定（ref）校验已通 |
+| allowedParent 机制 | ComponentRegistry（stack-item∈stack 先例） | radio∈radio-group 父子校验直接复用 |
+| popover Schema 词表 | ComponentRegistry（align/side/showCloseButton） | Select/DatePicker 弹层参数词表共享 |
+| M3 控件 | material3 Button/Checkbox/Slider/SegmentedButton/DatePicker/ExposedDropdownMenu | 控件本体成本低（A3 §3 总述） |
+| 花括号配对/字符串感知 | JsxScanner matchBrace | 表达式词法同源经验（A3 §4.1） |
+
+## 3. 设计
+
+### 3.1 表达式子集（PART 10，N-4-1）
+
+**文法（v1 收窄）**：
+```
+expr      := ternary
+ternary   := logic ('?' expr ':' expr)?
+logic     := comparison (('&&'|'||') comparison)*
+comparison:= additive (('=='|'!='|'==='|'!=='|'<'|'>'|'<='|'>=') additive)?
+additive  := multiplicative (('+'|'-') multiplicative)*
+multiplicative := unary (('*'|'/'|'%') unary)*
+unary     := '!' unary | '-' unary | primary
+primary   := NUMBER | STRING | 'true' | 'false' | 'null' | IDENT path | '(' expr ')'
+path      := IDENT ('.' IDENT | '[' NUMBER ']')*     ← 绑定路径引用（§3.4）
+```
+- **不支持**：函数调用（IDENT 后跟 `(` → 词法/语法错误 → 降级字面量）、赋值、模板串、对象/数组字面量（数据来自绑定/状态，字面量场景 v1 不需要——{#each} 的数组由绑定供给）、正则。
+- **词法**：对 Expr.raw 单遍扫描（数字/字符串单双引号+转义/标识符含路径点与下标/运算符/括号）；字符串感知与 JsxScanner matchBrace 同经验。
+- **AST+求值**：递归下降建 AST；求值器 `EvalScope` 接口（标识符→值解析），**默认拒绝**：未注入标识符 = 求值失败 → 调用方降级字面量（诚实，不虚构值）。求值失败/语法错误 → 字面量原文呈现（N-0 容错范式）。
+- **安全红线**（10.5 禁止清单落地）：作用域只注入状态/绑定/纯运算符——`{fetch("…")}`/`{eval(…)}`/`{globalThis}` 无注入即不可用（函数调用本身即语法错误）；验收测试：注入 attempt → 求值失败降级字面量（A3 §4.5 测试面）。
+- **块级指令**（10.2/10.3，树之上配对）：
+  - ComponentTreeBuilder 产出树后，`BlockDirectiveProcessor` 识别 Expr 节点 raw 以 `#if`/`:else if`/`:else`/`#each`/`/if`/`/each` 开头者，栈配对块区间；
+  - `{#if}`：逐分支求值条件，命中分支的子树进入渲染，其余剔除；`:else if` 多分支；未闭合 `{#if` → 整块降级字面量（N-0 流式安全）；
+  - `{#each items as item, i}`：items 求值（数组）→ 子树克隆 ×N + 作用域注入（item/i）；**稳定 key**：子组件有 key 属性用之，缺失 → 索引兜底+警告日志（A3 §4.3，carousel-item key 先例）；
+  - 流式：指令未闭合期间字面量，闭合后重扫升级（与 JSX 块同一门控范式）。
+
+### 3.2 状态模型（9.1，N-4-2）
+
+- **MessageScope**：每条消息一个状态容器（VM 层持有，`mutableStateMapOf<String, Any?>`），键 = 组件 id（或 seed+tag+序号派生——N-5 身份基础）；经 CompositionLocal 下发渲染器（LocalCitationLookup 同范式）。
+- **受控组件**：`value`+`onChange` 成对绑定（9.12 #2）；Checkbox `checked`+`onChange`（#3）；onChange 写 MessageScope → Compose state 变更 → 重组 → 表达式重求值（#4 闭环天然由 Compose 状态驱动）。
+- **声明式状态**（`{@body const [value, setValue] = DIL.useState(0)}`）：ChatGPT 宿主专有封装——我方等价物 = MessageScope 槽位（defaultValue 初始化一次）；DIL 语法本身不解析（宿主差异，如实登记）。
+- **流式稳定**：同一 seed+key → 同一槽位（重扫不丢状态）；状态持久化（跨会话）= 后续（N-5）。
+
+### 3.3 交互控件（PART 9，N-4-2/3）
+
+**注册表新增**（属性白名单=A3 各节原文表；Schema 校验同 N-1 机制）：
+
+| 标签 | 属性数 | M3 映射 | 备注 |
+|---|---|---|---|
+| button | 12 | Button/OutlinedButton | variant/color/pill/size 词表共享 badge 先例；**onClick 缺失/空 → 禁用态**（9.12 #5/#7：禁装饰性控件、不假装成功） |
+| input | 17 | OutlinedTextField | inputType 枚举映射；invalid/required 视觉态 |
+| textarea | 16 | BasicTextField+autoResize | rows/maxRows |
+| checkbox | — | Checkbox | checked+onChange |
+| radio-group / radio | 10+4 | 自组选择状态 | **radio allowedParent=radio-group**（stack-item 先例） |
+| select | 17 | ExposedDropdownMenu（或自组） | options 数据协议；popover 词表共享 align/side |
+| segmented-control | 10 | SegmentedButton | 直接对应 |
+| slider | 13 | Slider+marks | min/max/step |
+| date-picker | 16 | DatePickerDialog | min/max 区间适配；弹层词表共享 select |
+| form | 已注册 | 容器 | onSubmit 收集子控件值走 MessageScope（S） |
+
+**接线**：控件 onChange → MessageScope 写 → 重组；表达式/绑定展示同步（#4）。
+
+### 3.4 数据绑定路径引用（PART 11，N-4-4）
+
+- **路径解析器**（纯函数）：`reference.field.subfield` / `reference.array[0]`——点分+常量下标；根标识符 = bindings.refName（turn{N}{entity}{idx}）；payload=BindingEntity.payloadJson（黑盒透传）。
+- **声明表语义**（11.1）：路径根不在 bindings → 求值失败 → 字面量/占位（「数据不可用」明示，11 规则：不得猜测字段/不得构造不存在的引用）。
+- **解析失败**（动态拼接/越界下标/不存在字段）→ 降级字面量（呼应「不假装成功」）。
+- **契约校验**（11.3/11.4）：商品卡四字段（title/displayed_price/merchant/product_page.uri）+商家（name/address）校验规则——**电商卡片本体超范围，仅校验规则**（A3 §5.3 建议）；评分对象黑盒透传不拆解（§5.4）。
+
+### 3.5 八条交互原则 → 验收测试面（9.12）
+
+| 原则 | 验收 |
+|---|---|
+| 1 控件必须实际工作 | 每控件真机交互清单（设备验证） |
+| 2 受控=value+onChange | Schema+接线测试（fake scope） |
+| 3 checkbox=checked+onChange | 同上 |
+| 4 改变后展示同步 | 表达式重求值测试（state→eval→render 链） |
+| 5 禁装饰性控件 | onClick 缺失→禁用态测试 |
+| 6 不声明不存在回调 | Schema 静态拦截未知回调名（注册表白名单天然覆盖） |
+| 7 不假装成功 | 无回调/失败路径诚实态测试 |
+| 8 外部行为走授权接口 | 超渲染器范围（v3+ 议题，登记不实现） |
+
+## 4. 分期与任务拆解（每期独立可验证）
+
+| 期 | 内容 | 量 | 验收标准 |
+|---|---|---|---|
+| **N-4-1** | 表达式词法+AST+求值器（纯函数）+ 块指令处理器（树级，纯函数） | M | 规范原文锚点测试（{2+3}/{value}/{cond?a:b}/{#if}/{#each}）+ 安全红线测试（注入 attempt→降级）+ 未闭合降级测试——全量回归绿 |
+| **N-4-2** | MessageScope+控件注册（button/checkbox/input/textarea/segmented/slider）+首批复控件渲染+受控接线 | M | fake scope 接线测试 + 禁用态测试 + Compose 渲染设备清单 |
+| **N-4-3** | radio-group/radio（allowedParent）/select/date-picker/form + 八原则验收测试面 | M | 父子校验测试 + 原则 1-7 测试 + 设备清单 |
+| **N-4-4** | 数据绑定路径解析器（消费 bindings 登记表）+ 契约校验规则 | S-M | 路径解析纯函数测试（命中/越界/未声明/动态拼接降级）+ 契约校验测试 |
+
+依赖：4-1 → 4-2/4-3（展示同步依赖求值——9.12 #4 联动）；4-4 在 4-1 后可并行。**N-4 完成 = 宪章文件三全清**（PART 4-13 渲染面+求值面全交付）。
+
+## 5. 风险与诚实边界
+
+- 表达式子集 ≠ JS：无函数/闭包/异步/赋值——遇之降级字面量（文档化，不假装完整 JS）。
+- MessageScope v1=消息作用域（VM 持有）：跨消息/跨会话持久化、N-5 完整身份层=后续。
+- 块指令流式：未闭合期间字面量（N-0 门控），闭合后升级——重扫稳定性靠 seed+key。
+- 控件触发工具调用=9.12 #8 超渲染器范围（v3+ 另案）。
+- Compose 控件/渲染无法 JVM 单测（词法/求值/块配对/路径解析=纯函数全覆盖；控件交互列设备清单）。
+- DIL.useState 语法不解析（宿主专有封装，MessageScope 等价承接，如实登记）。
+
+## 6. 决策记录（本设计内裁决，入 DECISIONS 候选）
+
+- **D-N4-1**：自研词法+求值，**不引 QuickJS**（native-render 报告结论重申；求值面刻意收窄=安全+体积+可测性）。
+- **D-N4-2**：求值环境**默认拒绝**（只注入状态/绑定/纯运算符；未注入即不可用——比黑名单稳）。
+- **D-N4-3**：MessageScope 消息作用域 v1（Compose state 天然驱动 #4 同步闭环；持久化后续）。
+- **D-N4-4**：局部函数定义首版不支持（降级字面量+日志；规范「可以」=可选能力）。
+- **D-N4-5**：表达式与控件**联动分期**（4-1 求值先行，4-2 控件紧随——9.12 #4 要求两块联动交付，分期粒度保证每期可验证）。
+- **D-N4-6**：radio∈radio-group 走 allowedParent 强制（stack-item∈stack 先例复用）。
