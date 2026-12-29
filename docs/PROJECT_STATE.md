@@ -1,7 +1,9 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-29 09:01（N-3b-1 交付：v14 双表+登记钩子，490 测全绿；目标 Round 6）
+> 最后更新：2026-12-29 09:16（N-3b-2 交付：引用校验闭环+SSRF 收口，495 测全绿；目标 Round 7）
+>
+> **🔄 N-3b-2 交付轮（2026-12-29 09:02-09:16，目标 Round 7/256，天枢）**：**N-3b-2（b96756a，测试 ×5，495 全绿）**：①**ref 校验闭环**（PART 12 端到端）——deriveCitationId 共享派生（register 与内嵌同源）+ SearchToolRegistry 结果内嵌 [ref:id]（模型可见可引）+ 渲染侧 LocalCitationLookup 校验（cite/filecite/link/async-image ref：存在=有效态/缺失=诚实错误态；ChatScreen 注入，Canvas/渲染画廊不注入=照现状）②**图片 src SSRF 收口**（D-N3b-3）——validateImageUrl（同地址策略+http 放行）钩子 JsxImage+RichImage（**消息内图片既有 http 无防护缺口关闭**，N-3a 安全观察项收口）。新 APK：roleplayai-debug-20261229-091458.apk。**N-3b 剩余**：3b-3（image_search 工具，M 级）。
 >
 > **🔄 N-3b-1 交付轮（2026-12-29 08:46-09:01，目标 Round 6/256，天枢）**：**N-3b-1（fd1778e，测试 ×12，490 全绿）**：specs/04 设计落地——v14 纯增量迁移（citations+bindings 双表，14.json KSP 验证 31 表）+ CitationRegistry use case（register 钩子逐项 runCatching/lookup 校验=PART 12 不得编造引用 ID 源/N-4 声明表入口）+ ToolResult.resourcesJson 契约扩展（默认 null 零行为变化）+ SearchToolRegistry 填充 + 编排器钩子（round=toolCallCount 全关联）+ FakeRegistryDao。**N-3b 剩余**：3b-2（渲染器 ref 校验+src SsrfGuard 钩子）/3b-3（image_search 工具）。新 APK：roleplayai-debug-20261229-085952.apk（真机 v13→v14 升级冒烟列设备清单）。
 >
@@ -53,8 +55,8 @@
 
 ## 构建/测试基线
 
-- **490 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29 + N-1b ×23 + N-2 ×54 + N-3a ×4 + N-3c ×3 + N-3d ×3 + N-3b-1 ×12）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
-- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-085952.apk（含 W2 搜索 + N-0/N-1/N-2 全管线 + N-3 图片/引用/图片组 + N-3b-1 登记基础设施；装机可全验+**v13→v14 升级冒烟**）
+- **495 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29 + N-1b ×23 + N-2 ×54 + N-3 ×10 + N-3b-1 ×12 + N-3b-2 ×5）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
+- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-091458.apk（含 W2 搜索 + N-0/N-1/N-2 全管线 + N-3 图片/引用/图片组 + N-3b-1/2 登记+校验+SSRF；装机可全验+**v13→v14 升级冒烟**）
 - Room schema **v14**（citations+bindings 双表纯增量，14.json KSP 验证；specs/04 设计文档；v13=agent_runs/run_steps）；环境见 docs/ENVIRONMENT.md §7；真机 iQOO 15 Ultra / Android 17（API 37）（screencap/input 免授权，装机需用户确认）
 
 ## W0 台账现状（详见 MASTER_TASKS §3.8-A）
@@ -106,7 +108,7 @@
 ## 下一批任务（按优先级）
 
 1. **W2 真机验证轮**（需用户在场+装机审批）：装 roleplayai-debug-20261229-065056.apk→「搜索助手」开联网搜索→群聊工具循环 T1-T11（Bing 兜底零配置）→T5/T6 取消→T14/T15；**顺带 JSX 组件渲染目检**（模型输出 `<badge>`/`<table>` 等验证 N-1b）。**ModelScope 子代理为手机操控专职**（NIM 严禁参与）
-2. **N-3b-2：渲染器 ref 校验+src 授权钩子**（cite/filecite/async-image ref → CitationRegistry.lookup 存在=有效/缺失=错误态；JsxImage+RichImage src SsrfGuard/白名单——specs/04 §3.1/3.4，S-M 级）；**N-3b-3：image_search 工具**（SearchProvider 路由扩展+Bing 图片兜底，M 级）——两者可并行，天枢主线
+2. **N-3b-3：image_search 工具**（SearchProvider 路由扩展+Bing 图片兜底——query 来源解锁：async-image query→图片搜索结果登记 citations(kind=image)+bindings；specs/04 §3.3，M 级）——天枢主线；N-3 至此全清（3a/3b-1/3b-2/3b-3/3c/3d）
 3. 等天衡 ty5e0j 正式审查结论（N-1a 预读已过，问题随报随修）；协作室成员资格待负责人恢复
 4. W2 batch-2（approvals/artifacts 表）随 W2 中后期按需；N-3（图片组+引用）/N-4（表达式+交互）按 A3 盘点排期；U 系列 UX 随 UI 批次
 
