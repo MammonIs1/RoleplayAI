@@ -280,20 +280,37 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 **明确不复刻**（A1 判定+主代理认可）：赞踩（RP 无对错可评）/去头像去名字（RP 角色身份核心）/编辑自动重发替换子树（RP 默认编辑不重发）/生成中禁排队（RP 支持）/公开链接分享（本地导出优先）。
 **A1 遗留**：流式/思考块/停止键未实机观察（耗额度）；开源复刻普查需联网复核（检索式在 A1 §1.3）；模型选择器位置版本漂移（以【O】为准）。
 
-### 3.10 Astra 独立审查缺陷台账（2026-12-29 20:20 登记，来源=astra-review-1e 独立审视；主代理已逐项回代码核实）
+### 3.10 独立审查缺陷台账（2026-12-29 20:20 建立；20:34 刷新——来源=astra-review-1e 独立审视（报告 docs/research/astra/01-independent-review.md）+ render-reviewer 渲染管线审查（NIM TRANSPORT 中断，103KB 推理已恢复至 /tmp/render-review-partial.md）；主代理逐项回代码核实）
 
 > 纪律：每项经主代理核实后登记；修复由主代理执行；完成标准=代码修复+测试+入档。严重度：P0=数据/安全/核心功能失效，P1=功能缺陷，P2=卫生/边界。
+> **修复批次 1171cd1（559 测全绿）**：AR-1/2/3/4/5/6/7 + AR-8 部分 + AR-11a + AR-12 已修；真机验证待装机。
 
 | ID | 严重度 | 缺陷 | 证据锚点 | 状态 |
 |---|---|---|---|---|
-| AR-1 | P1 | button 默认 enabled+空 onClick=装饰性控件（注释宣称「禁用态呈现」未落实，违反 9.12 #5/#7 诚实纪律） | NativeComponents.kt renderButton（`disabled=isTrueAttr(...)` 仅看属性） | 🔧 修复中（本批） |
-| AR-2 | P0 | 引用查询组合期主线程同步 Room 查询+runCatching 吞异常→主聊天引用全部误判缺失（N-3b-2 校验闭环实际失效） | ChatScreen.kt:1506/1527 `citationRegistry::lookupCitation` → CitationRegistry.kt:106 | 🔧 修复中（VM 缓存方案） |
-| AR-3 | P2 | AppContainer init failStaleRuns 主线程 Room 查询+runCatching 吞→W0-10/A-3 启动清扫从未生效 | AppContainer.kt:98-100 | 🔧 修复中（后台线程） |
-| AR-4 | P1 | 图片加载双份重复实现（JsxImage/RichImage）仅校验初始 URL；HttpURLConnection 自动重定向无逐跳复验（SSRF 可绕过）+readBytes 无大小上限（内存耗尽，降采样在全量读入后） | NativeComponents.kt:591-595 / RichMarkdown.kt:252-255 | 🔧 修复中（共享助手：手动重定向≤3 逐跳复验+12MB 上限） |
-| AR-5 | P1 | run/step 快照无条件持久化每消息前 2000 字（含 system 角色卡/记忆/知识全文）=旁路 W0-05b prompt_builds 减敏政策 | AgentLoopOrchestrator.kt snapshotJson（role+take(2000)）vs RoleplayPromptBuilder 减敏政策 | 🔧 修复中（默认减敏，diagKeepFullPrompts 开关承接） |
-| AR-6 | P1 | binding lookup 全库 `refName LIMIT 1` 无作用域+refName=turn{round}{tool}0 跨 run 同构再生→跨会话/跨 run 误绑定（N-4-4 bindings 消费前置条件） | RegistryDao.kt:36-37 / CitationRegistry.kt:86 | 🔧 修复中（conversationId 作用域） |
-| AR-7 | P1 | segmented-control 把 EvalOutcome 直接 `as? List<*>` 未解包 Ok.value→任何合法 options 必落占位（六控件中该件根本不可用） | NativeComponents.kt:871-874 + Expression.kt:295-298 | 🔧 修复中（解包 Ok.value） |
-| AR-8 | P1 | 控件键碰撞：controlKey={tag}@{start} 跨 JSX 分段同值/「#each 同 AST 节点多实例同 key（列表内控件联动失灵）」；messageScope 仅按 messageId 不按版本隔离（切版本复用旧值） | NativeComponents.kt:208 / FoldableMarkdown seg.rawText / ChatScreen.kt:1507 | 🔧 部分修复（分段指纹+版本隔离本批；#each 实例身份→**N-5 提前**，见下注） |
-| AR-9 | P2 | 备份导出未含 citations/bindings/agent_runs/run_steps（v13/v14 四表），而消息正文已持久化 [ref:…] 文本→换机恢复后引用登记全失（诚实错误态误报） | DataManageScreen.kt buildBackupJson 范围注释（68-71）| ⏳ 待修（下一批；备份范围声明需同步修正） |
+| AR-1 | P1 | button 默认 enabled+空 onClick=装饰性控件（注释宣称「禁用态呈现」未落实，违反 9.12 #5/#7 诚实纪律） | NativeComponents.kt renderButton | ✅ 已修（1171cd1：v1 一律禁用态） |
+| AR-2 | P0 | 引用查询组合期主线程同步 Room 查询+runCatching 吞异常→主聊天引用全部误判缺失（N-3b-2 校验闭环实际失效） | ChatScreen.kt → CitationRegistry.kt:106 | ✅ 已修（1171cd1：VM 缓存预载+组合期纯读；refresh() 每 agent 轮后刷新） |
+| AR-3 | P2 | AppContainer init failStaleRuns 主线程 Room 查询+runCatching 吞→W0-10/A-3 启动清扫从未生效 | AppContainer.kt:98-100 | ✅ 已修（1171cd1：后台守护线程） |
+| AR-4 | P1 | 图片加载双份重复实现仅校验初始 URL；自动重定向无逐跳复验（SSRF 可绕）+readBytes 无上限（内存耗尽） | NativeComponents/RichMarkdown 图片块 | ✅ 已修（1171cd1：loadImageBytes 共享助手——逐跳复验≤3+12MB 上限+data 双上限） |
+| AR-5 | P1 | run/step 快照无条件持久化每消息前 2000 字（含 system 角色卡/记忆/知识）=旁路 W0-05b 减敏政策 | AgentLoopOrchestrator snapshotJson | ✅ 已修（1171cd1：默认 [redacted:N]+diagKeepFullPrompts 承接） |
+| AR-6 | P1 | binding lookup 全库 `refName LIMIT 1` 无作用域→跨会话误绑定（N-4-4 前置） | RegistryDao / CitationRegistry:86 | ✅ 已修（1171cd1：会话作用域+确定性排序+回归测试） |
+| AR-7 | P1 | segmented-control 把 EvalOutcome 直接 `as? List<*>` 未解包→该控件从未可用 | NativeComponents renderSegmented | ✅ 已修（1171cd1：解包 Ok.value） |
+| AR-8 | P1 | 控件键碰撞（跨分段同 tag@start / #each 多实例同键）+messageScope 不按版本隔离 | NativeComponents:208 / ChatScreen:1507 | ✅ 部分修（1171cd1：source 指纹+版本隔离；**#each 实例身份→N-5 前置**，见路线图注记） |
+| AR-9 | P2 | 备份导出未含 citations/bindings/agent_runs/run_steps（v13/v14 四表），消息正文已持久化 [ref:…] 文本→换机恢复后引用登记全失 | DataManageScreen buildBackupJson | ⏳ 待修（**生命周期契约批**：备份+恢复+删除+保留期一并落实，Astra P1-F 建议） |
+| AR-10 | P2 | deleteConversationCascade 不清理 citations/bindings/agent_runs/run_steps（无 FK 级联）→删除会话遗留登记与运行快照 | RoomMessageStore.kt:118-130 | ⏳ 待修（与 AR-9 同批——生命周期契约） |
+| AR-11b | P1 | 块指令只处理 tree.roots；row/col/card 容器内部 {#if}/{#each} 不走处理器（指令字面泄漏） | NativeComponents renderParts / BlockDirective.process | ⏳ 待修（需递归处理设计——Astra P1-C） |
+| AR-11a | P1 | textContent 把 Expr 拼回字面量→`<text>{x}</text>` 有值也不求值 | NativeComponents textContent | ✅ 已修（1171cd1：scope 求值+fmt 结果/字面量回退） |
+| AR-12 | P2 | Expression.binary 无 &&/|| 短路（`false && missing` 误 Err） | Expression.kt binary | ✅ 已修（1171cd1：短路+契约测试） |
+| AR-13 | P1 | 工具循环 TIMEOUT 被当普通生成结果写入（用户无法区分「完成」与「预算耗尽」；DB 状态诚实但 UI 不区分） | ChatScreen runAgentRound `when (lr.status)` | ⏳ 待修（Astra §6③） |
+| AR-14 | 设计 | DEFAULT_SYSTEM=「沉浸式角色扮演引擎」专属回落（核实：用于 ROLEPLAY/CUSTOM/重生成路径，非所有普通会话——Astra 表述偏宽）；与通用平台定位的冲突需显式场景默认值 | RoleplayPromptBuilder:229 | 🔍 交叉校审议题（产品定位） |
+| AR-15 | P1 | 模型可控渲染无负载预算：深度/节点数/#each 展开量/解析时间（组合期直接解析展开，极端负载未测） | 渲染管线整体 | ⏳ 待修/设计（Astra §6①，与 AR-18 联动） |
+| AR-16 | P1 | 代码块折叠键=整文档 hash（mikepenz model.content 语义）→同消息所有代码块共享折叠状态+流式中 hash 变化重置状态 | RichMarkdown CopyableCodeBlock collapseKey | ⏳ 待修（render-reviewer 确证） |
+| AR-17 | P1 | 行首孤立闭合标签（如 `</text>`，常见 LLM 错误）被 jsxBlockStarts 吞并→余下整篇按 JSX 块渲染（表格/图表/文件卡降级丢失） | FoldParser consumeJsxBlock/jsxBlockStarts | ⏳ 待修（render-reviewer 确证） |
+| AR-18 | P1 | 表达式嵌套深度无上限→递归下降+ev 递归→StackOverflow（对抗性模型输出可崩主线程） | Expression Parser/ev | ⏳ 待修（深度上限——render-reviewer 推理确证；与 AR-15 联动） |
+| AR-19 | P1? | 空表格列宽 total=0 → weight(w/total)=NaN 疑似布局崩溃 | JsxTableGrid/TableLayoutEngine | 🔍 待运行验证（render-reviewer【疑似】） |
+| AR-20 | P2 | 饼图负值→负 sweep 反向弧重叠误导；全负/和为零→垃圾百分比标签 | ChartBlock PieChart | ⏳ 待修（render-reviewer） |
+| AR-21 | P2 | FoldCollapseCache 无限增长+messageScopes 消息删除不清理（长会话内存卫生） | FoldCollapseCache / ChatViewModel | ⏳ 待修（render-reviewer） |
+| AR-22 | P2 | 流式中 FoldParser 段 idx 漂移（尾块重分类→后续段 id 变→折叠状态丢失/键不稳） | FoldParser 段 id 派生 | 🔍 待评估（render-reviewer） |
 
 **路线图注记（AR-8 引出）**：N-5（组件身份/状态持久化）由「后置」调整为**控件回路/任何状态持久化之前的前置项**——Astra 独立审查建议+主代理 J8 判断一致；#each 实例身份需要迭代索引穿透渲染路径，属身份层设计，不在本批补丁内假装解决。
+
+**审查方法论注记（Astra §6 共同模式）**：「将错误容错成不存在、将接口当接线、将测数当验收」——缺陷集中在胶水层（Room 异常吞没/Ok 未解包/Expr 重串化）。后续验收按用户动作跨层追踪，不按目录审完即认闭环。
