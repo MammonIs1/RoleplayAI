@@ -299,5 +299,9 @@ class ExpressionTest {
         // 上限内（60 层）正常解析；常规表达式不受影响
         assertNotNull(parseExpression("(".repeat(60) + "1" + ")".repeat(60)))
         assertNotNull(parseExpression("(((1)))"))
+        // AR-18 加固回归（Astra 交叉审计）：unary 链/扁平链/超长 token 均降级不崩溃
+        assertNull(parseExpression("!".repeat(500) + "x")) // unary 自递归深度上限（不经 ternary）
+        assertNull(parseExpression((1..2000).joinToString("+"))) // 扁平链 token 上限（3999 token > 1024）
+        assertNotNull(parseExpression((1..100).joinToString("+"))) // 合法扁平链（100 项）仍可用
     }
 }

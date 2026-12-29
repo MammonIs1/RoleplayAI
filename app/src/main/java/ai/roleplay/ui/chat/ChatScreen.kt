@@ -110,19 +110,20 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     fun messageScopeFor(messageId: String, versionId: String = ""): ai.roleplay.ui.components.rendering.MessageScope =
         messageScopes.getOrPut("$messageId:${versionId}") { ai.roleplay.ui.components.rendering.MessageScope() }
 
-    // AR-2 修复：引用查询缓存——原实现组合期同步调用 citationRegistry::lookupCitation（Room DAO），
+    // AR-2 修复+加固（Astra 交叉审计）：引用查询缓存——原实现组合期同步调用 citationRegistry::lookupCitation（Room DAO），
     // 主线程查询异常被 runCatching 吞没=引用全部误判缺失（N-3b-2 校验闭环实际失效）。
-    // 现：VM 在 IO 按会话预载（refresh() 每 agent 轮后调用→活登记即见），组合期纯 map 读取（零 DB 访问）。
-    private val citationCache = java.util.concurrent.ConcurrentHashMap<String, ai.roleplay.data.db.entity.CitationEntity>()
+    // 加固①：StateFlow<Map> 整表交换——原 ConcurrentHashMap 非 Compose 状态，refresh 后已组合引用不重组（缺失态滞留）；
+    // 组合期读 StateFlow.value=快照订阅，交换自动重组。加固②：缓存先于 _messages 发布预载（首次组合即读全量）。
+    // 加固③：上限 500→2000（边界如实登记：>2000 登记的会话旧引用显示缺失态）。
+    private val _citationCache = MutableStateFlow<Map<String, ai.roleplay.data.db.entity.CitationEntity>>(emptyMap())
     private suspend fun refreshCitationCache() {
         runCatching {
-            val list = withContext(Dispatchers.IO) { container.registryDao.citationsOfConversation(conversationId, 500) }
-            citationCache.clear()
-            list.forEach { citationCache[it.id] = it }
+            val list = withContext(Dispatchers.IO) { container.registryDao.citationsOfConversation(conversationId, 2000) }
+            _citationCache.value = list.associateBy { it.id } // 整表交换（不可变 map 纪律）
         }
     }
-    /** 组合期纯读查询（AR-2：无主线程 DB 访问；缓存缺失=诚实缺失态）。 */
-    fun citationLookup(id: String): ai.roleplay.data.db.entity.CitationEntity? = citationCache[id]
+    /** 组合期纯读查询（AR-2：无主线程 DB 访问；StateFlow 读=Compose 快照订阅）。 */
+    fun citationLookup(id: String): ai.roleplay.data.db.entity.CitationEntity? = _citationCache.value[id]
     private val _messages = MutableStateFlow<List<ChatUiMessage>>(emptyList())
     val messages = _messages.asStateFlow()
     private val _title = MutableStateFlow("会话"); val title = _title.asStateFlow()
@@ -231,6 +232,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             _characterAvatars.value = container.characterDao.all().filter { !it.avatarUri.isNullOrBlank() }.associate { it.id to it.avatarUri!! }
             // 批次1：单 JOIN 查询替代逐消息 3 查询 + 版本计数（N+1 修复）。孤儿行保留占位不丢弃。
             // T-PERF：只加载最近一页（UI 渲染窗口）；更早历史点「加载更早」按需载入（模型上下文不受影响）。
+            refreshCitationCache() // AR-2+加固：先于 _messages 发布预载（首次组合即读全量；refresh() 每 agent 轮后调用→活登记即见）
             val maxPos = container.messageStore.maxPosition(branchId)
             historyFloor = (maxPos - HISTORY_PAGE).coerceAtLeast(0)
             _hasOlder.value = historyFloor > 0
@@ -243,7 +245,6 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     row.speakerId?.let { _characterNames.value[it] }, meta?.optBoolean("partial", false) ?: false, reasoning, statsLine,
                     row.messageId, row.position, row.versionId, row.versionCount, row.createdAt ?: 0, speakerId = row.speakerId, locked = row.locked)
             }
-            refreshCitationCache() // AR-2 修复：引用缓存预载（refresh() 每 agent 轮后调用→活登记即见）
             loadStatsLine()
             val active = conv?.activeBranchId
             _branches.value = container.messageStore.branchesOf(conversationId).map { b -> BranchUi(b.id, b.name.ifBlank { if (b.isMain) "主线" else "分支" }, b.isMain, b.id == active) }

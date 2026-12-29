@@ -144,6 +144,9 @@ private class Parser(private val toks: List<Tok>) {
 
     /** AR-18：递归重入深度计数——超限抛 ParseException → 字面量降级（不崩溃）。 */
     private var depth = 0
+
+    /** AR-18 加固：unary 自递归深度计数（不经 ternary 的递归路径）。 */
+    private var unaryDepth = 0
     private fun peek() = toks.getOrNull(pos)
     private fun next(): Tok = toks.getOrNull(pos++) ?: throw ParseException("意外输入结束")
     private fun acceptOp(v: String): Boolean {
@@ -211,9 +214,15 @@ private class Parser(private val toks: List<Tok>) {
     }
 
     private fun unary(): ExprNode {
-        val t = peek()
-        if (t is Tok.Op && (t.v == "!" || t.v == "-")) { pos++; return ExprNode.Unary(t.v, unary()) }
-        return primary()
+        // AR-18 加固：unary 自递归深度上限（!!!!x… 链在单个 ternary 帧内无限递归——Astra 交叉审计证据）
+        if (++unaryDepth > 64) throw ParseException("一元运算符嵌套过深（>64，降级字面量）")
+        try {
+            val t = peek()
+            if (t is Tok.Op && (t.v == "!" || t.v == "-")) { pos++; return ExprNode.Unary(t.v, unary()) }
+            return primary()
+        } finally {
+            unaryDepth--
+        }
     }
 
     private fun primary(): ExprNode = when (val t = next()) {
@@ -277,7 +286,13 @@ fun parseExpression(raw: String): ExprNode? {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return null
     return try {
-        Parser(lex(trimmed)).parseExpr()
+        val toks = lex(trimmed)
+        // AR-18 加固（Astra 交叉审计证据）：token 数上限——原 ternary 重入深度计数覆盖不了
+        // unary 自递归（!!!!x… 链不经 ternary）与 additive/multiplicative 迭代构造的左深 AST
+        // （a+b+…×N，ev 递归深度随 AST 深度增长）。1024 token≈合法表达式数百倍余量；
+        // 超限→null→字面量降级（诚实，不崩溃）。左深链 ev 深度≤~512 帧（token 上限界定了 ev 递归上界）
+        if (toks.size > 1024) return null
+        Parser(toks).parseExpr()
     } catch (_: LexException) {
         null
     } catch (_: ParseException) {
