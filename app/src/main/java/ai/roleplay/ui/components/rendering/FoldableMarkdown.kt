@@ -65,6 +65,7 @@ fun FoldableMarkdown(
     seed: String,
     modifier: Modifier = Modifier,
     citationLookup: ((String) -> ai.roleplay.data.db.entity.CitationEntity?)? = null, // N-3b-2：JSX 块引用校验入口（null=未启用校验）
+    messageScope: MessageScope? = null, // N-4-2：消息作用域状态（控件受控接线；null=控件禁用态）
 ) {
     val segments = remember(content, seed) { FoldParser.parse(content, seed) }
     // 用户显式展开/折叠覆盖（null=跟随自动规则）
@@ -129,7 +130,12 @@ fun FoldableMarkdown(
             // N-3b-2：citationLookup 透传（ref 校验——主聊天界面启用）
             if (seg.kind == FoldParser.Kind.JSX) {
                 flushTextRun()
-                NativeJsxBlock(seg.rawText, Modifier.fillMaxWidth().padding(vertical = 4.dp), citationLookup = citationLookup)
+                NativeJsxBlock(
+                    seg.rawText,
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    citationLookup = citationLookup,
+                    messageScope = messageScope,
+                )
                 return@forEach
             }
             if (seg.kind == FoldParser.Kind.TEXT || !seg.autoCollapse) {

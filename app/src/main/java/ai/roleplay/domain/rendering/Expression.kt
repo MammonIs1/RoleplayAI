@@ -110,7 +110,8 @@ private fun lex(src: String): List<Tok> {
             at("==") || at("!=") || at("<=") || at(">=") || at("&&") || at("||") -> {
                 out += Tok.Op(src.substring(i, i + 2)); i += 2
             }
-            c in "+-*/%<>?!:()" -> { out += Tok.Op(c.toString()); i++ }
+            // N-4-2：{}[] 与 , 入运算符表（数组/对象字面量）；标识符后紧邻 [数字] 仍走路径延伸（不受影响）
+            c in "+-*/%<>?!:(){}[]," -> { out += Tok.Op(c.toString()); i++ }
             else -> throw LexException("非法字符：'$c'（位置 $i）")
         }
     }
@@ -128,6 +129,10 @@ sealed class ExprNode {
     data class Binary(val op: String, val l: ExprNode, val r: ExprNode) : ExprNode()
     data class Unary(val op: String, val operand: ExprNode) : ExprNode()
     data class Ternary(val cond: ExprNode, val a: ExprNode, val b: ExprNode) : ExprNode()
+
+    // N-4-2：数组/对象字面量（控件 options/marks 数据前提——specs/05 §3.3 受控控件数据协议）
+    data class ArrayLit(val items: List<ExprNode>) : ExprNode()
+    data class ObjectLit(val pairs: List<Pair<String, ExprNode>>) : ExprNode()
 }
 
 class ParseException(message: String) : Exception(message)
@@ -212,11 +217,47 @@ private class Parser(private val toks: List<Tok>) {
             }
             ExprNode.Ident(t.v)
         }
-        is Tok.Op -> if (t.v == "(") {
-            val e = ternary()
-            expectOp(")")
-            e
-        } else throw ParseException("意外符号 '${t.v}'")
+        is Tok.Op -> when (t.v) {
+            "(" -> {
+                val e = ternary()
+                expectOp(")")
+                e
+            }
+            // N-4-2：数组字面量 [expr, …]（空数组合法；尾逗号不支持=语法错误→字面量）
+            "[" -> {
+                val items = mutableListOf<ExprNode>()
+                if (!acceptOp("]")) {
+                    while (true) {
+                        items += ternary()
+                        if (acceptOp(",")) continue
+                        expectOp("]")
+                        break
+                    }
+                }
+                ExprNode.ArrayLit(items)
+            }
+            // N-4-2：对象字面量 {key: expr, …}（key=标识符或字符串；空对象合法）
+            "{" -> {
+                val pairs = mutableListOf<Pair<String, ExprNode>>()
+                if (!acceptOp("}")) {
+                    while (true) {
+                        val keyTok = next()
+                        val key = when (keyTok) {
+                            is Tok.Ident -> keyTok.v
+                            is Tok.Str -> keyTok.v
+                            else -> throw ParseException("对象键须为标识符或字符串")
+                        }
+                        expectOp(":")
+                        pairs += key to ternary()
+                        if (acceptOp(",")) continue
+                        expectOp("}")
+                        break
+                    }
+                }
+                ExprNode.ObjectLit(pairs)
+            }
+            else -> throw ParseException("意外符号 '${t.v}'")
+        }
         null -> throw ParseException("意外输入结束")
     }
 }
@@ -358,6 +399,9 @@ private fun ev(node: ExprNode, scope: ExprEvalScope): Any? = when (node) {
     }
     is ExprNode.Binary -> binary(node, scope)
     is ExprNode.Ternary -> if (truthy(ev(node.cond, scope))) ev(node.a, scope) else ev(node.b, scope)
+    // N-4-2：数组/对象字面量求值（控件 options/marks 数据；List/Map 形态——resolveEach/渲染器直接消费）
+    is ExprNode.ArrayLit -> node.items.map { ev(it, scope) }
+    is ExprNode.ObjectLit -> node.pairs.associate { (k, v) -> k to ev(v, scope) }
 }
 
 private fun binary(node: ExprNode.Binary, scope: ExprEvalScope): Any? {

@@ -227,4 +227,46 @@ class ExpressionTest {
         assertNull(parseExpression("xs[0+1]"))
         assertNull(parseExpression("""xs["a"]"""))
     }
+
+    // ---- N-4-2：数组/对象字面量（控件 options/marks 数据前提，specs/05 §3.3） ----
+
+    @Test
+    fun arrayLiteral() {
+        assertEquals(listOf(1.0, 2.0, 3.0), eval("[1, 2, 3]"))
+        assertEquals(emptyList<Any?>(), eval("[]"))
+        assertEquals(listOf("a", "b"), eval("""["a", "b"]"""))
+        assertEquals(listOf(1.0, listOf(2.0, 3.0)), eval("[1, [2, 3]]")) // 嵌套数组
+        assertEquals(listOf(true, null, 1.0), eval("[true, null, 1]"))
+    }
+
+    @Test
+    fun objectLiteral() {
+        val m = eval("""{label: "A", value: 1}""")
+        assertTrue(m is Map<*, *>)
+        assertEquals("A", (m as Map<*, *>)["label"])
+        assertEquals(1.0, m["value"])
+        assertEquals(emptyMap<String, Any?>(), eval("{}"))
+        // 数组内对象（segmented options 典型形态）
+        assertEquals(
+            listOf(mapOf("l" to "x"), mapOf("l" to "y")),
+            eval("""[{l: "x"}, {l: "y"}]"""),
+        )
+        // 字符串键
+        assertEquals("v", (eval("""{"k": "v"}""") as Map<*, *>)["k"])
+    }
+
+    @Test
+    fun literalMalformedDegrades() {
+        assertNull(parseExpression("[1, 2"))     // 未闭合
+        assertNull(parseExpression("[1, 2,]"))   // 尾逗号不支持
+        assertNull(parseExpression("{a: }"))     // 值缺失
+        assertNull(parseExpression("{1: 2}"))    // 数字键（仅标识符/字符串键）
+        assertNull(parseExpression("[1 2]"))     // 缺逗号
+    }
+
+    @Test
+    fun literalIndexNotSupportedV1() {
+        // v1 边界（如实登记）：字面量后直接下标（["a","b"][0]）不支持——下标访问仅限标识符路径
+        assertNull(parseExpression("""["a","b"][0]"""))
+    }
 }

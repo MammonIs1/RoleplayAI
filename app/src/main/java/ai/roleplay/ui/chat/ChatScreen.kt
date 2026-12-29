@@ -103,6 +103,11 @@ data class ChatUiMessage(
 data class ModelOption(val id: String, val title: String, val providerName: String, val spec: ReasoningSpecs.Spec, val configuredLevel: String? = null)
 
 class ChatViewModel(private val container: AppContainer, private val conversationId: String) : ViewModel() {
+
+    // N-4-2：消息作用域状态容器（VM 持有——滚出组合不丢状态；get-or-create）
+    private val messageScopes = mutableMapOf<String, ai.roleplay.ui.components.rendering.MessageScope>()
+    fun messageScopeFor(messageId: String): ai.roleplay.ui.components.rendering.MessageScope =
+        messageScopes.getOrPut(messageId) { ai.roleplay.ui.components.rendering.MessageScope() }
     private val _messages = MutableStateFlow<List<ChatUiMessage>>(emptyList())
     val messages = _messages.asStateFlow()
     private val _title = MutableStateFlow("会话"); val title = _title.asStateFlow()
@@ -1499,6 +1504,7 @@ fun ChatScreen(
                         onContinue = if (!msg.isUser) ({ vm.continueGeneration(msg.messageId) }) else null,
                         onOpenCanvas = if (!msg.isUser) ({ onOpenCanvas(msg.messageId) }) else null,
                         citationLookup = container.citationRegistry::lookupCitation, // N-3b-2：引用校验接线
+                        messageScope = vm.messageScopeFor(msg.messageId), // N-4-2：消息作用域状态（控件受控接线；VM 持有滚出组合不丢）
                         avatarUri = msg.speakerId?.let { characterAvatars[it] },
                         posRecorder = { id, y, h -> bubblePos[id] = y to h },
                         highlighted = msg.id == highlightedMsgId,
@@ -1879,6 +1885,7 @@ private fun Bubble(
     onOpenCanvas: (() -> Unit)? = null,
     reasoningDurationMs: Long? = null, // A1-P1-3：推理耗时实测（仅本次生成）
     citationLookup: ((String) -> ai.roleplay.data.db.entity.CitationEntity?)? = null, // N-3b-2：JSX 引用校验（主聊天界面注入）
+    messageScope: ai.roleplay.ui.components.rendering.MessageScope? = null, // N-4-2：消息作用域状态（控件受控接线）
     modifier: Modifier = Modifier,
     onLongPress: () -> Unit,
 ) {
@@ -1914,7 +1921,7 @@ private fun Bubble(
                 Column {
                     if (!msg.reasoning.isNullOrEmpty()) { ReasoningBlock(msg.reasoning, msg.partial && msg.content.isEmpty(), reasoningDurationMs); Spacer(Modifier.height(6.dp)) }
                     // 批次1：用户消息可选中复制（与 AI 侧对齐）。
-                    if (msg.content.isNotEmpty()) { if (msg.isUser) SelectionContainer { Text(msg.content, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) } else SelectionContainer { ai.roleplay.ui.components.rendering.FoldableMarkdown(msg.content, seed = msg.id, citationLookup = citationLookup) } } // T-RENDER+T-FOLDSYS+N-3b-2：mikepenz 渲染+层级折叠+JSX 引用校验
+                    if (msg.content.isNotEmpty()) { if (msg.isUser) SelectionContainer { Text(msg.content, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) } else SelectionContainer { ai.roleplay.ui.components.rendering.FoldableMarkdown(msg.content, seed = msg.id, citationLookup = citationLookup, messageScope = messageScope) } } // T-RENDER+T-FOLDSYS+N-3b-2+N-4-2：mikepenz 渲染+层级折叠+JSX 引用校验+控件状态
                     if (msg.partial && msg.content.isEmpty() && msg.reasoning.isNullOrEmpty()) { Text(if (regenerating) "正在重新生成中……" else "生成中…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     msg.statsLine?.let { Spacer(Modifier.height(4.dp)); Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     // 版本箭头（ChatGPT 式）：多版本 AI 消息快速切换 ‹ n/N ›

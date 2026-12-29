@@ -29,9 +29,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -103,14 +112,19 @@ fun NativeJsxBlock(
     modifier: Modifier = Modifier,
     citationLookup: ((String) -> CitationEntity?)? = null, // N-3b-2：引用校验入口（null=本界面未启用校验，照现状呈现）
     exprScope: ExprEvalScope? = null, // N-4-1c：表达式求值作用域（null=EmptyExprScope 默认拒绝——{x} 字面量，与现状一致）
+    messageScope: MessageScope? = null, // N-4-2：消息作用域状态（控件读写；读侧兼作表达式作用域——null=控件禁用态）
 ) {
     val tree = remember(source) {
         ComponentTreeBuilder.build(source, JsxScanner.scan(source, ComponentRegistry.classifier()))
     }
     // N-4-1c：块指令静态配对（remember 级——结构确定性）；条件/迭代解析每组合成（scope 依赖）
     val structure = remember(tree) { BlockDirective.process(tree.roots) }
-    val scope = exprScope ?: EmptyExprScope
-    CompositionLocalProvider(LocalCitationLookup provides citationLookup, LocalExprScope provides scope) {
+    val scope = exprScope ?: messageScope ?: EmptyExprScope
+    CompositionLocalProvider(
+        LocalCitationLookup provides citationLookup,
+        LocalExprScope provides scope,
+        LocalMessageScope provides messageScope,
+    ) {
         Column(modifier) {
             renderParts(source, structure, scope)
         }
@@ -183,6 +197,16 @@ val LocalCitationLookup = compositionLocalOf<((String) -> CitationEntity?)?> { n
  */
 val LocalExprScope = compositionLocalOf<ExprEvalScope> { EmptyExprScope }
 
+/**
+ * N-4-2 · 消息作用域 CompositionLocal——NativeJsxBlock 注入 messageScope（null=无状态容器：
+ * 控件渲染禁用态而非假可操作——9.12 #1/#7 诚实纪律）。控件经 [MessageScope.current/set]
+ * 读写；表达式读侧同走 LocalExprScope（MessageScope 实现 ExprEvalScope）。
+ */
+val LocalMessageScope = compositionLocalOf<MessageScope?> { null }
+
+/** 控件状态键：id 属性优先，否则 {tag}@{start} 派生（v1 派生，N-5 身份层正式化）。 */
+private fun controlKey(c: ComponentNode): String = staticText(c.attrs["id"]) ?: "${c.tag}@${c.start}"
+
 @Composable
 private fun renderContentNode(source: String, node: ContentNode) {
     when (node) {
@@ -221,6 +245,13 @@ private fun renderComponent(source: String, c: ComponentNode) {
         "table" -> renderJsxTable(c, source, Modifier.fillMaxWidth())
         "async-image" -> renderAsyncImage(c)
         "async-image-group" -> renderImageGroup(c)
+        // PART 9 交互控件（N-4-2 首批六件）
+        "button" -> renderButton(c)
+        "checkbox" -> renderCheckbox(c)
+        "input" -> renderInput(c)
+        "textarea" -> renderTextarea(c)
+        "segmented-control" -> renderSegmented(c)
+        "slider" -> renderSlider(c)
         // PART 12 引用组件（N-3c）
         "link" -> renderJsxLink(c)
         "cite" -> renderCiteBadge(c)
@@ -717,6 +748,209 @@ private fun ReadOnlyCarousel(items: List<ComponentNode>) {
                 if (i < items.size - 1) Spacer(Modifier.width(4.dp))
             }
         }
+    }
+}
+
+// ---- PART 9 交互控件（N-4-2 首批六件；受控接线 specs/05 §3.2/3.3） ----
+
+/**
+ * button（9.2）——v1 诚实边界：回调执行基础设施未就绪（9.12 #8 外部行为走授权接口=v3+ 议题；
+ * 表达式子集无函数支持=模型回调不可执行）→ **禁用态呈现**（9.12 #5/#7：禁装饰性控件、不假装可操作）。
+ * variant=outlined → OutlinedButton；余 filled Button。label 属性优先，子文本兜底。
+ */
+@Composable
+private fun renderButton(c: ComponentNode) {
+    val label = staticText(c.attrs["label"]) ?: textContent(c.children, "")?.ifBlank { null } ?: "Button"
+    val disabled = isTrueAttr(c.attrs["disabled"])
+    val variant = staticText(c.attrs["variant"])?.lowercase()
+    // pill 默认胶囊（percent 50）；pill="false" → 8dp 方角（Dp/percent 类型分立，if 分支）
+    val shape = if (staticText(c.attrs["pill"])?.lowercase() == "false") {
+        RoundedCornerShape(8.dp)
+    } else {
+        RoundedCornerShape(percent = 50)
+    }
+    val content: @Composable () -> Unit = {
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+    if (variant == "outlined" || variant == "outline") {
+        OutlinedButton(onClick = {}, enabled = !disabled, shape = shape) { content() }
+    } else {
+        Button(onClick = {}, enabled = !disabled, shape = shape) { content() }
+    }
+}
+
+/** checkbox（9.5）——checked/defaultChecked 初值；scope 读写（9.12 #3）；无 scope/禁用属性 → 禁用态。 */
+@Composable
+private fun renderCheckbox(c: ComponentNode) {
+    val scope = LocalMessageScope.current
+    val key = controlKey(c)
+    val label = staticText(c.attrs["label"])
+    val initial = isTrueAttr(c.attrs["defaultChecked"]) || isTrueAttr(c.attrs["checked"])
+    val checked = (scope?.current(key, initial) as? Boolean) ?: initial
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = { scope?.set(key, it) }, enabled = !disabled)
+        if (label != null) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
+    }
+}
+
+/** input（9.3）——value/defaultValue 初值；scope 受控（9.12 #2）；inputType 键盘映射（v1 基础五型）。 */
+@Composable
+private fun renderInput(c: ComponentNode) {
+    val scope = LocalMessageScope.current
+    val key = controlKey(c)
+    val placeholder = staticText(c.attrs["placeholder"])
+    val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
+    val value = (scope?.current(key, initial) as? String) ?: initial
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null
+    val keyboard = when (staticText(c.attrs["inputType"])?.lowercase()) {
+        "number", "numeric", "decimal" -> KeyboardType.Number
+        "email" -> KeyboardType.Email
+        "url" -> KeyboardType.Uri
+        "tel", "phone" -> KeyboardType.Phone
+        "password" -> KeyboardType.Password
+        else -> KeyboardType.Text
+    }
+    OutlinedTextField(
+        value = value,
+        onValueChange = { scope?.set(key, it) },
+        enabled = !disabled,
+        placeholder = placeholder?.let { p -> { Text(p, style = MaterialTheme.typography.bodySmall) } },
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+/** textarea（9.4）——BasicTextField 自增高（rows/maxRows v1 呈现忽略=如实登记）；placeholder 空值叠层。 */
+@Composable
+private fun renderTextarea(c: ComponentNode) {
+    val scope = LocalMessageScope.current
+    val key = controlKey(c)
+    val placeholder = staticText(c.attrs["placeholder"])
+    val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
+    val value = (scope?.current(key, initial) as? String) ?: initial
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+            .padding(8.dp),
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = { scope?.set(key, it) },
+            enabled = !disabled,
+            textStyle = MaterialTheme.typography.bodyMedium,
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (value.isEmpty() && placeholder != null) {
+            Text(placeholder, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * segmented-control（9.8）——options JS 数组/对象字面量求值（N-4-2 字面量前提）；
+ * 自组分段控件（M3 SegmentedButton API 版本敏感——自定义等价实现，版本确认后回访=如实登记）。
+ * 不可解析 options → 诚实占位（不伪造控件）。
+ */
+@Composable
+private fun renderSegmented(c: ComponentNode) {
+    val scope = LocalMessageScope.current
+    val key = controlKey(c)
+    val optionsRaw = (c.attrs["options"] as? JsxAttrValue.Expr)?.raw
+    val options = optionsRaw?.let { raw ->
+        runCatching { parseExpression(raw)?.let { evaluateExpression(it, LocalExprScope.current) } }.getOrNull() as? List<*>
+    }
+    if (options.isNullOrEmpty()) {
+        Text(
+            "〔segmented-control options 不可解析或为空〕",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    val entries = options.map { o ->
+        when (o) {
+            is Map<*, *> -> {
+                val label = (o["label"] ?: o["value"] ?: o.toString()).toString()
+                label to o["value"]
+            }
+            else -> o.toString() to o
+        }
+    }
+    val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"])
+    val currentVal = scope?.current(key, initial)
+    val selectedIdx = entries.indexOfFirst { it.second?.toString() == currentVal?.toString() }
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        entries.forEachIndexed { i, (label, value) ->
+            val selected = i == selectedIdx
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent,
+                border = androidx.compose.foundation.BorderStroke(
+                    if (selected) 1.dp else 0.5.dp,
+                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (!disabled) Modifier.clickable { scope?.set(key, value) } else Modifier),
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    ),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth(),
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/** slider（9.9）——min/max/step 属性（v1 marks/sliderStyle 忽略=如实登记）；scope 受控 Double；值显显反馈。 */
+@Composable
+private fun renderSlider(c: ComponentNode) {
+    val scope = LocalMessageScope.current
+    val key = controlKey(c)
+    val min = staticText(c.attrs["min"])?.toDoubleOrNull() ?: 0.0
+    val max = staticText(c.attrs["max"])?.toDoubleOrNull() ?: 100.0
+    val step = staticText(c.attrs["step"])?.toDoubleOrNull()
+    val initial = (staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]))?.toDoubleOrNull() ?: min
+    val value = ((scope?.current(key, initial) as? Number)?.toDouble()) ?: initial
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null
+    val lo = minOf(min, max).toFloat()
+    val hi = maxOf(min, max).toFloat()
+    val clamped = value.toFloat().coerceIn(lo, hi)
+    Column(Modifier.fillMaxWidth()) {
+        Slider(
+            value = clamped,
+            onValueChange = { scope?.set(key, it.toDouble()) },
+            enabled = !disabled,
+            valueRange = lo..hi,
+            steps = if (step != null && step > 0f && hi > lo) (((hi - lo) / step).toInt() - 1).coerceAtLeast(0) else 0,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            fmt(clamped.toDouble()),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

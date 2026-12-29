@@ -118,6 +118,17 @@ object ComponentRegistry {
             ),
         ) // 10 属性=PART 8.2 原文全列
 
+        // ---- PART 9：交互控件（N-4-2 首批六件；属性白名单=A3 各节原文表） ----
+        // 受控接线语义（specs/05 §3.2/3.3）：value/defaultValue/defaultChecked=声明初值；
+        // onChange=受控声明（渲染器以 scope 键写实现受控语义——模型回调表达式不求值=函数支持未决，诚实边界）；
+        // button v1=禁用态呈现（回调执行基础设施未就绪——9.12 #5/#7 禁装饰性控件不假装可操作）。
+        put("button", simpleSpec("button", "block", "color", "disabled", "id", "label", "loading", "onClick", "pill", "size", "submit", "uniform", "variant", v1 = true)) // 9.2（12 属性）
+        put("checkbox", simpleSpec("checkbox", "checked", "defaultChecked", "disabled", "id", "label", "lineThrough", "name", "onChange", "required", "shape", "value", v1 = true)) // 9.5（11 属性）
+        put("input", simpleSpec("input", "autoSelect", "defaultValue", "disabled", "fontSize", "id", "inputType", "invalid", "label", "mask", "name", "onChange", "pill", "placeholder", "required", "size", "value", "variant", v1 = true)) // 9.3（16 列+隐含 label=17）
+        put("textarea", simpleSpec("textarea", "autoResize", "autoSelect", "defaultValue", "disabled", "id", "invalid", "label", "maxRows", "name", "onChange", "placeholder", "required", "rows", "size", "value", "variant", v1 = true)) // 9.4（15 列+隐含 label=16）
+        put("segmented-control", simpleSpec("segmented-control", "defaultValue", "disabled", "id", "label", "onChange", "options", "pill", "size", "value", "variant", v1 = true)) // 9.8（10 属性）
+        put("slider", simpleSpec("slider", "defaultValue", "disabled", "id", "label", "marks", "max", "min", "name", "onChange", "required", "sliderStyle", "step", "value", v1 = true)) // 9.9（12 列+label=13）
+
         // ---- PART 12：引用组件（N-3c：Link/Cite/CodeCite/FileCite/FileNavList 对齐 FileBlock/LinkPreviewCard） ----
         // Entity（12.5）/FollowUp（12.6）不注册：Entity 依赖工具层实体库（降级决策 v3 后，A3 §6.5）；
         // FollowUp=N-3 边缘/产品决策项（回填输入框 vs 直接发送未定，A3 §6.6）。

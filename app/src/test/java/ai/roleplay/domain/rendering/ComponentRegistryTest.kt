@@ -36,14 +36,38 @@ class ComponentRegistryTest {
         // + N-3a：async-image（静态 src 渲染，PART 8.1）
         // + N-3c：link/cite/codecite/filecite/filenavlist（PART 12 引用组件呈现端）
         // + N-3d：async-image-group（PART 8.2 图片组：bento 网格+只读轮播）
+        // + N-4-2：button/checkbox/input/textarea/segmented-control/slider（PART 9 首批六控件）
         val expected = setOf(
             "badge", "text", "title", "caption", "row", "col", "card", "divider",
             "list", "list-item", "table", "table-section", "table-row", "table-cell",
             "async-image",
             "link", "cite", "codecite", "filecite", "filenavlist",
             "async-image-group",
+            "button", "checkbox", "input", "textarea", "segmented-control", "slider",
         )
+        assertEquals(27, expected.size)
         assertEquals(expected, ComponentRegistry.renderableV1Tags)
+    }
+
+    @Test
+    fun part9ControlsRegisteredWithA3Attrs() {
+        // A3 §3.2-3.9 属性白名单逐条核对（首批六件）
+        assertEquals(
+            setOf("block", "color", "disabled", "id", "label", "loading", "onClick", "pill", "size", "submit", "uniform", "variant"),
+            ComponentRegistry.spec("button")!!.attrs.keys,
+        ) // 9.2（12 属性）
+        assertEquals(11, ComponentRegistry.spec("checkbox")!!.attrs.size) // 9.5
+        assertEquals(17, ComponentRegistry.spec("input")!!.attrs.size)    // 9.3（16 列+隐含 label）
+        assertEquals(16, ComponentRegistry.spec("textarea")!!.attrs.size) // 9.4（15 列+隐含 label）
+        assertEquals(
+            setOf("defaultValue", "disabled", "id", "label", "onChange", "options", "pill", "size", "value", "variant"),
+            ComponentRegistry.spec("segmented-control")!!.attrs.keys,
+        ) // 9.8（10 属性）
+        assertEquals(13, ComponentRegistry.spec("slider")!!.attrs.size) // 9.9（12 列+label）
+        // 六件全部 renderableV1（渲染器已实现——对账一致）
+        for (tag in listOf("button", "checkbox", "input", "textarea", "segmented-control", "slider")) {
+            assertTrue("$tag 应 renderableV1", ComponentRegistry.spec(tag)!!.renderableV1)
+        }
     }
 
     @Test
