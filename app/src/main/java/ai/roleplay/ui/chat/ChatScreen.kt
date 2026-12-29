@@ -1498,6 +1498,7 @@ fun ChatScreen(
                         onCopy = { clipboard.setText(AnnotatedString(msg.content)) },
                         onContinue = if (!msg.isUser) ({ vm.continueGeneration(msg.messageId) }) else null,
                         onOpenCanvas = if (!msg.isUser) ({ onOpenCanvas(msg.messageId) }) else null,
+                        citationLookup = container.citationRegistry::lookupCitation, // N-3b-2：引用校验接线
                         avatarUri = msg.speakerId?.let { characterAvatars[it] },
                         posRecorder = { id, y, h -> bubblePos[id] = y to h },
                         highlighted = msg.id == highlightedMsgId,
@@ -1517,7 +1518,7 @@ fun ChatScreen(
                 // P1-2：TTFT 期间（内容为空字符串）也立即显示「生成中…」气泡。
                 if (streamingVisible) {
                     // 批次1：流式气泡带真实说话人身份（消除「智能体」→角色名跳变）。
-                    item(key = "streaming") { Bubble(ChatUiMessage("streaming", streamingContent ?: "", false, SpeakerType.AGENT, speakerName = streamingSpeaker, partial = true, reasoning = streamingReasoning?.ifEmpty { null }), reasoningDurationMs = reasoningDurMs, avatarUri = streamingSpeakerId?.let { characterAvatars[it] }) {} }
+                    item(key = "streaming") { Bubble(ChatUiMessage("streaming", streamingContent ?: "", false, SpeakerType.AGENT, speakerName = streamingSpeaker, partial = true, reasoning = streamingReasoning?.ifEmpty { null }), reasoningDurationMs = reasoningDurMs, avatarUri = streamingSpeakerId?.let { characterAvatars[it] }, citationLookup = container.citationRegistry::lookupCitation) {} }
                 }
                 // P1-10：群聊/对抗回合进度占位。
                 if (runningAgents && speaking != null) {
@@ -1877,6 +1878,7 @@ private fun Bubble(
     regenerating: Boolean = false,
     onOpenCanvas: (() -> Unit)? = null,
     reasoningDurationMs: Long? = null, // A1-P1-3：推理耗时实测（仅本次生成）
+    citationLookup: ((String) -> ai.roleplay.data.db.entity.CitationEntity?)? = null, // N-3b-2：JSX 引用校验（主聊天界面注入）
     modifier: Modifier = Modifier,
     onLongPress: () -> Unit,
 ) {
@@ -1912,7 +1914,7 @@ private fun Bubble(
                 Column {
                     if (!msg.reasoning.isNullOrEmpty()) { ReasoningBlock(msg.reasoning, msg.partial && msg.content.isEmpty(), reasoningDurationMs); Spacer(Modifier.height(6.dp)) }
                     // 批次1：用户消息可选中复制（与 AI 侧对齐）。
-                    if (msg.content.isNotEmpty()) { if (msg.isUser) SelectionContainer { Text(msg.content, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) } else SelectionContainer { ai.roleplay.ui.components.rendering.FoldableMarkdown(msg.content, seed = msg.id) } } // T-RENDER+T-FOLDSYS：mikepenz 渲染+层级折叠
+                    if (msg.content.isNotEmpty()) { if (msg.isUser) SelectionContainer { Text(msg.content, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) } else SelectionContainer { ai.roleplay.ui.components.rendering.FoldableMarkdown(msg.content, seed = msg.id, citationLookup = citationLookup) } } // T-RENDER+T-FOLDSYS+N-3b-2：mikepenz 渲染+层级折叠+JSX 引用校验
                     if (msg.partial && msg.content.isEmpty() && msg.reasoning.isNullOrEmpty()) { Text(if (regenerating) "正在重新生成中……" else "生成中…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     msg.statsLine?.let { Spacer(Modifier.height(4.dp)); Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     // 版本箭头（ChatGPT 式）：多版本 AI 消息快速切换 ‹ n/N ›

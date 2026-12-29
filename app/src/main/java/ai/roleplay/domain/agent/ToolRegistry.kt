@@ -123,7 +123,13 @@ class SearchToolRegistry(
                     val formatted = if (outcome.results.isEmpty()) {
                         "未找到相关结果$source。"
                     } else {
-                        val body = outcome.results.joinToString("\n") { "• ${it.title}\n  ${it.url}\n  ${it.snippet}" }
+                        // N-3b-2：结果内嵌 [ref:{citationId}]（与 CitationRegistry.deriveCitationId 同源——
+                        // 模型可见 ref → 可输出 <cite ref=…>/<filecite ref=…> → 渲染侧 lookup 校验闭环；
+                        // runId/stepId 缺失（手动注入）→ 不内嵌（诚实，不虚构 ref）
+                        val body = outcome.results.mapIndexed { i, r ->
+                            val ref = CitationRegistry.deriveCitationId("url", request.runId, request.stepId, i)
+                            "• ${r.title}\n  ${r.url}\n  ${r.snippet}" + (ref?.let { "\n  [ref:$it]" } ?: "")
+                        }.joinToString("\n")
                         "搜索结果（${outcome.results.size} 条$source）：\n$body"
                     }
                     // N-3b-1：结构化资源登记载荷（格式化前的结构化结果 → resourcesJson；

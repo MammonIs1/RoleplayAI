@@ -42,4 +42,23 @@ class SsrfGuardTest {
         validatePublicUrl("https://8.8.8.8/x") // IP 字面量无需 DNS，应通过
         validatePublicUrl("https://[2606:4700::1111]/x")
     }
+
+    // ---- N-3b-2：validateImageUrl（图片 src SSRF 校验；http 放行=与搜索 https 强制不同，D-N3b-3） ----
+
+    @Test
+    fun imageUrlAcceptsHttpAndHttpsPublic() {
+        validateImageUrl("http://8.8.8.8/x")  // http 放行（validatePublicUrl 此处拒绝——差异即设计）
+        validateImageUrl("https://8.8.8.8/x")
+        validateImageUrl("http://[2606:4700::1111]/x")
+    }
+
+    @Test
+    fun imageUrlRejectsBlockedAndBadScheme() {
+        assertTrue(runCatching { validateImageUrl("http://127.0.0.1/x") }.isFailure)       // 环回
+        assertTrue(runCatching { validateImageUrl("http://169.254.169.254/latest") }.isFailure) // 云元数据
+        assertTrue(runCatching { validateImageUrl("http://10.0.0.1/x") }.isFailure)        // 私网
+        assertTrue(runCatching { validateImageUrl("http://localhost/x") }.isFailure)       // localhost→loopback
+        assertTrue(runCatching { validateImageUrl("ftp://8.8.8.8/x") }.isFailure)          // 非 http/https
+        assertTrue(runCatching { validateImageUrl("not a url") }.isFailure)
+    }
 }

@@ -25,6 +25,17 @@ class CitationRegistry(
 
     data class RegisterCounts(val citations: Int = 0, val bindings: Int = 0)
 
+    companion object {
+        /**
+         * citation id 派生（单一来源——register 与 SearchToolRegistry 的 ref 内嵌共用，防漂移）：
+         * {kind短名}-{runId前8}-{stepId前8}-{i}；runId/stepId 缺失 → null（手动注入等场景不内嵌 ref）。
+         */
+        fun deriveCitationId(kind: String, runId: String?, stepId: String?, i: Int): String? {
+            if (runId.isNullOrBlank() || stepId.isNullOrBlank()) return null
+            return "${kind.take(6)}-${runId.take(8)}-${stepId.take(8)}-$i"
+        }
+    }
+
     /**
      * 登记钩子：工具结果结构化资源 → citations + bindings。
      * @param round 工具调用轮次序号（binding refName=turn{round}{tool}0 的 N）
@@ -47,7 +58,7 @@ class CitationRegistry(
             val name = item.optString("name")
             if (name.isBlank()) continue // 无名资源跳过（不虚构 name；循环体 continue 非 lambda 内）
             val kind = item.optString("kind").ifBlank { "url" }.lowercase()
-            val id = citationId(kind, runId, stepId, i)
+            val id = deriveCitationId(kind, runId, stepId, i) ?: "$kind-$i" // runId/stepId 缺失兜底（登记仍成立，可派生性降级）
             val meta = JSONObject().apply {
                 item.keys().forEach { k -> if (k != "kind" && k != "name") put(k, item.opt(k)) }
             }
@@ -96,8 +107,4 @@ class CitationRegistry(
 
     /** 绑定 lookup（N-4 声明表查询入口）：refName 存在性=「已声明引用」。 */
     fun lookupBinding(refName: String): BindingEntity? = runCatching { dao.getBinding(refName) }.getOrNull()
-
-    /** citation id 派生：{kind短名}-{runId前8}-{stepId前8}-{i}（可派生、会话内不碰撞）。 */
-    private fun citationId(kind: String, runId: String, stepId: String, i: Int): String =
-        "${kind.take(6)}-${runId.take(8)}-${stepId.take(8)}-$i"
 }

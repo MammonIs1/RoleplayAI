@@ -35,11 +35,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,7 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import ai.roleplay.data.db.entity.CitationEntity
 import ai.roleplay.ui.components.UriGuard
+import ai.roleplay.domain.tools.validateImageUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -85,14 +89,27 @@ import ai.roleplay.ui.theme.RSpacing
  * 真机验证列设备清单（Compose 渲染无法 JVM 单测，网格模型/建树已纯函数覆盖）。
  */
 @Composable
-fun NativeJsxBlock(source: String, modifier: Modifier = Modifier) {
+fun NativeJsxBlock(
+    source: String,
+    modifier: Modifier = Modifier,
+    citationLookup: ((String) -> CitationEntity?)? = null, // N-3b-2：引用校验入口（null=本界面未启用校验，照现状呈现）
+) {
     val tree = remember(source) {
         ComponentTreeBuilder.build(source, JsxScanner.scan(source, ComponentRegistry.classifier()))
     }
-    Column(modifier) {
-        tree.roots.forEach { renderContentNode(source, it) }
+    CompositionLocalProvider(LocalCitationLookup provides citationLookup) {
+        Column(modifier) {
+            tree.roots.forEach { renderContentNode(source, it) }
+        }
     }
 }
+
+/**
+ * N-3b-2 · 引用查找 CompositionLocal——ChatScreen 注入 container.citationRegistry::lookupCitation；
+ * 渲染器（cite/filecite/link/async-image ref）经此校验 ref 真实性（PART 12「不得编造引用 ID」：
+ * 存在=有效态；缺失=诚实错误态；null=该界面未启用校验，照现状呈现）。
+ */
+val LocalCitationLookup = compositionLocalOf<((String) -> CitationEntity?)?> { null }
 
 @Composable
 private fun renderContentNode(source: String, node: ContentNode) {
@@ -395,12 +412,38 @@ private fun renderAsyncImage(c: ComponentNode) {
     val alt = staticText(c.attrs["alt"])
     val fallback = staticText(c.attrs["fallback"])
     if (src == null) {
-        // query/ref 来源（N-3b 绑定层）：诚实占位，不伪造图片（PART 8 硬约束：不得虚构/包装）
-        Text(
-            fallback ?: "〔图片来源（query/ref）暂未支持——async-image N-3b〕",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // N-3b-2：ref 来源校验——存在且有 uri=加载登记 uri；缺失=诚实错误态；query 来源=N-3b-3 工具层
+        val ref = staticText(c.attrs["ref"])
+        if (ref != null) {
+            val lookup = LocalCitationLookup.current
+            val cit = lookup?.invoke(ref)
+            when {
+                lookup == null -> Text(
+                    fallback ?: "〔图片来源（ref）——本界面未启用校验〕",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                cit != null && !cit.uri.isNullOrBlank() ->
+                    JsxImage(url = cit.uri!!, alt = cit.name, fallback = fallback, fit = staticText(c.attrs["fit"]), node = c)
+                cit != null -> Text(
+                    "〔引用 $ref 无 uri〕",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> Text(
+                    "〔引用不存在：$ref〕",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        } else {
+            // query 来源（N-3b-3 工具层图片搜索）：诚实占位，不伪造图片（PART 8 硬约束：不得虚构/包装）
+            Text(
+                fallback ?: "〔图片来源（query）暂未支持——async-image N-3b-3〕",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         return
     }
     JsxImage(url = src, alt = alt ?: "图片", fallback = fallback, fit = staticText(c.attrs["fit"]), node = c)
@@ -431,6 +474,8 @@ private fun JsxImage(
                 val bytes: ByteArray? = when {
                     url.startsWith("data:image") -> Base64.getMimeDecoder().decode(url.substringAfter("base64,"))
                     url.startsWith("http") -> {
+                        // N-3b-2：SSRF 校验（validateImageUrl：公网放行/私网·环回·云元数据拦截；失败→failed 态）
+                        validateImageUrl(url)
                         val conn = URL(url).openConnection() as java.net.HttpURLConnection
                         conn.connectTimeout = 8000; conn.readTimeout = 15000
                         conn.inputStream.use { it.readBytes() }
@@ -599,14 +644,32 @@ private fun renderJsxLink(c: ComponentNode) {
     val url = staticText(c.attrs["url"])
     val title = staticText(c.attrs["title"])
     val ref = staticText(c.attrs["ref"])
+    val lookup = LocalCitationLookup.current
     when {
         url != null && title != null -> JsxLinkTitleCard(url = url, title = title)
         url != null -> LinkPreviewCard(url, Modifier.fillMaxWidth().padding(vertical = 2.dp))
-        ref != null -> Text(
-            "〔链接引用 $ref——引用登记表未就绪（N-3b）〕",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        ref != null -> {
+            // N-3b-2：ref 校验——存在且有 uri=有效态（title 卡可点）；缺失=诚实错误态；null=未启用校验
+            val cit = lookup?.invoke(ref)
+            when {
+                lookup == null -> Text(
+                    "〔链接引用 $ref——本界面未启用校验〕",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                cit != null && !cit.uri.isNullOrBlank() -> JsxLinkTitleCard(url = cit.uri!!, title = cit.name)
+                cit != null -> Text(
+                    "〔引用 $ref 无 uri〕",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> Text(
+                    "〔引用不存在：$ref〕",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
         else -> Text(
             "〔link 缺少 url/ref〕",
             style = MaterialTheme.typography.bodySmall,
@@ -646,8 +709,18 @@ private fun JsxLinkTitleCard(url: String, title: String) {
 private fun renderCiteBadge(c: ComponentNode) {
     val ref = staticText(c.attrs["ref"])
     val refsRaw = c.attrs["refs"]
+    val lookup = LocalCitationLookup.current
+    var error = false
     val label = when {
-        ref != null -> "引用 · $ref"
+        ref != null -> {
+            // N-3b-2：ref 校验（PART 12）——存在=有效态（显示登记名）；缺失=诚实错误态；null=未启用校验照现状
+            val cit = lookup?.invoke(ref)
+            when {
+                lookup == null -> "引用 · $ref"
+                cit != null -> "引用 · ${cit.name}"
+                else -> { error = true; "引用不存在：$ref" }
+            }
+        }
         refsRaw is JsxAttrValue.Expr -> {
             // refs=JS 数组表达式：JSON 解析显示数量；不可解析仅「引用」（诚实，不伪造计数）
             val n = runCatching { org.json.JSONArray(refsRaw.raw).length() }.getOrNull()
@@ -655,7 +728,7 @@ private fun renderCiteBadge(c: ComponentNode) {
         }
         else -> "引用"
     }
-    CitationPill(label)
+    CitationPill(label, error = error)
 }
 
 @Composable
@@ -673,18 +746,19 @@ private fun renderCodeCiteBadge(c: ComponentNode) {
     CitationPill("代码引用$range$tail")
 }
 
-/** 引用徽标——badge 视觉词表对齐（pill/primary 12% 底）；登记表就绪前不可点（PART 18）。 */
+/** 引用徽标——badge 视觉词表对齐（pill/primary 12% 底）；error=true=引用不存在错误态（PART 18 诚实降级）。 */
 @Composable
-private fun CitationPill(label: String) {
+private fun CitationPill(label: String, error: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
+    val fg = if (error) scheme.error else scheme.primary
     Surface(
         shape = RoundedCornerShape(percent = 50),
-        color = scheme.primary.copy(alpha = 0.12f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, scheme.primary.copy(alpha = 0.35f)),
+        color = fg.copy(alpha = 0.12f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, fg.copy(alpha = 0.35f)),
     ) {
         Text(
             label,
-            style = MaterialTheme.typography.labelMedium.copy(color = scheme.primary, fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.labelMedium.copy(color = fg, fontWeight = FontWeight.Medium),
             modifier = Modifier.padding(horizontal = RSpacing.x2, vertical = 2.dp),
             maxLines = 1,
         )
@@ -705,12 +779,22 @@ private fun renderFileCiteCard(c: ComponentNode) {
         start != null -> "L$start"
         else -> null
     }
-    FileCiteCard(name = ref.substringAfterLast('/').ifBlank { ref }, rangeMeta = rangeMeta)
+    // N-3b-2：ref 校验（PART 12「必须真实文件引用」）——存在=有效态（登记名/uri）；缺失=诚实错误态；null=未启用校验照现状
+    val lookup = LocalCitationLookup.current
+    val cit = lookup?.invoke(ref)
+    when {
+        lookup != null && cit == null ->
+            Text("〔引用不存在：$ref〕", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        cit != null ->
+            FileCiteCard(name = cit.name, rangeMeta = rangeMeta, subtitle = cit.uri)
+        else ->
+            FileCiteCard(name = ref.substringAfterLast('/').ifBlank { ref }, rangeMeta = rangeMeta)
+    }
 }
 
-/** 文件引用卡——FileBlock 同族（图标容器+名称+行号区间）；无 uri → 无打开按钮（诚实，PART 18）。 */
+/** 文件引用卡——FileBlock 同族（图标容器+名称+行号区间）；subtitle=登记 uri（N-3b-2 有效态）；无 uri → 无打开按钮（诚实，PART 18）。 */
 @Composable
-private fun FileCiteCard(name: String, rangeMeta: String?) {
+private fun FileCiteCard(name: String, rangeMeta: String?, subtitle: String? = null) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         Modifier.fillMaxWidth().border(1.dp, scheme.outline, RoundedCornerShape(10.dp)),
@@ -730,8 +814,9 @@ private fun FileCiteCard(name: String, rangeMeta: String?) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = scheme.onSurface, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                if (rangeMeta != null) {
-                    Text(rangeMeta, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                val meta = listOfNotNull(rangeMeta, subtitle?.let { "· $it" }).joinToString(" ")
+                if (meta.isNotEmpty()) {
+                    Text(meta, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
         }

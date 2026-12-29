@@ -247,6 +247,9 @@ private fun RichImage(model: MarkdownComponentModel) {
                 val bytes: ByteArray? = when {
                     url.startsWith("data:image") -> Base64.getMimeDecoder().decode(url.substringAfter("base64,"))
                     url.startsWith("http") -> {
+                        // N-3b-2：SSRF 校验收口（specs/04 §3.4——消息内图片既有 http 无防护缺口一并关闭；
+                        // 公网放行不受影响；私网/环回/云元数据拦截→failed 态可见反馈）
+                        ai.roleplay.domain.tools.validateImageUrl(url)
                         val conn = URL(url).openConnection() as java.net.HttpURLConnection
                         conn.connectTimeout = 8000; conn.readTimeout = 15000
                         conn.inputStream.use { it.readBytes() }

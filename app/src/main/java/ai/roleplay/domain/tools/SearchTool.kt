@@ -242,6 +242,23 @@ internal fun validatePublicUrl(url: String) {
     require(addrs.none { isBlockedAddress(it) }) { "地址被安全策略拦截（loopback/私网/link-local/云元数据/ULA/CGNAT）：$host" }
 }
 
+/**
+ * N-3b-2（specs/04 §3.4，D-N3b-3 宽松白名单）：图片 src 的 SSRF 校验——
+ * 与 validatePublicUrl 同一地址策略（loopback/私网/link-local/云元数据/ULA/CGNAT/0-8 拦截），
+ * 但 **http 放行**（图片场景 http 常见；搜索服务的 https 强制是另一决策，不混用）。
+ * 在 IO 线程调用（DNS 解析）；失败抛 IllegalArgumentException（调用方 runCatching → 诚实失败态）。
+ */
+internal fun validateImageUrl(url: String) {
+    val parsed = runCatching { url.toHttpUrl() }.getOrElse { throw IllegalArgumentException("无效 URL：$url") }
+    require(parsed.scheme == "http" || parsed.scheme == "https") { "图片地址仅支持 http/https：$url" }
+    val host = parsed.host
+    require(host.isNotBlank()) { "URL 缺少主机" }
+    val addrs = runCatching { InetAddress.getAllByName(host) }
+        .getOrElse { throw IllegalArgumentException("主机解析失败：$host") }
+    require(addrs.isNotEmpty()) { "主机无解析结果：$host" }
+    require(addrs.none { isBlockedAddress(it) }) { "地址被安全策略拦截（loopback/私网/link-local/云元数据/ULA/CGNAT）：$host" }
+}
+
 internal fun isBlockedAddress(addr: InetAddress): Boolean {
     if (addr.isLoopbackAddress || addr.isAnyLocalAddress || addr.isLinkLocalAddress ||
         addr.isMulticastAddress || addr.isSiteLocalAddress

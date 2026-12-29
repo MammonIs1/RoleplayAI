@@ -125,6 +125,21 @@ class CitationRegistryTest {
     }
 
     @Test
+    fun deriveCitationIdConsistentWithRegister() {
+        // register 登记 id 与 deriveCitationId 同源（SearchToolRegistry ref 内嵌一致性的基础）
+        val f = fake()
+        registry(f).register("c", "run-abcdefgh-1234", "step-xyz-5678", "web_search", 1, resources)
+        assertEquals(
+            CitationRegistry.deriveCitationId("url", "run-abcdefgh-1234", "step-xyz-5678", 0),
+            f.citations.first { it.id.endsWith("-0") }.id,
+        )
+        // runId/stepId 缺失 → null（调用方决定降级策略：ref 不内嵌/登记兜底 id）
+        assertNull(CitationRegistry.deriveCitationId("url", null, "s", 0))
+        assertNull(CitationRegistry.deriveCitationId("url", "r", null, 0))
+        assertNull(CitationRegistry.deriveCitationId("url", "", "s", 0))
+    }
+
+    @Test
     fun conversationScopedQueries() {
         val f = fake()
         val reg = registry(f)

@@ -247,4 +247,25 @@ class SearchToolRegistryTest {
         assertFalse(tr.isError)
         assertNull("空结果 → null（非空数组）", tr.resourcesJson)
     }
+
+    // ---- N-3b-2：ref 内嵌（模型可见 ref → 可输出 <cite ref=…> → 渲染侧 lookup 校验闭环） ----
+
+    @Test
+    fun webSearchEmbedsRefIdsWhenRunContextPresent() = runBlocking {
+        val reg = registry(FakeProvider("p1"))
+        val tr = reg.execute(
+            ToolCallRequest("c1", "web_search", """{"query":"测试"}""", runId = "run-abcdefgh", stepId = "step-ijklmn"),
+        )
+        assertFalse(tr.isError)
+        // take(8)："step-ijklmn"→"step-ijk"（8 字符）；"run-abcdefgh"→"run-abcd"
+        assertTrue("结果应内嵌 ref（与 deriveCitationId 同源）", tr.content.contains("[ref:url-run-abcd-step-ijk-0]"))
+    }
+
+    @Test
+    fun webSearchNoRefWithoutRunContext() = runBlocking {
+        val reg = registry(FakeProvider("p1"))
+        val tr = reg.execute(search()) // 无 runId/stepId（手动注入场景）
+        assertFalse(tr.isError)
+        assertFalse("无 run 上下文 → 不内嵌 ref（不虚构）", tr.content.contains("[ref:"))
+    }
 }

@@ -60,7 +60,12 @@ object FoldCollapseCache {
  * - 连续非折叠块合并为一次 RichMarkdown 渲染（避免逐段渲染的间距漂移）。
  */
 @Composable
-fun FoldableMarkdown(content: String, seed: String, modifier: Modifier = Modifier) {
+fun FoldableMarkdown(
+    content: String,
+    seed: String,
+    modifier: Modifier = Modifier,
+    citationLookup: ((String) -> ai.roleplay.data.db.entity.CitationEntity?)? = null, // N-3b-2：JSX 块引用校验入口（null=未启用校验）
+) {
     val segments = remember(content, seed) { FoldParser.parse(content, seed) }
     // 用户显式展开/折叠覆盖（null=跟随自动规则）
     // 折叠状态存全局缓存（跨滚动回收持久），key 含 seed 隔离消息/版本
@@ -121,9 +126,10 @@ fun FoldableMarkdown(content: String, seed: String, modifier: Modifier = Modifie
                 return@forEach
             }
             // N-1b · JSX 组件块：原生渲染（specs/01 PART 4/5/6 静态子集；不折叠、不进 textRun）
+            // N-3b-2：citationLookup 透传（ref 校验——主聊天界面启用）
             if (seg.kind == FoldParser.Kind.JSX) {
                 flushTextRun()
-                NativeJsxBlock(seg.rawText, Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                NativeJsxBlock(seg.rawText, Modifier.fillMaxWidth().padding(vertical = 4.dp), citationLookup = citationLookup)
                 return@forEach
             }
             if (seg.kind == FoldParser.Kind.TEXT || !seg.autoCollapse) {
