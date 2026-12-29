@@ -1,7 +1,9 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-29 09:56（N-4-1b/1c 交付：路径引用+块指令+渲染接线，548 测全绿；目标 Round 10）
+> 最后更新：2026-12-29 19:44（新主代理接管轮：N-4-2 入档 6d85190+556 测基线；新目标 goal-b00c2944 Round 1）
+>
+> **🔄 新主代理接管轮（2026-12-29 19:40-19:44，goal-b00c2944 Round 1）**：用户下达新总指令（RoleplayAI GPT-6.3 Astra 高阶专家协作与自主研发），新主代理接管项目推进（旧团队天枢/天衡/天鉴体系与 room/eyhgq 不再延续；协作模式改为主代理+Astra 专项子代理+普通只读子代理）。①**未提交工作恢复与入档**：前会话遗留 N-4-2（MessageScope+首批六控件 button/checkbox/input/textarea/segmented-control/slider+表达式数组/对象字面量+渲染接线）已实现并于 17:23 验证 **556 测全绿**（548+8）但未提交未入档——本轮复核（19:42 构建 BUILD SUCCESSFUL+测试结果核验）后按自主推送纪律提交 **6d85190**。②**状态校准**：N-4-2=已实现+单测通过+**真机未验证**（Compose 渲染无 JVM 测试；设备清单待装机目检）。③**基线更新**：556 单测全绿；新 APK roleplayai-debug-20261229-194406.apk（md5 da965dff…888aa2，装机可验 v13→v14 升级冒烟+控件渲染）。④**下一步（按新总指令）**：主代理形成独立项目理解文档→Astra 专项子代理独立研究（星驰 gpt-6.3-astra，严格串行）→交叉校准→全面审视→指导方案→主代理实际研发（N-4-3/4-4 或 Astra 重新定向）。
 >
 > **🔄 N-4-1b/1c 交付轮（2026-12-29 09:37-09:56，目标 Round 10/256，天枢）**：**N-4-1b/1c（774f13b，测试 ×20，548 全绿）**：①**点路径引用**——词法路径段（.field/[常量下标]，动态下标拒绝）+resolvePath 求值（JSON/Map/List 三形态，缺失/越界/标量取段诚实 Err）+Number 宽容+JSONObject.NULL 归一；②**块指令处理器**——静态配对（{#if}/{:else if}/{:else}/{/if}+{#each as item,i}，孤立→字面，未闭合→逐层 Degraded）+resolveIf/resolveEach 解析期+ChildScope（item/index 注入遮蔽）；③**渲染接线**——NativeJsxBlock exprScope 参数+LocalExprScope CompositionLocal+renderParts 四态+内联 Expr 求值（Ok=结果文本/Err=字面量现状回退）。**N-4 剩余**：4-2（MessageScope+首批控件）/4-3（其余控件+八原则验收）/4-4（契约校验+bindings scope 接线）。新 APK：roleplayai-debug-20261229-095502.apk。
 >
@@ -61,8 +63,8 @@
 
 ## 构建/测试基线
 
-- **548 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29 + N-1b ×23 + N-2 ×54 + N-3 全波 ×32 + N-3b-1 ×12 + N-3b-2 ×5 + N-3b-3 ×17 + N-4 表达式 ×36）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
-- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-092544.apk（N-4-1a 为纯求值器无 UI 变化，APK 同 092544；装机可全验+**v13→v14 升级冒烟**）
+- **556 单测全绿**（548 @a951e32 + N-4-2 ×8：MessageScopeTest×3+ComponentRegistryTest×1+ExpressionTest×4；2026-12-29 17:23 测试+19:42 构建复核）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
+- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-194406.apk（含 N-4-2 六控件；装机可全验+v13→v14 升级冒烟+控件渲染目检）
 - Room schema **v14**（citations+bindings 双表纯增量，14.json KSP 验证；specs/04 设计文档；v13=agent_runs/run_steps）；环境见 docs/ENVIRONMENT.md §7；真机 iQOO 15 Ultra / Android 17（API 37）（screencap/input 免授权，装机需用户确认）
 
 ## W0 台账现状（详见 MASTER_TASKS §3.8-A）
@@ -114,7 +116,7 @@
 ## 下一批任务（按优先级）
 
 1. **W2 真机验证轮**（需用户在场+装机审批）：装 roleplayai-debug-20261229-065056.apk→「搜索助手」开联网搜索→群聊工具循环 T1-T11（Bing 兜底零配置）→T5/T6 取消→T14/T15；**顺带 JSX 组件渲染目检**（模型输出 `<badge>`/`<table>` 等验证 N-1b）。**ModelScope 子代理为手机操控专职**（NIM 严禁参与）
-2. **N-4-2：MessageScope+首批控件**（specs/05 §3.2/3.3：消息作用域状态容器+button/checkbox/input/textarea/segmented/slider 注册+渲染+受控接线——9.12 #4 闭环；N-4-1 表达式引擎已完整 774f13b）——天枢主线；后续 4-3（radio/select/date-picker/form+八原则验收）/4-4（契约校验+bindings scope 接线）；W2 真机验证轮待用户装机 095502 APK 时优先引导
+2. **N-4-3：其余控件+八原则验收**（specs/05 §3.3：radio-group/radio allowedParent+select/date-picker/form 注册渲染+9.12 原则 1-7 测试面）；随后 **N-4-4：契约校验+bindings scope 接线**——N-4 完成=宪章文件三全清。**N-4-2 已实现+单测通过（6d85190，556 绿），真机待验**（新主代理接管轮入档）；W2 真机验证轮待用户装机时优先引导（控件渲染目检并入）
 3. 等天衡 ty5e0j 正式审查结论（N-1a 预读已过，问题随报随修）；协作室成员资格待负责人恢复
 4. W2 batch-2（approvals/artifacts 表）随 W2 中后期按需；N-3（图片组+引用）/N-4（表达式+交互）按 A3 盘点排期；U 系列 UX 随 UI 批次
 
