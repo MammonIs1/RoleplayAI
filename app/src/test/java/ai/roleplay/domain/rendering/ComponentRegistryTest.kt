@@ -35,13 +35,24 @@ class ComponentRegistryTest {
         // + 结构子件（渲染 table/list 必经）：list-item/table-section/table-row/table-cell
         // + N-3a：async-image（静态 src 渲染，PART 8.1）
         // + N-3c：link/cite/codecite/filecite/filenavlist（PART 12 引用组件呈现端）
+        // + N-3d：async-image-group（PART 8.2 图片组：bento 网格+只读轮播）
         val expected = setOf(
             "badge", "text", "title", "caption", "row", "col", "card", "divider",
             "list", "list-item", "table", "table-section", "table-row", "table-cell",
             "async-image",
             "link", "cite", "codecite", "filecite", "filenavlist",
+            "async-image-group",
         )
         assertEquals(expected, ComponentRegistry.renderableV1Tags)
+    }
+
+    @Test
+    fun imageGroupRegisteredWithPart82Attrs() {
+        // PART 8.2 原文 10 属性全列
+        assertEquals(
+            setOf("aspectRatio", "fallback", "id", "layout", "mode", "numPerQuery", "query", "ref", "refs", "size"),
+            ComponentRegistry.spec("async-image-group")!!.attrs.keys,
+        )
     }
 
     @Test

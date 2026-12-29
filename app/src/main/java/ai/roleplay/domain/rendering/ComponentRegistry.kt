@@ -104,6 +104,20 @@ object ComponentRegistry {
             ),
         ) // 19 属性=PART 8.1 原文全列
 
+        // ---- PART 8.2：async-image-group（N-3d 图片组：bento-four/bento-six 网格 + 只读轮播） ----
+        // query/numPerQuery/ref/refs 来源（工具层图片搜索/引用登记）=N-3b 绑定层——本批渲染
+        // 有子项（async-image/carousel-item）的静态组；query/refs 无子项 → 诚实占位。
+        // carousel 交互（滑动/箭头/activeIndex）=锚定库就绪后（降级决策在案）——v1 只读首图+指示点。
+        put(
+            "async-image-group",
+            simpleSpec(
+                "async-image-group",
+                "aspectRatio", "fallback", "id", "layout", "mode",
+                "numPerQuery", "query", "ref", "refs", "size",
+                v1 = true,
+            ),
+        ) // 10 属性=PART 8.2 原文全列
+
         // ---- PART 12：引用组件（N-3c：Link/Cite/CodeCite/FileCite/FileNavList 对齐 FileBlock/LinkPreviewCard） ----
         // Entity（12.5）/FollowUp（12.6）不注册：Entity 依赖工具层实体库（降级决策 v3 后，A3 §6.5）；
         // FollowUp=N-3 边缘/产品决策项（回填输入框 vs 直接发送未定，A3 §6.6）。

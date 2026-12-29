@@ -333,6 +333,29 @@ class ComponentTreeBuilderTest {
     }
 
     @Test
+    fun imageGroupWithChildrenParses() {
+        // N-3d：async-image-group（bento-four）+ 子级 async-image/carousel-item 树构建
+        val src = """
+            <async-image-group layout="bento-four">
+              <async-image src="a.png" alt="A"/>
+              <async-image src="b.png"/>
+              <carousel-item><async-image src="c.png"/></carousel-item>
+              <async-image src="d.png"/>
+            </async-image-group>
+        """.trimIndent()
+        val r = build(src)
+        assertTrue("合法图片组不应有问题：${r.issues}", r.issues.isEmpty())
+        val group = comp(r.roots.single())!!
+        assertEquals("async-image-group", group.tag)
+        assertEquals(JsxAttrValue.Static("bento-four"), group.attrs["layout"])
+        // 直接子级组件 4 个（carousel-item 为容器组件，其内 async-image 由渲染层取）
+        val childComps = group.children.mapNotNull { comp(it) }
+        assertEquals(4, childComps.size)
+        assertEquals("async-image", childComps[0].tag)
+        assertEquals("carousel-item", childComps[2].tag)
+    }
+
+    @Test
     fun mixedDocumentPreservesOrderAndContent() {
         val src = """前文<badge color="success">NEW</badge>后文{text}尾<spacer/>末"""
         val r = build(src)

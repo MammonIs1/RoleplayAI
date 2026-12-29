@@ -119,6 +119,22 @@ class FoldParserJsxTest {
     }
 
     @Test
+    fun multilineImageGroupIsOneJsxBlock() {
+        // N-3d：多行 async-image-group（标签平衡跨行累积）→ 单一 JSX 块
+        val src = """
+            <async-image-group layout="bento-six">
+              <async-image src="a.png"/>
+              <async-image src="b.png"/>
+            </async-image-group>
+            后续文本
+        """.trimIndent()
+        val segs = parse(src)
+        val jsx = segs.single { it.kind == FoldParser.Kind.JSX }
+        assertEquals("块应止于 </async-image-group>（开标签+两子项+闭标签=4 行）", 4, jsx.lineCount)
+        assertTrue(segs.any { it.kind == FoldParser.Kind.TEXT && it.rawText.contains("后续文本") })
+    }
+
+    @Test
     fun jsxNotInterferingWithExistingKinds() {
         // 回归护栏：普通 Markdown/代码围栏/表格不受 JSX 检测影响
         val src = "# 标题\n\n```kotlin\nval x = 1\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |"

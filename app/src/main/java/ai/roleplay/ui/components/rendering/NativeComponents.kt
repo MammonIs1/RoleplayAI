@@ -12,9 +12,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Launch
@@ -118,6 +121,7 @@ private fun renderComponent(source: String, c: ComponentNode) {
         "list" -> renderList(c, source)
         "table" -> renderJsxTable(c, source, Modifier.fillMaxWidth())
         "async-image" -> renderAsyncImage(c)
+        "async-image-group" -> renderImageGroup(c)
         // PART 12 引用组件（N-3c）
         "link" -> renderJsxLink(c)
         "cite" -> renderCiteBadge(c)
@@ -414,7 +418,10 @@ private fun renderAsyncImage(c: ComponentNode) {
  */
 @OptIn(ExperimentalFoundationApi::class) // combinedClickable（RichImage 同范式）
 @Composable
-private fun JsxImage(url: String, alt: String, fallback: String?, fit: String?, node: ComponentNode) {
+private fun JsxImage(
+    url: String, alt: String, fallback: String?, fit: String?, node: ComponentNode,
+    cellMode: Boolean = false, // N-3d：图片组单元——容器定尺寸（aspectRatio/weight），图 fillMaxSize+Crop 填充
+) {
     val context = LocalContext.current
     var bitmap by remember(url) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var failed by remember(url) { mutableStateOf(false) }
@@ -439,21 +446,24 @@ private fun JsxImage(url: String, alt: String, fallback: String?, fit: String?, 
         }
     }
     val bmp = bitmap
-    val contentScale = when (fit?.lowercase()) {
+    val contentScale = if (cellMode) ContentScale.Crop else when (fit?.lowercase()) {
         "cover" -> ContentScale.Crop
         "fill" -> ContentScale.FillBounds
         "none" -> ContentScale.None
         else -> ContentScale.Fit
     }
     val radiusDp = staticText(node.attrs["radius"])?.toFloatOrNull()?.dp ?: 12.dp
-    val widthMod = if (staticText(node.attrs["width"]) == "100%") Modifier.fillMaxWidth() else Modifier
+    val baseMod = when {
+        cellMode -> Modifier.fillMaxSize() // 网格/轮播单元：容器定尺寸
+        staticText(node.attrs["width"]) == "100%" -> Modifier.fillMaxWidth().heightIn(max = 240.dp)
+        else -> Modifier.heightIn(max = 240.dp)
+    }
     when {
         bmp != null -> Image(
             bmp.asImageBitmap(),
             contentDescription = alt,
             contentScale = contentScale,
-            modifier = widthMod
-                .heightIn(max = 240.dp)
+            modifier = baseMod
                 .clip(RoundedCornerShape(radiusDp))
                 .combinedClickable(
                     onClick = {
@@ -477,6 +487,107 @@ private fun JsxImage(url: String, alt: String, fallback: String?, fit: String?, 
             contentAlignment = Alignment.Center,
         ) {
             Text("图片加载中…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+// ---- PART 8.2 async-image-group（N-3d 图片组：bento 网格+只读轮播；query/refs 来源=N-3b） ----
+
+@Composable
+private fun renderImageGroup(c: ComponentNode) {
+    val layout = staticText(c.attrs["layout"])?.lowercase()
+    // 收集可渲染图片子项（async-image 直接子级；carousel-item/carousel-media-item 取其内首个 async-image）
+    val items = c.children.mapNotNull { node ->
+        val comp = (node as? ContentNode.Component)?.node ?: return@mapNotNull null
+        when (comp.tag) {
+            "async-image" -> comp
+            "carousel-item", "carousel-media-item" ->
+                comp.children.mapNotNull { (it as? ContentNode.Component)?.node }
+                    .firstOrNull { it.tag == "async-image" }
+            else -> null
+        }
+    }
+    if (items.isEmpty()) {
+        // query/refs 来源（N-3b 绑定层）或无可解析子项 → 诚实占位（不伪造图片组）
+        Text(
+            "〔图片组无可渲染子项（query/refs 来源=N-3b）〕",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    when (layout) {
+        "bento-four" -> BentoGrid(items, cols = 2)
+        "bento-six" -> BentoGrid(items, cols = 3)
+        else -> ReadOnlyCarousel(items) // carousel/缺省 → 只读首图+指示点（交互=锚定库就绪后，降级决策在案）
+    }
+}
+
+/** 图片组单元图片（cellMode：容器定尺寸，图填充+Crop——竖图居中裁切=主流 bento 网格行为）。 */
+@Composable
+private fun JsxGroupImage(comp: ComponentNode) {
+    JsxImage(
+        url = staticText(comp.attrs["src"]) ?: "",
+        alt = staticText(comp.attrs["alt"]) ?: "图片",
+        fallback = staticText(comp.attrs["fallback"]),
+        fit = staticText(comp.attrs["fit"]),
+        node = comp,
+        cellMode = true,
+    )
+}
+
+/** bento 网格（bento-four=2×2 / bento-six=3×2）：方形单元+裁切；尾行空格补位保持网格整齐。 */
+@Composable
+private fun BentoGrid(items: List<ComponentNode>, cols: Int) {
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items.chunked(cols).forEach { rowItems ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val padded = rowItems + List(cols - rowItems.size) { null }
+                padded.forEach { comp ->
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(scheme.surfaceVariant.copy(alpha = 0.3f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (comp != null) JsxGroupImage(comp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 只读轮播（v1）：首图+指示点（N=项数，首枚点亮）；滑动/箭头/activeIndex=锚定库就绪后（降级决策在案）。 */
+@Composable
+private fun ReadOnlyCarousel(items: List<ComponentNode>) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            JsxGroupImage(items.first())
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            items.forEachIndexed { i, _ ->
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (i == 0) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.4f)),
+                )
+                if (i < items.size - 1) Spacer(Modifier.width(4.dp))
+            }
         }
     }
 }
