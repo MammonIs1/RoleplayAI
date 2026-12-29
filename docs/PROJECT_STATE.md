@@ -1,7 +1,9 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-29 07:54（N-2b 增量 2b 交付：scatter 散点+band 区间带，466 测全绿）
+> 最后更新：2026-12-29 08:26（N-3a 交付：async-image 静态渲染，472 测全绿；目标恢复 Round 2）
+>
+> **🔄 N-3a 交付轮（2026-12-29 08:17-08:26，目标 Round 2/256，负责人恢复激活）**：**N-3a（5c8189e，测试 ×4，472 全绿）**：async-image 静态 src 原生渲染——注册表 PART 8.1 十九属性（Schema v1 不设必填=宁宽勿误杀，互斥校验留 N-3b）+ JsxImage 渲染器（复用 RichImage 管线：三来源+降采样+UriGuard+fallback+加载占位+点按开/长按保存；**预研实证无需 Coil**）+ query/ref 诚实占位（N-3b）+ decodeSampled internal 化。**N-3b 待开发**：query/ref 接工具与绑定层。新 APK：roleplayai-debug-20261229-082544.apk。目标文本更新待负责人直接消息（goal edit 需 human turn）。切换决策（B1/B2/B3）仍在负责人处。
 >
 > **🔄 N-2b 增量 2b 交付轮（2026-12-29 07:45-07:54，天枢）**：**增量 2b（9c98117，测试 ×6，466 全绿）**：scatter 散点图（ChartRowParser.xValues 数值 x 域 + ScatterChart 数值双轴 Composable + 缺失点不绘制）+ band 区间带（ChartSeries.bandLower/Upper + 折线系列色 15% 填充，两端非缺失连续段才绘）+ xAxisScale 透传（log 未实现如实登记）+ 轴标题共享助手提取。**N-2 剩余=增量 2c：横条转置（layout=vertical）**。新 APK：roleplayai-debug-20261229-075242.apk。切换协调状态不变（天衡单线，我待命验证）。
 >
@@ -43,8 +45,8 @@
 
 ## 构建/测试基线
 
-- **466 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29 + N-1b ×23 + N-2a ×20 + N-2b 增量1 ×16 + 2a ×10 + 2b ×6）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
-- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-075242.apk（含 W2 搜索 + N-0/N-1a/N-1b + N-2 全 chart 管线含散点/区间带；装机可同验 W2 工具循环 + JSX 组件 + 行式图表全型）
+- **472 单测全绿**（338 @d0d99e8 + N-0 ×24 + N-1a ×29 + N-1b ×23 + N-2a ×20 + N-2b ×32 + N-3a ×4）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
+- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-082544.apk（含 W2 搜索 + N-0/N-1/N-2 全管线 + N-3a async-image；装机可同验 W2 工具循环 + JSX 组件 + 图表全型 + 图片组件）
 - Room schema **v13**（agent_runs/run_steps+tool_runs 加列，纯增量；specs/02 设计文档）；环境见 docs/ENVIRONMENT.md §7；真机 iQOO 15 Ultra / Android 17（API 37）（screencap/input 免授权，装机需用户确认）
 
 ## W0 台账现状（详见 MASTER_TASKS §3.8-A）
@@ -96,7 +98,7 @@
 ## 下一批任务（按优先级）
 
 1. **W2 真机验证轮**（需用户在场+装机审批）：装 roleplayai-debug-20261229-065056.apk→「搜索助手」开联网搜索→群聊工具循环 T1-T11（Bing 兜底零配置）→T5/T6 取消→T14/T15；**顺带 JSX 组件渲染目检**（模型输出 `<badge>`/`<table>` 等验证 N-1b）。**ModelScope 子代理为手机操控专职**（NIM 严禁参与）
-2. **N-2b 增量 2c：横条转置**（layout=vertical 横向条形图，specs/01 7.3 扩展；增量 1/2a/2b 已交付 ecd26ec/34e73da/9c98117，N-2 仅剩此项即全清；A3 盘点报告已备）——天枢主线
+2. **N-3b：query/ref 接工具与绑定层**（async-image 图片来源扩展：query→工具层图片搜索（W2 web_search 现仅文本）、ref→引用登记表（PART 12 同源）、src→授权数据绑定（PART 11）；A3 §2.1-2.2 已备；N-3a 静态渲染已交付 5c8189e）——天枢主线；carousel/bento 图片组（A3 §2.2，注册表已备 Schema）随 N-3 后续
 3. 等天衡 ty5e0j 正式审查结论（N-1a 预读已过，问题随报随修）；协作室成员资格待负责人恢复
 4. W2 batch-2（approvals/artifacts 表）随 W2 中后期按需；N-3（图片组+引用）/N-4（表达式+交互）按 A3 盘点排期；U 系列 UX 随 UI 批次
 
