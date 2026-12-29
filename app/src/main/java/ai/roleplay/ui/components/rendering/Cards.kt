@@ -156,7 +156,8 @@ fun FileBlock(raw: String, modifier: Modifier = Modifier) {
     }
 }
 
-private fun fileIconFor(spec: FileSpec): ImageVector {
+/** 文件类型图标映射——N-3c 起 internal 共享给 filecite/filenavlist 引用卡（与 FileBlock 同风格）。 */
+internal fun fileIconFor(spec: FileSpec): ImageVector {
     val ext = spec.name.substringAfterLast('.', "").lowercase()
     val t = spec.type?.lowercase().orEmpty()
     return when {

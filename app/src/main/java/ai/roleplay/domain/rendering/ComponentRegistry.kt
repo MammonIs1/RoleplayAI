@@ -104,6 +104,17 @@ object ComponentRegistry {
             ),
         ) // 19 属性=PART 8.1 原文全列
 
+        // ---- PART 12：引用组件（N-3c：Link/Cite/CodeCite/FileCite/FileNavList 对齐 FileBlock/LinkPreviewCard） ----
+        // Entity（12.5）/FollowUp（12.6）不注册：Entity 依赖工具层实体库（降级决策 v3 后，A3 §6.5）；
+        // FollowUp=N-3 边缘/产品决策项（回填输入框 vs 直接发送未定，A3 §6.6）。
+        // 引用登记表（ref/refs/citation_id 真实来源校验）=N-3b 绑定层——本批渲染「呈现端」卡片/徽标，
+        // 点击/校验行为降级至登记表就绪（PART 18：交互回调缺失→不显示看似可操作的按钮）。
+        put("link", simpleSpec("link", "id", "ref", "title", "url", v1 = true)) // 12.7
+        put("cite", simpleSpec("cite", "id", "params", "ref", "refs", v1 = true)) // 12.1
+        put("codecite", simpleSpec("codecite", "citation_id", "id", "line_range_end", "line_range_start", "tool", v1 = true)) // 12.2
+        put("filecite", simpleSpec("filecite", "id", "line_range_end", "line_range_start", "ref", v1 = true)) // 12.3
+        put("filenavlist", simpleSpec("filenavlist", "id", "items", v1 = true)) // 12.4
+
         // ---- PART 6：结构化表格组件（结构四件随 table 同入 v1 子集——渲染 table 必经其结构） ----
         put("table", simpleSpec("table", "columnSizing", "dividers", "emptyLabel", "id", "stickyHeader", v1 = true)) // 6.1
         put("table-section", simpleSpec("table-section", "header", "id", "rowDivider", v1 = true)) // 6.2

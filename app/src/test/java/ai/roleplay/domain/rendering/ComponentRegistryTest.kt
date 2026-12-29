@@ -34,12 +34,32 @@ class ComponentRegistryTest {
         // MASTER_TASKS §3.8-C N-1 承诺子集：badge/card/row/col/text/title/caption/divider/list/table
         // + 结构子件（渲染 table/list 必经）：list-item/table-section/table-row/table-cell
         // + N-3a：async-image（静态 src 渲染，PART 8.1）
+        // + N-3c：link/cite/codecite/filecite/filenavlist（PART 12 引用组件呈现端）
         val expected = setOf(
             "badge", "text", "title", "caption", "row", "col", "card", "divider",
             "list", "list-item", "table", "table-section", "table-row", "table-cell",
             "async-image",
+            "link", "cite", "codecite", "filecite", "filenavlist",
         )
         assertEquals(expected, ComponentRegistry.renderableV1Tags)
+    }
+
+    @Test
+    fun part12CitationComponentsRegistered() {
+        // PART 12 五件（12.1-12.4/12.7）；Entity（12.5）/FollowUp（12.6）按降级决策不注册
+        assertEquals(setOf("id", "ref", "title", "url"), ComponentRegistry.spec("link")!!.attrs.keys)
+        assertEquals(setOf("id", "params", "ref", "refs"), ComponentRegistry.spec("cite")!!.attrs.keys)
+        assertEquals(
+            setOf("citation_id", "id", "line_range_end", "line_range_start", "tool"),
+            ComponentRegistry.spec("codecite")!!.attrs.keys,
+        )
+        assertEquals(
+            setOf("id", "line_range_end", "line_range_start", "ref"),
+            ComponentRegistry.spec("filecite")!!.attrs.keys,
+        )
+        assertEquals(setOf("id", "items"), ComponentRegistry.spec("filenavlist")!!.attrs.keys)
+        assertFalse("Entity 依赖工具层实体库（v3 后）", ComponentRegistry.known("entity"))
+        assertFalse("FollowUp=产品决策项（N-3 后）", ComponentRegistry.known("followup"))
     }
 
     @Test

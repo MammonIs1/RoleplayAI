@@ -302,6 +302,37 @@ class ComponentTreeBuilderTest {
     }
 
     @Test
+    fun citationComponentsParse() {
+        // N-3c：PART 12 引用组件树构建（link/cite/filecite 属性就位；渲染=NativeJsxBlock）
+        val r = build(
+            """<link url="https://example.com" title="示例链接"/>
+<cite ref="doc-1"/>
+<filecite ref="/data/report.pdf" line_range_start={10} line_range_end={20}/>""",
+        )
+        assertTrue("合法引用组件不应有问题：${r.issues}", r.issues.isEmpty())
+        val nodes = r.roots.mapNotNull { comp(it) }
+        assertEquals(3, nodes.size)
+        assertEquals("link", nodes[0].tag)
+        assertEquals(JsxAttrValue.Static("https://example.com"), nodes[0].attrs["url"])
+        assertEquals(JsxAttrValue.Static("示例链接"), nodes[0].attrs["title"])
+        assertEquals("cite", nodes[1].tag)
+        assertEquals(JsxAttrValue.Static("doc-1"), nodes[1].attrs["ref"])
+        assertEquals("filecite", nodes[2].tag)
+        assertEquals(JsxAttrValue.Static("/data/report.pdf"), nodes[2].attrs["ref"])
+        assertEquals(JsxAttrValue.Expr("10"), nodes[2].attrs["line_range_start"])
+        assertEquals(JsxAttrValue.Expr("20"), nodes[2].attrs["line_range_end"])
+    }
+
+    @Test
+    fun fileNavListItemsExpressionPreserved() {
+        // items=JS 数组表达式 → Expr 原样保留（JSON 解析在渲染层，失败诚实占位）
+        val r = build("""<filenavlist items={["a.pdf","b.pdf"]}/>""")
+        assertTrue(r.issues.isEmpty())
+        val nav = comp(r.roots.single())!!
+        assertEquals("""["a.pdf","b.pdf"]""", (nav.attrs["items"] as JsxAttrValue.Expr).raw)
+    }
+
+    @Test
     fun mixedDocumentPreservesOrderAndContent() {
         val src = """前文<badge color="success">NEW</badge>后文{text}尾<spacer/>末"""
         val r = build(src)

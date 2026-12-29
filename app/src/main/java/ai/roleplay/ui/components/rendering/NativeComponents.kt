@@ -6,6 +6,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -18,10 +19,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -112,6 +118,12 @@ private fun renderComponent(source: String, c: ComponentNode) {
         "list" -> renderList(c, source)
         "table" -> renderJsxTable(c, source, Modifier.fillMaxWidth())
         "async-image" -> renderAsyncImage(c)
+        // PART 12 引用组件（N-3c）
+        "link" -> renderJsxLink(c)
+        "cite" -> renderCiteBadge(c)
+        "codecite" -> renderCodeCiteBadge(c)
+        "filecite" -> renderFileCiteCard(c)
+        "filenavlist" -> renderFileNavList(c)
         // table-section/table-row/table-cell 由 renderJsxTable 消费，不单独渲染
         "table-section", "table-row", "table-cell" -> Unit
         else -> renderFallbackComponent(c, source)
@@ -466,6 +478,179 @@ private fun JsxImage(url: String, alt: String, fallback: String?, fit: String?, 
         ) {
             Text("图片加载中…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+// ---- PART 12 引用组件（N-3c：对齐 FileBlock/LinkPreviewCard；引用登记表校验=N-3b） ----
+
+@Composable
+private fun renderJsxLink(c: ComponentNode) {
+    val url = staticText(c.attrs["url"])
+    val title = staticText(c.attrs["title"])
+    val ref = staticText(c.attrs["ref"])
+    when {
+        url != null && title != null -> JsxLinkTitleCard(url = url, title = title)
+        url != null -> LinkPreviewCard(url, Modifier.fillMaxWidth().padding(vertical = 2.dp))
+        ref != null -> Text(
+            "〔链接引用 $ref——引用登记表未就绪（N-3b）〕",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        else -> Text(
+            "〔link 缺少 url/ref〕",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+/** title 卡——LinkPreviewCard 同风格（title 主线 + url 副行 + 点按打开）。 */
+@Composable
+private fun JsxLinkTitleCard(url: String, title: String) {
+    val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    Surface(
+        Modifier.fillMaxWidth()
+            .border(1.dp, scheme.outline, RoundedCornerShape(10.dp))
+            .clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
+        shape = RoundedCornerShape(10.dp),
+        color = scheme.surfaceVariant.copy(alpha = 0.3f),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Link, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = scheme.onSurface, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(url, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Filled.Launch, contentDescription = "打开", tint = scheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun renderCiteBadge(c: ComponentNode) {
+    val ref = staticText(c.attrs["ref"])
+    val refsRaw = c.attrs["refs"]
+    val label = when {
+        ref != null -> "引用 · $ref"
+        refsRaw is JsxAttrValue.Expr -> {
+            // refs=JS 数组表达式：JSON 解析显示数量；不可解析仅「引用」（诚实，不伪造计数）
+            val n = runCatching { org.json.JSONArray(refsRaw.raw).length() }.getOrNull()
+            if (n != null && n > 0) "引用 ×$n" else "引用"
+        }
+        else -> "引用"
+    }
+    CitationPill(label)
+}
+
+@Composable
+private fun renderCodeCiteBadge(c: ComponentNode) {
+    val start = staticText(c.attrs["line_range_start"])
+    val end = staticText(c.attrs["line_range_end"])
+    val tool = staticText(c.attrs["tool"])
+    val cid = staticText(c.attrs["citation_id"])
+    val range = when {
+        start != null && end != null -> " L$start-$end"
+        start != null -> " L$start"
+        else -> ""
+    }
+    val tail = listOfNotNull(tool?.let { " · $it" }, cid?.let { " · $it" }).joinToString("")
+    CitationPill("代码引用$range$tail")
+}
+
+/** 引用徽标——badge 视觉词表对齐（pill/primary 12% 底）；登记表就绪前不可点（PART 18）。 */
+@Composable
+private fun CitationPill(label: String) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(percent = 50),
+        color = scheme.primary.copy(alpha = 0.12f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, scheme.primary.copy(alpha = 0.35f)),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium.copy(color = scheme.primary, fontWeight = FontWeight.Medium),
+            modifier = Modifier.padding(horizontal = RSpacing.x2, vertical = 2.dp),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun renderFileCiteCard(c: ComponentNode) {
+    val ref = staticText(c.attrs["ref"])
+    if (ref == null) {
+        Text("〔filecite 缺少 ref〕", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        return
+    }
+    val start = staticText(c.attrs["line_range_start"])
+    val end = staticText(c.attrs["line_range_end"])
+    val rangeMeta = when {
+        start != null && end != null -> "L$start-$end"
+        start != null -> "L$start"
+        else -> null
+    }
+    FileCiteCard(name = ref.substringAfterLast('/').ifBlank { ref }, rangeMeta = rangeMeta)
+}
+
+/** 文件引用卡——FileBlock 同族（图标容器+名称+行号区间）；无 uri → 无打开按钮（诚实，PART 18）。 */
+@Composable
+private fun FileCiteCard(name: String, rangeMeta: String?) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        Modifier.fillMaxWidth().border(1.dp, scheme.outline, RoundedCornerShape(10.dp)),
+        shape = RoundedCornerShape(10.dp),
+        color = scheme.surfaceVariant.copy(alpha = 0.3f),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(scheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(fileIconFor(FileSpec(name = name, type = null, size = null, desc = null, uri = null)), contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = scheme.onSurface, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (rangeMeta != null) {
+                    Text(rangeMeta, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun renderFileNavList(c: ComponentNode) {
+    val itemsRaw = c.attrs["items"]
+    val raw = (itemsRaw as? JsxAttrValue.Expr)?.raw ?: (itemsRaw as? JsxAttrValue.Static)?.text
+    val items: List<String> = raw?.let { r ->
+        runCatching {
+            val arr = org.json.JSONArray(r)
+            (0 until arr.length()).map { i ->
+                val v = arr.opt(i)
+                when (v) {
+                    is org.json.JSONObject ->
+                        v.optString("name").ifBlank { v.optString("label") }.ifBlank { v.toString() }
+                    else -> v?.toString() ?: ""
+                }
+            }
+        }.getOrNull()
+    } ?: emptyList()
+    if (items.isEmpty()) {
+        // 不可解析/空 → 诚实占位（不伪造导航列表）
+        Text("〔filenavlist 无可解析 items〕", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items.forEach { name -> FileCiteCard(name = name, rangeMeta = null) }
     }
 }
 
