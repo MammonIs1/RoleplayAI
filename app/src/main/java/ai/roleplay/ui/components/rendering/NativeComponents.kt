@@ -112,7 +112,7 @@ import ai.roleplay.ui.theme.RSpacing
 fun NativeJsxBlock(
     source: String,
     modifier: Modifier = Modifier,
-    citationLookup: ((String) -> CitationEntity?)? = null, // N-3b-2：引用校验入口（null=本界面未启用校验，照现状呈现）
+    citationLookup: ((String) -> CitationOutcome)? = null, // N-3b-2+AR-2 残余：引用校验入口（null=本界面未启用校验；三态结果见 CitationOutcome）
     exprScope: ExprEvalScope? = null, // N-4-1c：表达式求值作用域（null=EmptyExprScope 默认拒绝——{x} 字面量，与现状一致）
     messageScope: MessageScope? = null, // N-4-2：消息作用域状态（控件读写；读侧兼作表达式作用域——null=控件禁用态）
     blockSeed: String = "", // N-5A-1（specs/06 §3.1）：结构派生块身份 seed（控件身份元组的块维度；空=未传，v1 过渡期 controlKey 兼用 source 指纹）
@@ -193,11 +193,11 @@ private fun renderParts(source: String, parts: List<RenderPart>, scope: ExprEval
 }
 
 /**
- * N-3b-2 · 引用查找 CompositionLocal——ChatScreen 注入 container.citationRegistry::lookupCitation；
+ * N-3b-2 · 引用查找 CompositionLocal——ChatScreen 注入 vm::citationLookup（AR-2 残余：三态结果）；
  * 渲染器（cite/filecite/link/async-image ref）经此校验 ref 真实性（PART 12「不得编造引用 ID」：
- * 存在=有效态；缺失=诚实错误态；null=该界面未启用校验，照现状呈现）。
+ * Found=有效态；Missing=诚实错误态；Loading=加载进行态；Failed=诚实失败态；null=该界面未启用校验，照现状呈现）。
  */
-val LocalCitationLookup = compositionLocalOf<((String) -> CitationEntity?)?> { null }
+val LocalCitationLookup = compositionLocalOf<((String) -> CitationOutcome)?> { null }
 
 /**
  * N-4-1c · 表达式求值作用域 CompositionLocal——NativeJsxBlock 注入（exprScope ?: EmptyExprScope）；
@@ -560,21 +560,31 @@ private fun renderAsyncImage(c: ComponentNode) {
         val ref = staticText(c.attrs["ref"])
         if (ref != null) {
             val lookup = LocalCitationLookup.current
-            val cit = lookup?.invoke(ref)
-            when {
-                lookup == null -> Text(
+            // AR-2 残余：三态结果——Loading/Failed 不与 Missing 混同（假缺失/吞失败缺口关闭）
+            when (val outcome = lookup?.invoke(ref)) {
+                null -> Text(
                     fallback ?: "〔图片来源（ref）——本界面未启用校验〕",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                cit != null && !cit.uri.isNullOrBlank() ->
-                    JsxImage(url = cit.uri!!, alt = cit.name, fallback = fallback, fit = staticText(c.attrs["fit"]), node = c)
-                cit != null -> Text(
+                is CitationOutcome.Found -> if (!outcome.entity.uri.isNullOrBlank())
+                    JsxImage(url = outcome.entity.uri!!, alt = outcome.entity.name, fallback = fallback, fit = staticText(c.attrs["fit"]), node = c)
+                else Text(
                     "〔引用 $ref 无 uri〕",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                else -> Text(
+                CitationOutcome.Loading -> Text(
+                    "〔引用 $ref 加载中——缓存未就绪〕",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                is CitationOutcome.Failed -> Text(
+                    "〔引用 $ref 查询失败：${outcome.reason}〕",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                CitationOutcome.Missing -> Text(
                     "〔引用不存在：$ref〕",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
@@ -992,21 +1002,32 @@ private fun renderJsxLink(c: ComponentNode) {
         url != null && title != null -> JsxLinkTitleCard(url = url, title = title)
         url != null -> LinkPreviewCard(url, Modifier.fillMaxWidth().padding(vertical = 2.dp))
         ref != null -> {
-            // N-3b-2：ref 校验——存在且有 uri=有效态（title 卡可点）；缺失=诚实错误态；null=未启用校验
-            val cit = lookup?.invoke(ref)
-            when {
-                lookup == null -> Text(
+            // N-3b-2+AR-2 残余：ref 校验三态——Found 有 uri=有效态（title 卡可点）；Missing=诚实错误态；
+            // Loading/Failed 区分呈现；null=未启用校验
+            when (val outcome = lookup?.invoke(ref)) {
+                null -> Text(
                     "〔链接引用 $ref——本界面未启用校验〕",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                cit != null && !cit.uri.isNullOrBlank() -> JsxLinkTitleCard(url = cit.uri!!, title = cit.name)
-                cit != null -> Text(
+                is CitationOutcome.Found -> if (!outcome.entity.uri.isNullOrBlank())
+                    JsxLinkTitleCard(url = outcome.entity.uri!!, title = outcome.entity.name)
+                else Text(
                     "〔引用 $ref 无 uri〕",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                else -> Text(
+                CitationOutcome.Loading -> Text(
+                    "〔引用 $ref 加载中——缓存未就绪〕",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                is CitationOutcome.Failed -> Text(
+                    "〔引用 $ref 查询失败：${outcome.reason}〕",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                CitationOutcome.Missing -> Text(
                     "〔引用不存在：$ref〕",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
@@ -1056,12 +1077,14 @@ private fun renderCiteBadge(c: ComponentNode) {
     var error = false
     val label = when {
         ref != null -> {
-            // N-3b-2：ref 校验（PART 12）——存在=有效态（显示登记名）；缺失=诚实错误态；null=未启用校验照现状
-            val cit = lookup?.invoke(ref)
-            when {
-                lookup == null -> "引用 · $ref"
-                cit != null -> "引用 · ${cit.name}"
-                else -> { error = true; "引用不存在：$ref" }
+            // N-3b-2+AR-2 残余：ref 校验三态（PART 12）——Found=有效态（显示登记名）；Missing=诚实错误态；
+            // Loading=加载占位；Failed=失败可见；null=未启用校验照现状
+            when (val outcome = lookup?.invoke(ref)) {
+                null -> "引用 · $ref"
+                is CitationOutcome.Found -> "引用 · ${outcome.entity.name}"
+                CitationOutcome.Loading -> "引用 · $ref（加载中）"
+                is CitationOutcome.Failed -> { error = true; "引用查询失败：$ref" }
+                CitationOutcome.Missing -> { error = true; "引用不存在：$ref" }
             }
         }
         refsRaw is JsxAttrValue.Expr -> {
@@ -1122,16 +1145,19 @@ private fun renderFileCiteCard(c: ComponentNode) {
         start != null -> "L$start"
         else -> null
     }
-    // N-3b-2：ref 校验（PART 12「必须真实文件引用」）——存在=有效态（登记名/uri）；缺失=诚实错误态；null=未启用校验照现状
+    // N-3b-2+AR-2 残余：ref 校验三态（PART 12「必须真实文件引用」）——Found=有效态（登记名/uri）；
+    // Missing=诚实错误态；Loading/Failed 区分呈现；null=未启用校验照现状
     val lookup = LocalCitationLookup.current
-    val cit = lookup?.invoke(ref)
-    when {
-        lookup != null && cit == null ->
+    when (val outcome = lookup?.invoke(ref)) {
+        null -> FileCiteCard(name = ref.substringAfterLast('/').ifBlank { ref }, rangeMeta = rangeMeta)
+        is CitationOutcome.Found ->
+            FileCiteCard(name = outcome.entity.name, rangeMeta = rangeMeta, subtitle = outcome.entity.uri)
+        CitationOutcome.Loading ->
+            Text("〔引用 $ref 加载中——缓存未就绪〕", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        is CitationOutcome.Failed ->
+            Text("〔引用 $ref 查询失败：${outcome.reason}〕", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        CitationOutcome.Missing ->
             Text("〔引用不存在：$ref〕", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        cit != null ->
-            FileCiteCard(name = cit.name, rangeMeta = rangeMeta, subtitle = cit.uri)
-        else ->
-            FileCiteCard(name = ref.substringAfterLast('/').ifBlank { ref }, rangeMeta = rangeMeta)
     }
 }
 

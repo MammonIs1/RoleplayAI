@@ -22,6 +22,11 @@ class FakeRegistryDao : RegistryDao {
     override fun citationsOfConversation(cid: String, limit: Int): List<CitationEntity> =
         citations.filter { it.conversationId == cid }.sortedByDescending { it.createdAt }.take(limit)
 
+    override fun citationsByIds(ids: List<String>): List<CitationEntity> {
+        val idSet = ids.toSet()
+        return citations.filter { it.id in idSet }
+    }
+
     override fun citationsOfRun(runId: String): List<CitationEntity> =
         citations.filter { it.runId == runId }.sortedBy { it.createdAt }
 

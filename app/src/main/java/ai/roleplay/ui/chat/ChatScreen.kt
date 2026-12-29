@@ -110,22 +110,45 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     fun messageScopeFor(messageId: String, versionId: String = ""): ai.roleplay.ui.components.rendering.MessageScope =
         messageScopes.getOrPut("$messageId:${versionId}") { ai.roleplay.ui.components.rendering.MessageScope() }
 
-    // AR-2 修复+加固 v2（Astra 交叉审计+复审核裁决）：引用查询缓存——原实现组合期同步调用 citationRegistry::lookupCitation（Room DAO），
-    // 主线程查询异常被 runCatching 吞没=引用全部误判缺失（N-3b-2 校验闭环实际失效）。
-    // v2 关键纠正：MutableStateFlow.value **不是** Compose 快照读——组合期读 .value 不建立订阅（abef805 注释错误，Astra 复核指出）；
-    // 改 mutableStateOf<Map> 快照状态：组合期读=订阅，IO 整表交换写→自动重组（快照系统线程安全，重组主线程调度）。
-    // 预载先于 _messages 发布（首次组合即读全量）+ 上限 2000（边界如实登记：>2000 登记的会话旧引用显示缺失态）。
-    // 剩余（Astra 裁决登记）：刷新频率/Loading-Missing-Error 区分/分页补齐→CitationUiState 重设计批。
-    private var citationCacheState by mutableStateOf<Map<String, ai.roleplay.data.db.entity.CitationEntity>>(emptyMap())
+    // AR-2 残余（Astra 02 报告 §② 裁决）：CitationUiState 三态重设计——Loading/Found/Missing/Failed 区分。
+    // 原缺口（如实登记）：①加载中 lookup=null→渲染「引用不存在」=假缺失；②查询失败被 runCatching 吞=不可见；
+    // ③刷新仅 text 非空轮触发；④分页旧页 ref 不补齐。
+    // mutableStateOf 快照状态：组合期读=订阅，IO 整表快照交换写→自动重组（v2 已纠正 StateFlow.value 非快照读）。
+    // 上限 CITATION_CACHE_LIMIT=2000（边界如实登记）+ 分页补齐（loadOlderFloorStep 经 CitationRefs.extract 定点补拉）。
+    private var citationUiState by mutableStateOf<ai.roleplay.ui.components.rendering.CitationUiState>(
+        ai.roleplay.ui.components.rendering.CitationUiState.NotLoaded
+    )
         private set
     private suspend fun refreshCitationCache() {
-        runCatching {
-            val list = withContext(Dispatchers.IO) { container.registryDao.citationsOfConversation(conversationId, 2000) }
-            citationCacheState = list.associateBy { it.id } // 整表交换（不可变 map 纪律）→组合订阅触发重组
+        try {
+            val list = withContext(Dispatchers.IO) {
+                container.registryDao.citationsOfConversation(conversationId, CITATION_CACHE_LIMIT)
+            }
+            citationUiState = ai.roleplay.ui.components.rendering.CitationUiState.Loaded(list.associateBy { it.id })
+        } catch (ce: CancellationException) {
+            throw ce // 取消显式传播（不当查询失败）
+        } catch (e: Exception) {
+            // 诚实失败态（不再吞没——渲染侧 Failed 分支用户可见）
+            citationUiState = ai.roleplay.ui.components.rendering.CitationUiState.LoadFailed(e.message ?: e.javaClass.simpleName)
         }
     }
-    /** 组合期纯读查询（AR-2：无主线程 DB 访问；快照状态读=Compose 订阅）。 */
-    fun citationLookup(id: String): ai.roleplay.data.db.entity.CitationEntity? = citationCacheState[id]
+    /** 分页补齐：旧页内容 [ref:…] 不在缓存 → 定点补拉合并（Astra：loadOlderHistory 未补齐）。 */
+    private suspend fun loadMissingCitationRefs(contents: List<String>) {
+        val current = (citationUiState as? ai.roleplay.ui.components.rendering.CitationUiState.Loaded)?.citations ?: return
+        val missing = ai.roleplay.ui.components.rendering.CitationRefs.extract(contents).filter { it !in current }
+        if (missing.isEmpty()) return
+        try {
+            val fetched = withContext(Dispatchers.IO) { container.registryDao.citationsByIds(missing) }
+            if (fetched.isNotEmpty()) {
+                citationUiState = ai.roleplay.ui.components.rendering.CitationUiState.Loaded(current + fetched.associateBy { it.id })
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) { /* 补齐失败不阻塞主流程——旧 ref 保持缺失态（诚实边界登记） */ }
+    }
+    /** 组合期纯读查询（AR-2：无主线程 DB 访问；快照状态读=Compose 订阅；三态结果）。 */
+    fun citationLookup(id: String): ai.roleplay.ui.components.rendering.CitationOutcome =
+        ai.roleplay.ui.components.rendering.resolveCitation(citationUiState, id)
     private val _messages = MutableStateFlow<List<ChatUiMessage>>(emptyList())
     val messages = _messages.asStateFlow()
     private val _title = MutableStateFlow("会话"); val title = _title.asStateFlow()
@@ -269,6 +292,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         historyFloor = newFloor
         _hasOlder.value = historyFloor > 0
         _messages.value = older + _messages.value
+        // AR-2 残余：分页补齐——旧页内容 [ref:…] 不在缓存的定点补拉（Astra：loadOlderHistory 未补齐）
+        loadMissingCitationRefs(older.map { it.content })
     }
 
     private fun mapRow(row: ai.roleplay.domain.repo.BranchMessageFullRow): ChatUiMessage {
@@ -1176,6 +1201,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     }
                     refresh()
                 }
+                // AR-2 残余：每轮末刷新引用缓存（不限 text 非空轮——空正文工具轮也可能有登记；Astra：刷新频率）
+                refreshCitationCache()
             }
         } catch (ce: CancellationException) {
             throw ce
@@ -1192,6 +1219,9 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     }
 
     companion object { const val HISTORY_PAGE = 200
+
+        /** AR-2 残余：引用缓存上限（边界如实登记——超限会话旧引用经分页补齐定点补拉）。 */
+        const val CITATION_CACHE_LIMIT = 2000
         internal fun levelLabel(level: String?): String = when (level) { null -> "模型默认"; "off" -> "关闭"; "on" -> "开启"; "low" -> "低"; "medium" -> "中"; "high" -> "高"; "xhigh" -> "超高"; "max" -> "最大"; "always" -> "恒开"; "default" -> "默认"; else -> level } }
 }
 
@@ -1910,7 +1940,7 @@ private fun Bubble(
     regenerating: Boolean = false,
     onOpenCanvas: (() -> Unit)? = null,
     reasoningDurationMs: Long? = null, // A1-P1-3：推理耗时实测（仅本次生成）
-    citationLookup: ((String) -> ai.roleplay.data.db.entity.CitationEntity?)? = null, // N-3b-2：JSX 引用校验（主聊天界面注入）
+    citationLookup: ((String) -> ai.roleplay.ui.components.rendering.CitationOutcome)? = null, // N-3b-2+AR-2 残余：JSX 引用校验三态（主聊天界面注入）
     messageScope: ai.roleplay.ui.components.rendering.MessageScope? = null, // N-4-2：消息作用域状态（控件受控接线）
     modifier: Modifier = Modifier,
     onLongPress: () -> Unit,
