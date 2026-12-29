@@ -108,6 +108,17 @@ class FoldParserJsxTest {
     }
 
     @Test
+    fun asyncImageLineStartIsJsxBlock() {
+        // N-3a：行首 async-image 自闭合 → JSX 块（注册表已知标签触发）
+        val src = """<async-image src="https://example.com/a.png" alt="示例"/>"""
+        val segs = parse(src)
+        val jsx = segs.single { it.kind == FoldParser.Kind.JSX }
+        assertEquals(1, jsx.lineCount)
+        assertFalse(jsx.autoCollapse)
+        assertTrue(jsx.rawText.contains("async-image"))
+    }
+
+    @Test
     fun jsxNotInterferingWithExistingKinds() {
         // 回归护栏：普通 Markdown/代码围栏/表格不受 JSX 检测影响
         val src = "# 标题\n\n```kotlin\nval x = 1\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |"

@@ -279,6 +279,29 @@ class ComponentTreeBuilderTest {
     }
 
     @Test
+    fun asyncImageSelfClosingParsesWithAttrs() {
+        // N-3a：async-image 自闭合 → 组件节点（src/alt/fit 属性就位；渲染=N-3a JsxImage）
+        val src = """<async-image src="https://example.com/a.png" alt="示例图" fit="cover" radius={2}/>"""
+        val r = build(src)
+        assertTrue("合法 async-image 不应有问题：${r.issues}", r.issues.isEmpty())
+        val img = comp(r.roots.single())!!
+        assertEquals("async-image", img.tag)
+        assertTrue(img.selfClosing)
+        assertEquals(JsxAttrValue.Static("https://example.com/a.png"), img.attrs["src"])
+        assertEquals(JsxAttrValue.Static("示例图"), img.attrs["alt"])
+        assertEquals(JsxAttrValue.Static("cover"), img.attrs["fit"])
+        assertEquals(JsxAttrValue.Expr("2"), img.attrs["radius"])
+    }
+
+    @Test
+    fun asyncImageUnknownAttrIgnored() {
+        val r = build("""<async-image src="x.png" bogus="1"/>""")
+        assertEquals(listOf(IssueKind.UNKNOWN_ATTR), r.issues.map { it.kind })
+        val img = comp(r.roots.single())!!
+        assertFalse(img.attrs.containsKey("bogus"))
+    }
+
+    @Test
     fun mixedDocumentPreservesOrderAndContent() {
         val src = """前文<badge color="success">NEW</badge>后文{text}尾<spacer/>末"""
         val r = build(src)

@@ -322,7 +322,8 @@ private fun ASTNode.findDescendant(type: IElementType): ASTNode? {
 
 /** 批次1：按目标宽/高降采样解码（气泡 ~340dp≈1020px 宽、2048px 高；复查 P3：纵图也约束）。
  *  自已删除的 MarkdownText.kt 迁移（W0-13 死代码清理时发现唯一存活依赖）。 */
-private fun decodeSampled(bytes: ByteArray?): android.graphics.Bitmap? {
+/** 降采样解码（>1020×2048 按比例减半采样）——N-3a 起 internal 共享给 async-image 渲染器（RichImage 同管线）。 */
+internal fun decodeSampled(bytes: ByteArray?): android.graphics.Bitmap? {
     if (bytes == null || bytes.isEmpty()) return null
     val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
     android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)

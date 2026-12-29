@@ -1,7 +1,12 @@
 package ai.roleplay.ui.components.rendering
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +15,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -19,16 +26,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import ai.roleplay.ui.components.UriGuard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.URL
+import java.util.Base64
 import ai.roleplay.domain.rendering.ComponentNode
 import ai.roleplay.domain.rendering.ComponentRegistry
 import ai.roleplay.domain.rendering.ComponentTreeBuilder
@@ -90,6 +111,7 @@ private fun renderComponent(source: String, c: ComponentNode) {
         "divider" -> renderDivider(c)
         "list" -> renderList(c, source)
         "table" -> renderJsxTable(c, source, Modifier.fillMaxWidth())
+        "async-image" -> renderAsyncImage(c)
         // table-section/table-row/table-cell 由 renderJsxTable 消费，不单独渲染
         "table-section", "table-row", "table-cell" -> Unit
         else -> renderFallbackComponent(c, source)
@@ -345,6 +367,104 @@ private fun JsxTableCell(
             }) {
                 cellNode.children.forEach { renderContentNode(source, it) }
             }
+        }
+    }
+}
+
+// ---- PART 8.1 async-image（N-3a：静态 src 渲染；query/ref 来源诚实占位=N-3b） ----
+
+@Composable
+private fun renderAsyncImage(c: ComponentNode) {
+    val src = staticText(c.attrs["src"])
+    val alt = staticText(c.attrs["alt"])
+    val fallback = staticText(c.attrs["fallback"])
+    if (src == null) {
+        // query/ref 来源（N-3b 绑定层）：诚实占位，不伪造图片（PART 8 硬约束：不得虚构/包装）
+        Text(
+            fallback ?: "〔图片来源（query/ref）暂未支持——async-image N-3b〕",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    JsxImage(url = src, alt = alt ?: "图片", fallback = fallback, fit = staticText(c.attrs["fit"]), node = c)
+}
+
+/**
+ * async-image 加载渲染——复用 RichImage 同管线模式（预研 a36002c：无需 Coil）：
+ * data:/http（8s/15s 超时）/file+UriGuard（W0-13 沙箱安全门）三来源 + decodeSampled 降采样
+ * + 失败态 fallback（PART 18）+ 加载占位 + 点按开浏览器（http）/长按保存（LocalSaver）。
+ *
+ * v1 边界（如实登记）：尺寸属性仅 width="100%" 生效（余走默认 fillMaxWidth+heightIn(240dp)，
+ * 与 RichImage 一致）；aspectRatio/frame/group/mode/query_metadata 忽略；fit 映射
+ * cover→Crop / fill→FillBounds / none→None / 其余（contain/默认）→Fit；
+ * src 信任模型=与消息内图片同等（http 无 SSRF 防护=既有行为，PROJECT_STATE 安全观察项在案）。
+ */
+@OptIn(ExperimentalFoundationApi::class) // combinedClickable（RichImage 同范式）
+@Composable
+private fun JsxImage(url: String, alt: String, fallback: String?, fit: String?, node: ComponentNode) {
+    val context = LocalContext.current
+    var bitmap by remember(url) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var failed by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url) {
+        withContext(Dispatchers.IO) {
+            runCatching<android.graphics.Bitmap?> {
+                val bytes: ByteArray? = when {
+                    url.startsWith("data:image") -> Base64.getMimeDecoder().decode(url.substringAfter("base64,"))
+                    url.startsWith("http") -> {
+                        val conn = URL(url).openConnection() as java.net.HttpURLConnection
+                        conn.connectTimeout = 8000; conn.readTimeout = 15000
+                        conn.inputStream.use { it.readBytes() }
+                    }
+                    else -> {
+                        // W0-13 同安全门：file/裸路径仅限应用私有沙箱
+                        if (!UriGuard.isReadable(context, url)) error("图片地址在应用沙箱外，已被安全策略拦截")
+                        File(url.removePrefix("file://")).readBytes()
+                    }
+                }
+                decodeSampled(bytes)
+            }.getOrNull()?.let { bitmap = it } ?: run { failed = true }
+        }
+    }
+    val bmp = bitmap
+    val contentScale = when (fit?.lowercase()) {
+        "cover" -> ContentScale.Crop
+        "fill" -> ContentScale.FillBounds
+        "none" -> ContentScale.None
+        else -> ContentScale.Fit
+    }
+    val radiusDp = staticText(node.attrs["radius"])?.toFloatOrNull()?.dp ?: 12.dp
+    val widthMod = if (staticText(node.attrs["width"]) == "100%") Modifier.fillMaxWidth() else Modifier
+    when {
+        bmp != null -> Image(
+            bmp.asImageBitmap(),
+            contentDescription = alt,
+            contentScale = contentScale,
+            modifier = widthMod
+                .heightIn(max = 240.dp)
+                .clip(RoundedCornerShape(radiusDp))
+                .combinedClickable(
+                    onClick = {
+                        if (url.startsWith("http")) {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        }
+                    },
+                    onLongClick = {
+                        val path = LocalSaver.savePng(context, "image-${LocalSaver.stamp()}.png", bmp)
+                        LocalSaver.toast(context, if (path != null) "图片已保存：$path" else "图片保存失败")
+                    },
+                ),
+        )
+        failed -> Text(
+            fallback ?: "图片加载失败：$alt",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        else -> Box(
+            Modifier.fillMaxWidth().height(60.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("图片加载中…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

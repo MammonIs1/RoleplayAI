@@ -90,6 +90,20 @@ object ComponentRegistry {
         put("reveal", simpleSpec("reveal", "id", "targetId")) // 5.16
         put("form", withCommon("form")) // 5.1 提及（无独立小节 → 通用属性）
 
+        // ---- PART 8.1：async-image（N-3a 静态 src 渲染；query/ref 来源诚实占位=N-3b） ----
+        // Schema v1 不设必填（src/query/ref 三来源互斥+至少其一的完整校验=N-3b 绑定层；
+        // 现在强制 src 必填会拒绝规范合法的 query/ref 形态——宁宽勿误杀）。
+        put(
+            "async-image",
+            simpleSpec(
+                "async-image",
+                "alt", "aspectRatio", "fallback", "fit", "frame", "group", "height", "id",
+                "maxHeight", "maxWidth", "minHeight", "minWidth", "mode", "query",
+                "query_metadata", "radius", "ref", "src", "width",
+                v1 = true,
+            ),
+        ) // 19 属性=PART 8.1 原文全列
+
         // ---- PART 6：结构化表格组件（结构四件随 table 同入 v1 子集——渲染 table 必经其结构） ----
         put("table", simpleSpec("table", "columnSizing", "dividers", "emptyLabel", "id", "stickyHeader", v1 = true)) // 6.1
         put("table-section", simpleSpec("table-section", "header", "id", "rowDivider", v1 = true)) // 6.2

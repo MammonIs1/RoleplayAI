@@ -33,11 +33,30 @@ class ComponentRegistryTest {
     fun renderableV1SubsetMatchesLedger() {
         // MASTER_TASKS §3.8-C N-1 承诺子集：badge/card/row/col/text/title/caption/divider/list/table
         // + 结构子件（渲染 table/list 必经）：list-item/table-section/table-row/table-cell
+        // + N-3a：async-image（静态 src 渲染，PART 8.1）
         val expected = setOf(
             "badge", "text", "title", "caption", "row", "col", "card", "divider",
             "list", "list-item", "table", "table-section", "table-row", "table-cell",
+            "async-image",
         )
         assertEquals(expected, ComponentRegistry.renderableV1Tags)
+    }
+
+    @Test
+    fun asyncImageRegisteredWithPart81Attrs() {
+        // PART 8.1 原文 19 属性全列
+        val spec = ComponentRegistry.spec("async-image")!!
+        assertEquals(
+            setOf(
+                "alt", "aspectRatio", "fallback", "fit", "frame", "group", "height", "id",
+                "maxHeight", "maxWidth", "minHeight", "minWidth", "mode", "query",
+                "query_metadata", "radius", "ref", "src", "width",
+            ),
+            spec.attrs.keys,
+        )
+        assertTrue(spec.renderableV1)
+        // Schema v1 不设必填（src/query/ref 互斥+至少其一的完整校验=N-3b；强制 src 会拒绝规范合法形态）
+        assertFalse(spec.attrs.values.any { it.required })
     }
 
     @Test
