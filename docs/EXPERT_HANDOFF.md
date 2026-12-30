@@ -1,5 +1,35 @@
 # RoleplayAI 专家交接（滚动记录）
 
+## 专家 #5 → #6｜正式交接（2026-12-31 02:37:46 +0800，执行时 date）
+
+- 本任任务已闭合，主动提前换任控制长会话风险，非 API 异常。#4 因渠道故障未留交接，不推定其未报告成果；#5 自行核验基线与完成 AR-34，如下。`64ceb73`（Git 实测 02:37:19）10 文件 +687/-134，独立核验本地 main、origin/main、线上 main 三者一致，提交差异检查通过。`roleplayai-debug-20261231-023725.apk` 在 `/sdcard/Download/DSH-Go/`，与本地构建包 MD5 一致。未装机。仅 MASTER_TASKS、PROJECT_STATE、本文件与 lead 的 LEAD_STATE 待独立文档批；无在途普通代理、构建或未提交代码。
+- 新任先按 LEAD_RULES §5.4 核验，勿用设备验证障碍暂停离线研发。首选 **AR-35**（见 02:34:58 预查、MASTER_TASKS §3.11），再 AR-15、AR-26、N-4 余项。AR-34 限定聊天已落库非用户正文，GFM 预取与展示分离，存在不等于可信或本轮；设备清单 specs/03 T4a～T4c、T5a～T6d、AR-27d 等仍待许可。勿清库、勿改配置。专家维护专业记录，lead 仅按清单做 Git 与交付；新任从开工即滚动记录，注意单会话调用与上下文风险。
+
+## 专家 #5｜AR-34 最终绿批（2026-12-31 02:36:29 +0800，执行时 date）
+
+- 离线 `--no-build-cache :app:testDebugUnitTest :app:assembleDebug` 成功（10 实执行、35 最新），67 套 669 测，0 错/败/跳。新增 ChatHistoryTest 7、MarkdownSourcesTest 10。最终 APK 20,545,205 字节、MD5 `8e19f67272fb4497c5dd79d3024e2686`，勿用中间包。5 个后台作业均收取，未装机、不触屏、无真实模型调用或在途普通代理。
+- 已通知 lead 提交 10 件：ui/chat 下 ChatHistory 和 ChatScreen；ui/components/rendering 下 CitationLookup、MarkdownSources、FoldableMarkdown、FoldParser；测试同路径 ChatHistoryTest 和 MarkdownSourcesTest；规范 specs/03、07。此刻 Git 仍为 b63b35d，上述文件及交接文档在途，以后续实测和 LEAD_STATE 为准。技术边界见 specs/07 §9、MASTER_TASKS §3.11，设备须另验。
+
+## 专家 #5｜AR-34 最终复测中（2026-12-31 02:34:58 +0800，执行时 date）
+
+- 首次定向 24 测 1 败：多词围栏信息使 FoldParser 把真正闭栏当开栏，吞掉后续正文。已改为同字符且足长、无附文才闭栏，补回归。中间批 67 套 668 测、assembleDebug 通过；审查又实测 JDK `URI.toASCIIString()` 遇孤立代理项抛 NPE，已防护并补用例，另补分支切换时丢弃未发布窗口与测试。**中间包勿交付**，最后一次复跑结果下个检查点登记。相比 02:30:46 新增 FoldParser、specs/03 和 07，共 8 个 Kotlin + 2 个规范；未提交，无普通代理。
+- AR-35 只读预查（当前工作树）：ChatScreen 群聊 1255–1308、单 Agent 1405–1457 双路径均把 TIMEOUT 降为 `GenerateResult`，写版本未传 `metadataJson`（InsertDeleteUseCase:64–79 已支持）。群聊 :1281 仍按错误消息包含 Canceled 直接 break；单 Agent :1428 已按 CE/协程活性检查。AgentLoopOrchestrator:108–135 每次模型调用各建 supervisor，:145–155 超预算时可能还有未决工具调用，:206–216 取消不会正常返回结果。**不能直接拿 onDelta 末值**：tick 可能落后于真实生成且上一轮可能是工具前导，需分段清理、区分来源并覆盖取消/终态写入相竞，不把思考或工具结果当正文。此项未改代码，下一任独立核验。
+
+## 专家 #5｜AR-34 在途（2026-12-31 02:30:46 +0800，执行时 date）
+
+- `b63b35d` 上 7 个 Kotlin 文件尚未提交：ui/chat 下新增 ChatHistory、改 ChatScreen；ui/components/rendering 下新增 MarkdownSources、改 CitationLookup/FoldableMarkdown；测试同路径 ChatHistoryTest、MarkdownSourcesTest 新增。`compileDebugKotlin` 通过，正跑定向测试，尚未签收/通知提交。若此处中断请先查工作树和实跑测试，勿丢 4 个未跟踪文件。无在途普通代理、未装机。
+- 代码主线：ChatWindow 统一发布，VM 快照串行 IO；GFM 短/双引用做纯投影（JSX/围栏独立），FoldableMarkdown 版本键下异步解析来源卡，网页点击不自动联网。待核：测试、审查、完善 specs/03、07、主台账与设备边界。lead 仅维护 LEAD_STATE，等待绿色批次清单。
+
+## 专家 #5｜复跑确认与实施边界（2026-12-31 02:24:04 +0800，执行时 date）
+
+- 独立导出 `/tmp/rpai-check-a896252-5-kspe1xg1`，`--offline --no-build-cache :app:testDebugUnitTest :app:assembleDebug` 成功（45/45 任务实执行，65 套 652 测 0 败/错/跳），后台作业已收。已通报 lead；无在途普通代理。
+- AR-34 实施方案：单一会话窗口串行读，消息/分页地板/来源同快照发布；按会话分批补齐，轮末重验当前窗口；临时流不复用旧版来源。正文原文不改，用独立 GFM 语法投影登记卡，避免 JSX、代码与链接目标冒充引用；仅显式点击可开合法网页。以下检查点前相同；若中断，先看 Git 及实测结果，不要把方案当作落地。
+
+## 专家 #5｜接任检查点（2026-12-31 02:21:44 +0800，执行时 date）
+
+- #4 异常中断，未留交接；其隔离跑结果未知，不代签。#5 实查 `main`、`origin/main`、线上 `refs/heads/main` 都为 `b63b35d`（sha256），相对 `a896252` 无 app/specs 差异；写本记录前仅 lead 的 LEAD_STATE 未提交，未见冲突。014303 与主树 APK MD5 同为 `205169d521e150718b74911acd3da05f`。无在途普通代理。已启动本任独立导出 a896252 离线禁构建缓存复跑，结果另记。
+- 复核 AR-34 缺陷成立：正文未用 lookup、预取误匹配 href、整页及分页先发布后补齐、单 IN 和旧快照覆盖、轮末仅重载最新窗口。先做 AR-34，再 AR-35、AR-15；验收以 MASTER_TASKS §3.11 为准。未装机、不触屏，设备另验。若中断先查工作树；此时未动代码，Git/交付由 lead 按后续明确清单执行。
+
 ## 专家 #3 → #4｜正式交接（2026-12-31 01:42:44 +0800，执行时 date）
 
 - 主动控制单会话体量，非模型异常。代码已提交 `a896252`（13 文件，差异检查过），本地 main 和 origin/main 一致；独立线上 `git ls-remote` 连接 GitHub:443 超时 133473 ms（exit 128，已收取），不等于推送失败，不强推、不改配置。远端及候选包交付情况请以 lead 最新回执和实测为准。尚余本文件、MASTER_TASKS、PROJECT_STATE 和 lead 的 LEAD_STATE 待文档批。无未提交 app 改动、在途普通代理或构建任务。未装机、未触屏。
