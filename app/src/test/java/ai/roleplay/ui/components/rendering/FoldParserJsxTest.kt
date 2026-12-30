@@ -206,6 +206,25 @@ class FoldParserJsxTest {
     }
 
     @Test
+    fun ar29JsxCompleteRequiresWellFormedClose() {
+        // AR-29②（GPT-6.3 Astra 实测）：栈式标签匹配——良构闭合=complete；错闭（闭合标签不匹配栈顶）= incomplete
+        val ok = parse("<form>\n<div></div>\n</form>", "m1").first { it.kind == FoldParser.Kind.JSX }
+        assertTrue("良构闭合 complete=true", ok.complete)
+        val bad = parse("<form>\n<div></row>\n</form>", "m1").first { it.kind == FoldParser.Kind.JSX }
+        assertFalse("错闭块 complete=false（控件禁用，诚实方向）", bad.complete)
+    }
+
+    @Test
+    fun ar29SectionWithJsxNotSwallowed() {
+        // AR-29①（GPT-6.3 Astra 实测）：含 JSX 的长章节（>60 行、无围栏/列表/表格）不再整体吞成 SECTION——内嵌 JSX 保留
+        val prose = (1..62).joinToString("\n") { "正文行 $it" }
+        val src = "# 标题\n$prose\n<badge>状态</badge>"
+        val segs = parse(src)
+        assertTrue("含 JSX 章节不应变 SECTION", segs.none { it.kind == FoldParser.Kind.SECTION })
+        assertTrue("内嵌 JSX 应保留为 JSX 段", segs.any { it.kind == FoldParser.Kind.JSX })
+    }
+
+    @Test
     fun jsxIncompleteFlagForUnclosedBlock() {
         // 流式中/未闭合（sawElement=false 或 balance>0）→ complete=false（控件禁用态）
         val unclosed = parse("""<card><text>你好""", "m1").first { it.kind == FoldParser.Kind.JSX }

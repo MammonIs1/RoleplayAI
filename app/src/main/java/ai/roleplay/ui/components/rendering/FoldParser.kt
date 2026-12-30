@@ -107,18 +107,27 @@ object FoldParser {
 
     /** 已累积内容的标签平衡：（开-闭 计数, 是否见过元素）。 */
     private fun jsxBlockBalance(buf: List<String>): Pair<Int, Boolean> {
-        var balance = 0
+        // AR-29②（GPT-6.3 Astra 实测）：栈式标签匹配——原纯计数不校验闭合标签匹配栈顶，
+        // 错闭（如 <form><div></span></form>）仍 balance=0 → complete=true 误判（控件在破损结构上启用）。
+        // 栈式：闭合标签须匹配栈顶才弹栈；错闭/未闭合 → 未完成（控件禁用，诚实方向）。
+        val stack = ArrayDeque<String>()
         var sawElement = false
+        var mismatched = false
         for (t in JsxScanner.scan(buf.joinToString("\n"), ComponentRegistry.classifier())) {
             when (t) {
                 is JsxToken.Element -> {
                     sawElement = true
-                    if (!t.selfClosing) balance++
+                    if (!t.selfClosing) stack.addLast(t.tag)
                 }
-                is JsxToken.ElementClose -> balance--
+                is JsxToken.ElementClose -> {
+                    if (stack.isNotEmpty() && stack.last() == t.tag) stack.removeLast()
+                    else mismatched = true // 错闭：不匹配栈顶（不静默吞）
+                }
                 else -> {}
             }
         }
+        // 良构=栈空且无错闭 → balance 0（complete）；否则正值（未完成）。调用方判 balance<=0。
+        val balance = if (stack.isEmpty() && !mismatched) 0 else stack.size + 1
         return balance to sawElement
     }
 
@@ -177,8 +186,11 @@ object FoldParser {
                     val body = lines.subList(i + 1, end)
                     // 09-render-bugs P0 修复：章节体含结构化内容（表格/围栏/列表）时，
                     // 不再整体吞成 SECTION（会把表格折叠隐藏）——只出标题行，主体交主循环逐块解析。
+                    // AR-29①（GPT-6.3 Astra 实测）：JSX 组件块同为结构化内容——原漏检致含 JSX 长章节
+                    // （>60 行、无围栏/列表/表格）整体变 SECTION，内嵌 JSX 降级为文本渲染。
                     val bodyHasStructured = body.any { l ->
-                        fenceRegex.containsMatchIn(l) || listItemRegex.containsMatchIn(l) || l.trimStart().startsWith("|")
+                        fenceRegex.containsMatchIn(l) || listItemRegex.containsMatchIn(l) ||
+                            l.trimStart().startsWith("|") || jsxBlockStarts(l)
                     }
                     if (!bodyHasStructured && body.size > SECTION_MAX_LINES) {
                         // 纯长 prose 章节 → SECTION 折叠
