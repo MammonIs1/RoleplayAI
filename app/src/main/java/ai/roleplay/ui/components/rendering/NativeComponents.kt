@@ -607,10 +607,7 @@ private fun JsxImage(
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                         }
                     },
-                    onLongClick = {
-                        val path = LocalSaver.savePng(context, "image-${LocalSaver.stamp()}.png", bmp)
-                        LocalSaver.toast(context, if (path != null) "图片已保存：$path" else "图片保存失败")
-                    },
+                    onLongClick = imageSaveAction(bmp),
                 ),
         )
         failed -> Text(

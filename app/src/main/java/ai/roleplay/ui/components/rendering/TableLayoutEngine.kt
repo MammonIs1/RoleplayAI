@@ -17,7 +17,7 @@ import kotlin.math.min
 object TableLayoutEngine {
 
     // 词字符集含 /（「Token/s」「and/or」视为整体，word-safe 保护）
-    private val WORD_RE = Regex("[A-Za-z0-9][A-Za-z0-9_'.\\/-]*")
+    internal val WORD_RE = Regex("[A-Za-z0-9][A-Za-z0-9_'.\\/-]*")
     private val NUMERIC_RE = Regex(
         """^[¥$€￥]?\s*[-+]?\d[\d,]*(\.\d+)?\s*(%|°|元|块|分|秒|毫秒|万|亿|[kmb]?|s|ms|px|dp|pt)?\s*([/\\-~—]\s*\d[\d,]*(\.\d+)?\s*\S*)?$"""
     )
@@ -122,7 +122,7 @@ object TableLayoutEngine {
     /**
      * 列对齐决策（优先级）：
      * 表头 → GFM 显式（仅 center/right）否则左（规范 3/13：表头永不 justify/撑满）；
-     * GFM 显式 center/right → 尊重；
+     * GFM 显式 start/center/right → 尊重；
      * 数字列 → 右（规范 3）；
      * 其余 → 设置默认（0左/1中/2右/3正文justify）。
      */
@@ -131,7 +131,7 @@ object TableLayoutEngine {
         if (isHeader) {
             return if (gfm == TextAlign.Center || gfm == TextAlign.Right) gfm else TextAlign.Start
         }
-        if (gfm == TextAlign.Center || gfm == TextAlign.Right) return gfm
+        if (gfm == TextAlign.Start || gfm == TextAlign.Center || gfm == TextAlign.Right) return gfm
         if (isNumericColumn(table, c)) return TextAlign.Right
         return when (settingsHAlign) {
             1 -> TextAlign.Center

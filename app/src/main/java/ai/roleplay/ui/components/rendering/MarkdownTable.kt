@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -63,7 +62,12 @@ fun MarkdownTable(table: ParsedTable, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val style = TableStyleController.style
     val density = LocalDensity.current
-    val context = LocalContext.current
+    val scale = density.density
+    val saveImage = pngAction(table, "表格") { context, checkpoint ->
+        exportTableImage(table, scale, style, checkpoint) { bmp ->
+            LocalSaver.savePng(context, "table-${LocalSaver.stamp()}.png", bmp, checkpoint)
+        }
+    }
     val gridColor = TableStyleController.gridColor(scheme.onSurface, scheme.primary)
     val linkColor = scheme.primary
     val headerBg = TableStyleController.headerBackground(scheme.surfaceVariant, scheme.primaryContainer)
@@ -90,19 +94,7 @@ fun MarkdownTable(table: ParsedTable, modifier: Modifier = Modifier) {
             // 用户需求：长按表格保存为图片（下载/RoleplayAI）
             .combinedClickable(
                 onClick = {},
-                onLongClick = {
-                    val bmp = renderTableToBitmap(table, density.density, style)
-                    if (bmp == null) {
-                        LocalSaver.toast(context, "图片尺寸过大或内存不足，未保存。请拆分表格后重试。")
-                    } else {
-                        val path = try {
-                            LocalSaver.savePng(context, "table-${LocalSaver.stamp()}.png", bmp)
-                        } finally {
-                            bmp.recycle()
-                        }
-                        LocalSaver.toast(context, if (path != null) "表格已保存：$path" else "表格保存失败")
-                    }
-                },
+                onLongClick = saveImage,
             ),
     ) {
         val maxWidthPx = with(density) { maxWidth.toPx() }

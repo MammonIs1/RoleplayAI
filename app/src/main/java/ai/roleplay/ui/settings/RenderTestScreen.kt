@@ -16,9 +16,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -49,6 +51,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import ai.roleplay.di.AppContainer
 import ai.roleplay.ui.components.rendering.FoldableMarkdown
+import ai.roleplay.ui.components.rendering.LocalSaver
+import ai.roleplay.ui.components.rendering.PngResult
+import ai.roleplay.ui.components.rendering.backgroundPng
+import ai.roleplay.ui.components.rendering.foregroundExport
+import ai.roleplay.ui.components.rendering.pngGate
+import ai.roleplay.ui.components.rendering.withOwnedImage
 import ai.roleplay.ui.theme.RRadii
 import ai.roleplay.ui.theme.RSpacing
 
@@ -61,6 +69,7 @@ import ai.roleplay.ui.theme.RSpacing
 @Composable
 fun RenderTestScreen(container: AppContainer, onBack: () -> Unit) {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var capturing by remember { mutableStateOf(false) }
@@ -88,12 +97,16 @@ fun RenderTestScreen(container: AppContainer, onBack: () -> Unit) {
                                 capturing = true
                                 captureMsg = "自动截图进行中…请保持应用在前台"
                                 scope.launch {
-                                    val result = runCatching { captureGallery(context, listState) }
-                                    capturing = false
-                                    captureMsg = result.fold(
-                                        onSuccess = { "已保存 $it 张截图 → 下载/RoleplayAI-render" },
-                                        onFailure = { "截图失败：${it.message ?: it.javaClass.simpleName}" },
-                                    )
+                                    try {
+                                        captureMsg = lifecycle.foregroundExport { captureGallery(context, listState) }
+                                    } catch (cancelled: CancellationException) {
+                                        captureMsg = null
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        captureMsg = "截图中断，请检查保存目录"
+                                    } finally {
+                                        capturing = false
+                                    }
                                 }
                             }
                         },
@@ -161,7 +174,7 @@ private fun android.content.Context.findActivity(): android.app.Activity? {
  * 自动完整截图：逐项滚动到顶 → 等待组合稳定 → decorView 绘制到 Bitmap → 存 PNG。
  * 免 MediaProjection/免权限/免前台服务；应用保持前台即可。
  */
-private suspend fun captureGallery(context: android.content.Context, listState: androidx.compose.foundation.lazy.LazyListState): Int {
+private suspend fun captureGallery(context: android.content.Context, listState: androidx.compose.foundation.lazy.LazyListState): String {
     val activity = context.findActivity() ?: error("未找到 Activity 窗口")
     val decor = activity.window.decorView
     val total = listState.layoutInfo.totalItemsCount
@@ -169,40 +182,30 @@ private suspend fun captureGallery(context: android.content.Context, listState: 
     for (i in 0 until total) {
         withContext(Dispatchers.Main) { listState.scrollToItem(i) }
         delay(420) // 等组合/图片解码稳定
-        withContext(Dispatchers.Main) {
-            val w = decor.width
-            val h = decor.height
-            if (w > 0 && h > 0) {
-                val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-                decor.draw(android.graphics.Canvas(bmp))
-                val name = String.format(java.util.Locale.US, "render-%02d.png", i)
-                if (savePngToDownloads(context, name, bmp)) saved++
-                bmp.recycle()
+        val result = pngGate.run {
+            // 只有窗口绘制必须留在主线程，Bitmap 不经可取消的 withContext 传出。
+            withContext(Dispatchers.Main) {
+                val w = decor.width
+                val h = decor.height
+                if (w <= 0 || h <= 0) return@withContext PngResult.Failed
+                val bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                withOwnedImage(bitmap, android.graphics.Bitmap::recycle) { bmp ->
+                    decor.draw(android.graphics.Canvas(bmp))
+                    val name = String.format(java.util.Locale.US, "render-%02d.png", i)
+                    backgroundPng { check -> LocalSaver.savePng(context, name, bmp, check, gallery = true) }
+                }
             }
         }
+        if (result !is PngResult.Saved) {
+            val cause = if (result == PngResult.Busy) "正在保存其他图片" else "截图保存失败"
+            return "$cause，已保存 $saved/$total 张"
+        }
+        saved++
     }
     withContext(Dispatchers.Main) { listState.scrollToItem(0) }
-    return saved
+    val dir = if (android.os.Build.VERSION.SDK_INT >= 29) "下载/RoleplayAI-render" else "应用私有图片目录/render-capture"
+    return if (saved == 0) "未找到可截图的内容" else "已保存 $saved 张截图 → $dir"
 }
-
-/** PNG 存公共下载目录（API 29+ MediaStore；低版本回退应用私有图片目录）。 */
-private fun savePngToDownloads(context: android.content.Context, name: String, bmp: android.graphics.Bitmap): Boolean =
-    runCatching {
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            val values = android.content.ContentValues().apply {
-                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
-                put(android.provider.MediaStore.Downloads.MIME_TYPE, "image/png")
-                put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/RoleplayAI-render")
-            }
-            val uri = context.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
-            context.contentResolver.openOutputStream(uri)?.use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 95, it) } ?: return@runCatching false
-            true
-        } else {
-            val dir = java.io.File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "render-capture").apply { mkdirs() }
-            java.io.File(dir, name).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 95, it) }
-            true
-        }
-    }.getOrDefault(false)
 
 @Composable
 private fun SampleCard(
@@ -324,6 +327,13 @@ object RenderSamples {
             appendLine("--- | ---")
             append("A \\| B | **完成**")
         })
+
+        add("表格 · 导出换行与对齐" to """
+| 显式左对齐 | 正文 | 数量 |
+|:---|---|---|
+| 123 | 这里是正文两端对齐的示例，组合字符 é、🧑🏽‍💻 和 Token/s 都应该完整显示。 | 123 |
+| 短标签 | Long  words stay together unless the word is abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ. | 5 |
+""".trimIndent())
 
         add("代码 · 多语言" to """
 ```kotlin

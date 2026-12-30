@@ -270,12 +270,7 @@ private fun RichImage(model: MarkdownComponentModel) {
                 .heightIn(max = 240.dp)
                 .clip(RoundedCornerShape(12.dp))
                 // 用户需求：长按图片保存到本地（下载/RoleplayAI）；点按仍为打开
-                .combinedClickable(onLongClick = {
-                    bmp?.let {
-                        val path = LocalSaver.savePng(context, "image-${LocalSaver.stamp()}.png", it)
-                        LocalSaver.toast(context, if (path != null) "图片已保存：$path" else "图片保存失败")
-                    }
-                }) {
+                .combinedClickable(onLongClick = imageSaveAction(bmp)) {
                     if (url.startsWith("http")) {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                     } else if (UriGuard.isReadable(context, url)) {

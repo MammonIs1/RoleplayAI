@@ -49,7 +49,8 @@ internal class TableMessageBudget {
             when {
                 it.startsWith(':') && it.endsWith(':') -> TextAlign.Center
                 it.endsWith(':') -> TextAlign.Right
-                else -> TextAlign.Start
+                it.startsWith(':') -> TextAlign.Start
+                else -> TextAlign.Unspecified // 仅省略对齐时允许数字列/默认模板接管
             }
         }
 
