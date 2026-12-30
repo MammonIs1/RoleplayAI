@@ -308,7 +308,10 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             _searchServices.value = container.toolDao.byKind("search").filter { it.enabled }
             _characterAvatars.value = container.characterDao.all().filter { !it.avatarUri.isNullOrBlank() }.associate { it.id to it.avatarUri!! }
             _agentBinding.value = container.messageStore.getConversationAgentId(conversationId) // AR-27b：会话级 Agent 绑定加载
-            _allAgents.value = container.agentDao.all()
+            val agentsAll = container.agentDao.all()
+            _allAgents.value = agentsAll
+            // AR-27c：Agent 名称并入说话人名映射（Agent 发言显示名称；与角色名同表查询）
+            _characterNames.value = _characterNames.value + agentsAll.associate { it.id to it.name }
             // 批次1：单 JOIN 查询替代逐消息 3 查询 + 版本计数（N+1 修复）。孤儿行保留占位不丢弃。
             // T-PERF：只加载最近一页（UI 渲染窗口）；更早历史点「加载更早」按需载入（模型上下文不受影响）。
             refreshCitationCache() // AR-2+加固：先于 _messages 发布预载（首次组合即读全量；refresh() 每 agent 轮后调用→活登记即见）
@@ -421,6 +424,14 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         val genBranchId = ctx.branchId
         if (ctx.isGroupRound) {
             runAgentRound(conv); refresh(); return@launch
+        }
+        // AR-27c：单 Agent 轮（CHAT+绑定，specs/07 §3.3）——v1 CHAT 模式；绑定不存在（已删）→ 回落普通生成（不打断用户消息）
+        val boundAgentId = withContext(Dispatchers.IO) { container.messageStore.getConversationAgentId(conversationId) }
+        if (boundAgentId != null && conv.mode == ConversationMode.CHAT) {
+            val boundAgent = withContext(Dispatchers.IO) { container.agentDao.get(boundAgentId) }
+            if (boundAgent != null) {
+                runSingleAgentRound(conv, boundAgent, ctx); refresh(); return@launch
+            }
         }
         val primaryConfigId = ctx.modelConfigId
         if (primaryConfigId == null) { _error.value = "未配置模型：点右上角芯片选择模型后再发送"; return@launch }
@@ -1264,6 +1275,162 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 // AR-2 残余：每轮末刷新引用缓存（不限 text 非空轮——空正文工具轮也可能有登记；Astra：刷新频率）
                 refreshCitationCache()
             }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            _error.value = e.message ?: e.javaClass.simpleName
+        } finally {
+            agentRoundJob = null
+            currentProvider = null
+            _speakingAgent.value = null
+            _toolStatus.value = null
+            _runningAgents.value = false
+            _isGenerating.value = false
+        }
+    }
+
+    /** AR-27c：单 Agent 轮（CHAT+绑定，specs/07 §3.3）——复用 runAgentRound 范式：
+     *  v1 非流式（与群聊轮一致；流式改进登记后续）；不注入角色卡（D-AR27-4）；
+     *  工具暴露按契约（AR-27a ContractToolRegistry）；W0-01 读写同分支（genBranchId=ctx.branchId）。
+     *  发言=SpeakerType.AGENT+speakerId=agent.id（与角色 CHARACTER 区分；名称映射已扩展）。 */
+    private suspend fun runSingleAgentRound(
+        conv: ai.roleplay.domain.repo.ConversationRow,
+        agent: ai.roleplay.data.db.entity.AgentEntity,
+        ctx: GenerationContext,
+    ) {
+        if (_runningAgents.value) return
+        val genBranchId = ctx.branchId
+        val configId = agent.modelConfigId ?: conv.modelConfigId
+            ?: withContext(Dispatchers.IO) { container.providerDao.allModelConfigs().firstOrNull { p ->
+                container.providerDao.getProvider(p.providerId)?.enabled == true
+            }?.id }
+        if (configId == null) { _error.value = "未配置模型：点右上角芯片选择模型后再发送"; return }
+        val resolved = withContext(Dispatchers.IO) { container.providerRouter.resolve(configId) }
+        if (resolved == null) { _error.value = "模型配置不可用（供应商已停用或密钥缺失）"; return }
+        // 前置检查全过 → 置状态（避免半启动态）
+        agentRoundJob = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+        _runningAgents.value = true
+        _isGenerating.value = true
+        _error.value = null
+        _speakingAgent.value = agent.name // P1-10 同范式：「某某正在发言」
+        val provider = withContext(Dispatchers.IO) { container.providerRouter.newProvider(resolved) }
+        currentProvider = provider // 停止桥（W0-12）
+        val turnT0 = System.nanoTime()
+        try {
+            val cfg = withContext(Dispatchers.IO) { container.providerDao.getModelConfig(configId) }
+            val spec = ReasoningSpecs.fromCapabilities(cfg?.capabilitiesJson ?: "{}", resolved.model)
+            val level = conv.reasoningLevel ?: runCatching {
+                JSONObject(cfg?.capabilitiesJson ?: "{}").optString("reasoning_level", "").ifEmpty { null }
+            }.getOrNull()
+            val params = ai.roleplay.domain.settings.ParamResolver.assemble(
+                ai.roleplay.domain.settings.ParamResolver.Inputs(
+                    modelParams = resolved.params,
+                    reasoningParam = spec.param,
+                    reasoningLevel = level,
+                    conversationOverrides = ai.roleplay.domain.settings.ParamResolver.conversationTemperature(conv.temperature),
+                    characterGenParams = emptyMap(), // v1 单 Agent：无角色 genParams（D-AR27-4）
+                )
+            )
+            val history = withContext(Dispatchers.IO) { container.contextBuilder.buildRequestMessages(conversationId, branchId = genBranchId) } // W0-01 读侧：冻结分支（与写侧同源）
+            val built = withContext(Dispatchers.IO) {
+                val b = container.roleplayPromptBuilder.buildFor(
+                    conversationId = conversationId,
+                    characterId = null, // v1 不注入角色卡（D-AR27-4；角色场景=群聊路径）
+                    history = history,
+                    systemBase = agent.prompt.ifBlank { "你是 AI 助手。请回答用户问题并完成任务。" },
+                    budgetTokens = 2400,
+                    presetId = conv.promptPresetId,
+                    memoryScopeJson = agent.memoryScopeJson, // W0-03：记忆隔离接线
+                    agentId = agent.id,
+                )
+                container.roleplayPromptBuilder.recordBuild(conversationId, agent.id, b, keepFullBody = container.appSettings.diagKeepFullPrompts)
+                b
+            }
+            val request = ChatRequest(built.messages, modelConfigId = resolved.model, params = params)
+            val declaredTools = ai.roleplay.domain.agent.ContractToolRegistry.declaredFrom(agent.toolIdsJson)
+            val gen = try {
+                withContext(Dispatchers.IO) {
+                    if (declaredTools.isNotEmpty() && provider.supportsTools) {
+                        val orch = ai.roleplay.domain.agent.AgentLoopOrchestrator(
+                            runUseCase = ai.roleplay.domain.agent.AgentRunUseCase(container.agentRunDao),
+                            toolExecutor = ai.roleplay.domain.agent.ToolExecutor { tc ->
+                                ai.roleplay.domain.runtime.ToolResult(tc.id, "工具未实现", isError = true)
+                            },
+                            toolRegistry = ai.roleplay.domain.agent.ContractToolRegistry(container.searchToolRegistry, declaredTools), // AR-27a 契约
+                            citationRegistry = container.citationRegistry, // N-3b-1：资源登记钩子
+                            redactSnapshots = !runCatching { container.appSettings.diagKeepFullPrompts }.getOrDefault(false), // AR-5
+                        )
+                        val lr = orch.runTurn(
+                            conversationId = conversationId, agentId = agent.id,
+                            request = request, provider = provider,
+                            onToolEvent = { s -> _toolStatus.value = s },
+                        )
+                        when (lr.status) {
+                            ai.roleplay.domain.runtime.RunStatus.SUCCESS ->
+                                ai.roleplay.domain.provider.GenerateResult(lr.finalContent, lr.usage)
+                            ai.roleplay.domain.runtime.RunStatus.TIMEOUT -> {
+                                // AR-13 同范式：预算耗尽≠正常完成——诚实终态
+                                _error.value = "工具循环预算耗尽（${lr.loops} 轮上限）" +
+                                    (lr.finalContent.ifBlank { null }?.let { "，已输出部分内容" } ?: "，无输出")
+                                ai.roleplay.domain.provider.GenerateResult(lr.finalContent, lr.usage)
+                            }
+                            else -> error(lr.error ?: "Agent 循环结束：${lr.status}")
+                        }
+                    } else {
+                        if (declaredTools.isNotEmpty()) {
+                            _toolStatus.value = "该模型暂不支持工具协议，本轮纯生成（未调用工具）；轮末自动清理"
+                        }
+                        provider.generateWithUsage(request)
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException || e.message?.contains("Canceled") == true) throw e
+                val category = ai.roleplay.core.error.ErrorClassifier.classify(e.message, e.javaClass.simpleName)
+                withContext(Dispatchers.IO) {
+                    container.statsDao.insert(GenerationStatsEntity(
+                        id = UUID.randomUUID().toString(), conversationId = conversationId, messageId = null,
+                        providerId = resolved.providerId,
+                        providerName = container.providerDao.getProvider(resolved.providerId)?.name ?: resolved.providerId,
+                        vendor = vendorOf(resolved.model), model = resolved.model, modelConfigId = configId,
+                        reasoningLevel = level ?: "default",
+                        promptTokens = null, completionTokens = null, reasoningTokens = null,
+                        totalTokens = null, durationMs = 0, firstTokenMs = null, tokensPerSec = null,
+                        createdAt = System.currentTimeMillis(),
+                        errorCategory = category, errorMessage = (e.message ?: e.javaClass.simpleName).take(200),
+                    ))
+                }
+                _error.value = e.message ?: e.javaClass.simpleName
+                return
+            }
+            val text = gen.content
+            val turnUsage = gen.usage
+            if (text.isNotBlank()) {
+                withContext(Dispatchers.IO) {
+                    container.insertDelete.appendMessage(
+                        conversationId, text, SpeakerType.AGENT, // AR-27c：Agent 发言（与角色区分）
+                        speakerId = agent.id, source = VersionSource.AI_GENERATION,
+                        branchId = genBranchId, // W0-01：冻结分支（与读侧同源）
+                        modelConfigId = resolved.model,
+                    )
+                    val completionTokens = turnUsage?.completionTokens ?: TokenEstimator.estimate(text)
+                    val durationMs = (System.nanoTime() - turnT0) / 1_000_000
+                    container.statsDao.insert(GenerationStatsEntity(
+                        id = UUID.randomUUID().toString(), conversationId = conversationId, messageId = null,
+                        providerId = resolved.providerId,
+                        providerName = container.providerDao.getProvider(resolved.providerId)?.name ?: resolved.providerId,
+                        vendor = vendorOf(resolved.model), model = resolved.model, modelConfigId = configId,
+                        reasoningLevel = level ?: "default",
+                        promptTokens = turnUsage?.promptTokens, completionTokens = completionTokens,
+                        reasoningTokens = turnUsage?.reasoningTokens,
+                        totalTokens = turnUsage?.totalTokens ?: completionTokens,
+                        durationMs = durationMs, firstTokenMs = null,
+                        tokensPerSec = if (durationMs > 0) completionTokens / (durationMs / 1000.0) else null,
+                        createdAt = System.currentTimeMillis(), errorCategory = null, errorMessage = null,
+                    ))
+                }
+                refresh()
+            }
+            refreshCitationCache() // AR-2：轮末刷新引用缓存（空正文轮也可能有登记）
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
