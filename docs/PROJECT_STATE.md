@@ -3,6 +3,8 @@
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
 > 最后更新：2026-12-29 19:44（新主代理接管轮：N-4-2 入档 6d85190+556 测基线；新目标 goal-b00c2944 Round 1）
 >
+> **🔄 AR-15 渲染负载预算轮（2026-12-30 09:53-10:05，goal-b00c2944 Round 12 续）**：AR-15 落地（**0642134，609 测全绿**）——RenderBudgets 可配置保守预算（源 64KiB/节点 1000/深度 32/#each 单层 100/累积 1000）+EachBudget 累积线程化（覆盖嵌套乘积）+ComponentTreeBuilder 节点/深度测量+NativeJsxBlock/renderParts 预算检查——全部诚实降级（超限=保留原文+提示，绝不静默截断）。候选包 roleplayai-debug-20261230-100412.apk（md5 b1fa7d32…40）。**设备仍装旧包（23:34）——装机验证待用户**。下一步=AR-20 饼图负值/AR-21 缓存卫生/AR-22 段漂移（P2 边角）。
+>
 > **🔄 AR-30 块指令死代码修复轮（2026-12-30 09:28-09:53，goal-b00c2944 Round 11 续）**：**AR-30（P0）块指令生产死代码**（AR-11b 调查中发现，GPT-6.3 Astra P1-C 线索）——ComponentTreeBuilder 的 Expr raw 不含花括号但 directiveKind 要求 startsWith("{") → **N-4-1c {#if}/{#each} 真实管线从未生效**（单测带花括号合成 raw 故通过=测数当验收；设备验证阻塞使缺口未暴露）。修复=directiveKind 双形态兼容（**9b0d7be，604 测全绿**）+AR-11b 容器指令接入（renderChildrenWithDirectives 五处）。**行为变更**：块指令首次真实生效，真机验证列设备清单。**设备已上线**（V2546A/API 37）——设备验证线解锁可能（装机需用户确认）。候选包 roleplayai-debug-20261230-095246.apk（md5 f1ac865b…9ca68e9）。
 >
 > **🔄 AR-29 渲染边角轮（2026-12-30 09:12-09:28，goal-b00c2944 Round 11 续）**：AR-29①②修复（**49c0064，602 测全绿**）——①bodyHasStructured 补 jsxBlockStarts（含 JSX 长章节不吞 SECTION，JSX 保留原生渲染）②jsxBlockBalance 栈式标签匹配（错闭→incomplete→控件禁用）；③重生成 scope 分析后登记不投机修（流式门控+版本隔离已缓解，残余归 AR-21/N-5B）。候选包 roleplayai-debug-20261230-092732.apk（md5 a2326c2b…4a2）。**设备仍离线——设备线持续阻塞**。下一步=AR-11b 递归块指令（容器内 {#if}/{#each}）或 AR-15 渲染负载预算。
