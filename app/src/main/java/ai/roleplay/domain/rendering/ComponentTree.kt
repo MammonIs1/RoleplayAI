@@ -64,4 +64,8 @@ class BuildResult(
     val roots: List<ContentNode>,
     /** 全部校验问题（含各节点问题汇总），按发生顺序。 */
     val issues: List<JsxIssue>,
+    /** AR-15 渲染负载预算：建树期测量的节点总数（ContentNode 创建计数，相邻文本合并计 1）。 */
+    val nodeCount: Int = 0,
+    /** AR-15：树最大深度（根=1；构建期栈深峰值）。 */
+    val maxDepth: Int = 0,
 )

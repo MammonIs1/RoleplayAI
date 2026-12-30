@@ -75,6 +75,7 @@ import java.io.File
 import java.net.URL
 import java.util.Base64
 import ai.roleplay.domain.rendering.BlockDirective
+import ai.roleplay.domain.rendering.EachBudget
 import ai.roleplay.domain.rendering.ChildScope
 import ai.roleplay.domain.rendering.ComponentNode
 import ai.roleplay.domain.rendering.ComponentRegistry
@@ -84,6 +85,7 @@ import ai.roleplay.domain.rendering.EmptyExprScope
 import ai.roleplay.domain.rendering.EvalOutcome
 import ai.roleplay.domain.rendering.ExprEvalScope
 import ai.roleplay.domain.rendering.JsxAttrValue
+import ai.roleplay.domain.rendering.RenderBudgets
 import ai.roleplay.domain.rendering.JsxGrid
 import ai.roleplay.domain.rendering.JsxScanner
 import ai.roleplay.domain.rendering.JsxTableGridModel
@@ -119,8 +121,32 @@ fun NativeJsxBlock(
     complete: Boolean = true, // N-5A-4（specs/06 §3.5）：JSX 块完成标记——false=流式中/未闭合（控件禁用态，状态无稳定身份可挂）
     onFormSubmit: ((Map<String, Any?>) -> Unit)? = null, // 表单批：提交处理器（null=submit 按钮禁用态——诚实；白名单本地动作）
 ) {
+    // AR-15 渲染负载预算（GPT-6.3 Astra⑤⑥）：源大小前置检查（防超大源解析）——超限诚实降级（保留原文+提示，不静默截断）
+    if (source.length > RenderBudgets.maxSourceChars) {
+        Text(
+            "〔组件块未渲染：源码超预算（${source.length} 字符 > ${RenderBudgets.maxSourceChars}）——按字面保留〕",
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            color = MaterialTheme.colorScheme.error,
+            modifier = modifier,
+        )
+        return
+    }
     val tree = remember(source) {
         ComponentTreeBuilder.build(source, JsxScanner.scan(source, ComponentRegistry.classifier()))
+    }
+    // AR-15：节点数/深度后置检查（建树后）——超限诚实降级
+    if (tree.nodeCount > RenderBudgets.maxNodes || tree.maxDepth > RenderBudgets.maxDepth) {
+        val reason = if (tree.nodeCount > RenderBudgets.maxNodes)
+            "节点数超预算（${tree.nodeCount} > ${RenderBudgets.maxNodes}）"
+        else
+            "树深度超预算（${tree.maxDepth} > ${RenderBudgets.maxDepth}）"
+        Text(
+            "〔组件块未渲染：$reason——按字面保留〕",
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            color = MaterialTheme.colorScheme.error,
+            modifier = modifier,
+        )
+        return
     }
     // N-4-1c：块指令静态配对（remember 级——结构确定性）；条件/迭代解析每组合成（scope 依赖）
     val structure = remember(tree) { BlockDirective.process(tree.roots) }
@@ -150,7 +176,13 @@ fun NativeJsxBlock(
  * - EachBlock → resolveEach 迭代（ChildScope 注入 item/index 逐项渲染；Degrade=指令字面+body 一次照常）。
  */
 @Composable
-private fun renderParts(source: String, parts: List<RenderPart>, scope: ExprEvalScope) {
+private fun renderParts(
+    source: String,
+    parts: List<RenderPart>,
+    scope: ExprEvalScope,
+    // AR-15：#each 累积展开预算线程化（嵌套 EachBlock 共享同一实例——覆盖乘积；每组合 pass 新建）
+    eachBudget: EachBudget = EachBudget(RenderBudgets.maxEachTotal),
+) {
     parts.forEach { part ->
         when (part) {
             is RenderPart.Nodes -> part.nodes.forEach { renderContentNode(source, it) }
@@ -160,10 +192,10 @@ private fun renderParts(source: String, parts: List<RenderPart>, scope: ExprEval
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                renderParts(source, part.children, scope)
+                renderParts(source, part.children, scope, eachBudget)
             }
             is RenderPart.IfBlock -> when (val r = BlockDirective.resolveIf(part.branches, scope)) {
-                is BlockDirective.IfResolution.Selected -> renderParts(source, part.branches[r.branchIndex].parts, scope)
+                is BlockDirective.IfResolution.Selected -> renderParts(source, part.branches[r.branchIndex].parts, scope, eachBudget)
                 BlockDirective.IfResolution.None -> {} // 无 truthy 且无 else → 不渲染（条件语义正常路径）
                 is BlockDirective.IfResolution.Degrade -> {
                     Text(
@@ -171,17 +203,32 @@ private fun renderParts(source: String, parts: List<RenderPart>, scope: ExprEval
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    renderParts(source, part.branches.flatMap { it.parts }, scope)
+                    renderParts(source, part.branches.flatMap { it.parts }, scope, eachBudget)
                 }
             }
             is RenderPart.EachBlock -> when (val r = BlockDirective.resolveEach(part.itemsExpr, scope)) {
-                is BlockDirective.EachResolution.Items -> r.items.forEachIndexed { i, item ->
-                    // N-5A-3：实例索引穿透——LocalEachInstance 注入（控件键含实例段，同节点多实例独立状态）
-                    CompositionLocalProvider(
-                        LocalExprScope provides ChildScope(scope, part.itemName, item, part.indexName, i),
-                        LocalEachInstance provides i,
-                    ) {
-                        renderParts(source, part.body, ChildScope(scope, part.itemName, item, part.indexName, i))
+                is BlockDirective.EachResolution.Items -> {
+                    // AR-15：单层+累积预算（超限=诚实降级提示，不静默截断/不展开巨型列表）
+                    if (r.items.size > RenderBudgets.maxEachItems) {
+                        Text(
+                            "〔#each 展开超预算（${r.items.size} 项 > 单层上限 ${RenderBudgets.maxEachItems}）——未展开〕",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else if (!eachBudget.tryConsume(r.items.size)) {
+                        Text(
+                            "〔#each 累积展开超预算（已用 ${eachBudget.used} + ${r.items.size} > 上限 ${eachBudget.maxTotal}）——未展开〕",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else r.items.forEachIndexed { i, item ->
+                        // N-5A-3：实例索引穿透——LocalEachInstance 注入（控件键含实例段，同节点多实例独立状态）
+                        CompositionLocalProvider(
+                            LocalExprScope provides ChildScope(scope, part.itemName, item, part.indexName, i),
+                            LocalEachInstance provides i,
+                        ) {
+                            renderParts(source, part.body, ChildScope(scope, part.itemName, item, part.indexName, i), eachBudget)
+                        }
                     }
                 }
                 is BlockDirective.EachResolution.Degrade -> {
@@ -190,7 +237,7 @@ private fun renderParts(source: String, parts: List<RenderPart>, scope: ExprEval
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    renderParts(source, part.body, scope)
+                    renderParts(source, part.body, scope, eachBudget)
                 }
             }
         }

@@ -30,6 +30,9 @@ object ComponentTreeBuilder {
         val issues = mutableListOf<JsxIssue>()
         val roots = mutableListOf<ContentNode>()
         val stack = ArrayDeque<Frame>()
+        // AR-15 渲染负载预算：建树期测量（节点计数+深度峰值）——供 NativeJsxBlock 预算检查
+        var nodeCount = 0
+        var maxDepth = 0
 
         fun currentChildren(): MutableList<ContentNode> = stack.lastOrNull()?.children ?: roots
 
@@ -38,9 +41,10 @@ object ComponentTreeBuilder {
             val cur = currentChildren()
             val last = cur.lastOrNull()
             if (last is ContentNode.Text && last.end == start) {
-                cur[cur.lastIndex] = ContentNode.Text(last.raw + raw, last.start, end) // 相邻文本合并
+                cur[cur.lastIndex] = ContentNode.Text(last.raw + raw, last.start, end) // 相邻文本合并（不计新节点）
             } else {
                 cur += ContentNode.Text(raw, start, end)
+                nodeCount++
             }
         }
 
@@ -53,12 +57,13 @@ object ComponentTreeBuilder {
             )
             val parentList: MutableList<ContentNode> = if (stack.isEmpty()) roots else stack.last().children
             parentList += ContentNode.Component(node)
+            nodeCount++
         }
 
         for (t in tokens) when (t) {
             is JsxToken.Text -> appendText(t.raw, t.start, t.end)
 
-            is JsxToken.Expression -> if (!t.isComment) currentChildren() += ContentNode.Expr(t.raw, t.start, t.end)
+            is JsxToken.Expression -> if (!t.isComment) { currentChildren() += ContentNode.Expr(t.raw, t.start, t.end); nodeCount++ }
 
             is JsxToken.ElementClose -> {
                 val idx = stack.indexOfLast { it.tag == t.tag }
@@ -128,8 +133,10 @@ object ComponentTreeBuilder {
                     issues += nodeIssues
                     val node = ComponentNode(t.tag, spec, valid, emptyList(), t.selfClosing, t.start, t.end, nodeIssues.toList())
                     currentChildren() += ContentNode.Component(node)
+                    nodeCount++
                 } else {
                     stack.addLast(Frame(t.tag, spec, t.start, t.selfClosing, valid, nodeIssues, mutableListOf()))
+                    if (stack.size > maxDepth) maxDepth = stack.size // AR-15：深度峰值（根=1）
                 }
             }
         }
@@ -141,6 +148,6 @@ object ComponentTreeBuilder {
             closeFrame(source.length)
         }
 
-        return BuildResult(roots.toList(), issues.toList())
+        return BuildResult(roots.toList(), issues.toList(), nodeCount, maxDepth)
     }
 }
