@@ -192,7 +192,7 @@ private fun renderParts(
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                renderParts(source, part.children, scope, eachBudget)
+                readOnlyFallback { renderParts(source, part.children, scope, eachBudget) }
             }
             is RenderPart.IfBlock -> when (val r = BlockDirective.resolveIf(part.branches, scope)) {
                 is BlockDirective.IfResolution.Selected -> renderParts(source, part.branches[r.branchIndex].parts, scope, eachBudget)
@@ -203,7 +203,7 @@ private fun renderParts(
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    renderParts(source, part.branches.flatMap { it.parts }, scope, eachBudget)
+                    readOnlyFallback { renderParts(source, part.branches.flatMap { it.parts }, scope, eachBudget) }
                 }
             }
             is RenderPart.EachBlock -> when (val r = BlockDirective.resolveEach(part.itemsExpr, scope)) {
@@ -237,7 +237,7 @@ private fun renderParts(
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    renderParts(source, part.body, scope, eachBudget)
+                    readOnlyFallback { renderParts(source, part.body, scope, eachBudget) }
                 }
             }
         }
@@ -281,55 +281,42 @@ val LocalJsxComplete = compositionLocalOf<Boolean> { true }
 /** 表单批 · 提交处理器 CompositionLocal——NativeJsxBlock 注入 onFormSubmit（null=submit 按钮禁用态，诚实）。 */
 val LocalFormSubmitHandler = compositionLocalOf<((Map<String, Any?>) -> Unit)?> { null }
 
-/** 表单批 · 表单上下文——collect（遍历子树读控件值）+ submit（白名单本地动作→回填输入框→用户明确发送）。
- *  诚实边界（Astra）：不自动发送、不执行模型任意回调；submit=唯一放行的本地动作。
- *  已知局限（登记）：form 内 #each 控件静态遍历共享键→单值收集（实例级收集待身份层迭代穿透）。 */
-data class FormContext(val collect: () -> Map<String, Any?>, val submit: (Map<String, Any?>) -> Unit)
-val LocalFormContext = compositionLocalOf<FormContext?> { null }
+/** 只有验证通过的本地表单才能提供「填入草稿」动作；无动作时必须遮蔽外层表单。 */
+private val LocalFillDraft = compositionLocalOf<(() -> Unit)?> { null }
 
-/** 表单批 · 控件标签集（值收集范围——与 PART 9 注册控件一致）。 */
-private val formControlTags = setOf("input", "textarea", "checkbox", "segmented-control", "slider")
-
-/** AR-26 · 控件声明初值派生（collectFormValues 与别名注册共用——防两处派生分歧）。 */
-private fun controlInitial(node: ComponentNode): Any? = when (node.tag) {
-    "checkbox" -> isTrueAttr(node.attrs["defaultChecked"]) || isTrueAttr(node.attrs["checked"])
-    "slider" -> (staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"]))?.toDoubleOrNull()
-        ?: (staticText(node.attrs["min"])?.toDoubleOrNull() ?: 0.0)
-    else -> staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"]) ?: ""
+/** 条件或循环无法求值时，展示的并非一个已确定分支；不可从降级内容提交或写入。 */
+@Composable
+private fun readOnlyFallback(content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalMessageScope provides null,
+        LocalFormSubmitHandler provides null,
+        LocalFillDraft provides null,
+        content = content,
+    )
 }
 
 /** AR-26 · 别名注册遍历（specs/06 §3.2 修订版；GPT-6.3 Astra④）。
  *  #each 外控件 id → canonicalKey（instance=-1，与控件渲染一致）+初值；
  *  #each 内 id 控件 → 歧义（重复 id 模式——禁用；实例级别名隔离待身份层迭代穿透，如实登记）。
  *  幂等（每组合期执行安全）；组合期副作用如实登记（注册先于 renderParts——同期表达式读取一致）。 */
-private fun registerControlAliases(
+internal fun registerControlAliases(
     source: String,
     blockSeed: String,
     scope: MessageScope,
     parts: List<RenderPart>,
 ) {
-    fun walkNodes(nodes: List<ContentNode>, inEach: Boolean) {
-        for (n in nodes) when (n) {
-            is ContentNode.Component -> {
-                val node = n.node
-                if (node.tag in formControlTags) {
-                    val idAttr = staticText(node.attrs["id"])
-                    if (idAttr != null) {
-                        if (inEach) {
-                            scope.registerAlias(idAttr, null, null) // 歧义（重复 id 模式）
-                        } else {
-                            scope.registerAlias(idAttr, controlKey(source, blockSeed, -1, node), controlInitial(node))
-                        }
-                    }
-                }
-                walkNodes(node.children, inEach)
-            }
-            is ContentNode.Text, is ContentNode.Expr -> {} // 无控件
-        }
-    }
     fun walkParts(parts: List<RenderPart>, inEach: Boolean) {
         for (p in parts) when (p) {
-            is RenderPart.Nodes -> walkNodes(p.nodes, inEach)
+            is RenderPart.Nodes -> for (child in p.nodes) {
+                val node = (child as? ContentNode.Component)?.node ?: continue
+                val id = staticText(node.attrs["id"])
+                if (id != null && node.tag in formControlTags) {
+                    if (inEach || blockedInput(node)) scope.registerAlias(id, null, null)
+                    else scope.registerAlias(id, controlKey(source, blockSeed, -1, node), controlInitial(node))
+                }
+                // 和容器渲染使用相同的指令配对，不可把子树 #each 当成普通兄弟节点。
+                if (node.children.isNotEmpty()) walkParts(BlockDirective.process(node.children), inEach)
+            }
             is RenderPart.Degraded -> walkParts(p.children, inEach)
             is RenderPart.IfBlock -> p.branches.forEach { walkParts(it.parts, inEach) }
             is RenderPart.EachBlock -> walkParts(p.body, true) // body 恒按 #each 内处理
@@ -338,44 +325,11 @@ private fun registerControlAliases(
     walkParts(parts, false)
 }
 
-/** 表单批 · 表单值收集（纯函数——生产胶水可测）：遍历子树读控件交互值（MessageScope），初值兜底。
- *  键名：id → name → label → tag#序号 兜底（与控件状态键派生同源 controlKey）。 */
-internal fun collectFormValues(
-    source: String,
-    blockSeed: String,
-    eachInstance: Int,
-    form: ComponentNode,
-    scope: MessageScope?,
-): Map<String, Any?> {
-    val out = LinkedHashMap<String, Any?>()
-    if (scope == null) return out // 无状态容器→控件禁用态→无值可收（诚实）
-    var auto = 0
-    fun walk(nodes: List<ContentNode>) {
-        for (n in nodes) when (n) {
-            is ContentNode.Component -> {
-                val node = n.node
-                if (node.tag in formControlTags) {
-                    val key = controlKey(source, blockSeed, eachInstance, node)
-                    val initial = controlInitial(node) // AR-26：与别名注册共用派生（防分歧）
-                    val name = staticText(node.attrs["id"]) ?: staticText(node.attrs["name"])
-                        ?: staticText(node.attrs["label"]) ?: "${node.tag}#${auto}"
-                    out[name] = scope.current(key, initial)
-                    auto++
-                }
-                walk(node.children)
-            }
-            is ContentNode.Text, is ContentNode.Expr -> {} // 无控件
-        }
-    }
-    walk(form.children)
-    return out
-}
-
 /** 控件状态键（N-5A-3，specs/06 §3.2/3.3）：blockSeed 优先（结构派生，流式稳定）→ source 指纹（过渡）→ tag@start 兜底。
  *  #each 实例段：eachInstance≥0 时拼入（同节点多实例独立状态）；-1=不在 #each 内（无实例段）。
  *  实例索引经参数传入（非 @Composable 属性读取——controlKey 非 @Composable 上下文）。
  *  局限如实登记：重复显式 id 歧义检测待 N-5A-2b（本批先落实例身份，重复 id 行为不变）。 */
-private fun controlKey(source: String, blockSeed: String, eachInstance: Int, c: ComponentNode): String {
+internal fun controlKey(source: String, blockSeed: String, eachInstance: Int, c: ComponentNode): String {
     val instanceSeg = if (eachInstance >= 0) "@$eachInstance" else ""
     return when {
         blockSeed.isNotEmpty() -> "$blockSeed:${c.tag}@${c.start}$instanceSeg"
@@ -431,7 +385,7 @@ private fun renderComponent(source: String, c: ComponentNode) {
         "async-image" -> renderAsyncImage(c)
         "async-image-group" -> renderImageGroup(c)
         // PART 9 交互控件（N-4-2 首批六件；AR-8：控件键需 source 指纹 → 透传 source）
-        "form" -> renderForm(source, c) // 表单批：form 容器（FormContext 下发——collect+submit 白名单本地动作）
+        "form" -> renderForm(source, c) // AR-31：仅提供经验证的本地回填动作
         "button" -> renderButton(c)
         "checkbox" -> renderCheckbox(source, c)
         "input" -> renderInput(source, c)
@@ -944,46 +898,37 @@ private fun ReadOnlyCarousel(items: List<ComponentNode>) {
  * 表达式子集无函数支持=模型回调不可执行）→ **禁用态呈现**（9.12 #5/#7：禁装饰性控件、不假装可操作）。
  * variant=outlined → OutlinedButton；余 filled Button。label 属性优先，子文本兜底。
  */
-/** 表单批 · form 容器（5.1）——提供 FormContext 给子级（collect 遍历子树读控件值 + submit 白名单本地动作）。
- *  无处理器（onFormSubmit=null）→ 不下发上下文 → submit 按钮保持禁用态（诚实——不自动发送、不执行模型任意回调）。 */
+/** AR-31：组合时声明可用性，点击时再次读取当前值并重验；绝不自动发送。 */
 @Composable
 private fun renderForm(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
     val handler = LocalFormSubmitHandler.current
     val blockSeed = LocalBlockSeed.current
     val instance = LocalEachInstance.current
+    fun project() = collectFormValues(source, blockSeed, instance, c, scope)
+    val projection = if (handler != null && LocalJsxComplete.current && scope != null) project() else null
+    val fillDraft: (() -> Unit)? = if (handler != null && projection is FormProjection.Ready) {
+        { (project() as? FormProjection.Ready)?.let { handler(it.values) } }
+    } else null
     Column(Modifier.fillMaxWidth()) {
-        if (handler != null) {
-            CompositionLocalProvider(
-                LocalFormContext provides FormContext(
-                    collect = { collectFormValues(source, blockSeed, instance, c, scope) },
-                    submit = { handler(it) },
-                )
-            ) { c.children.forEach { renderContentNode(source, it) } }
-        } else {
+        CompositionLocalProvider(LocalFillDraft provides fillDraft) {
             c.children.forEach { renderContentNode(source, it) }
+        }
+        if (projection is FormProjection.Blocked) {
+            Text(projection.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
 private fun renderButton(c: ComponentNode) {
-    val label = staticText(c.attrs["label"]) ?: textContent(c.children, "", LocalExprScope.current)?.ifBlank { null } ?: "Button"
-    // AR-1 修复：v1 回调执行基础设施未就绪 → 一律禁用态呈现（诚实纪律 9.12 #5/#7）。
-    // 表单批唯一例外（Astra 裁决「白名单本地动作」）：form 内 submit 按钮且有本地提交处理器 →
-    // 收集控件值→回填输入框→用户明确发送（不自动发送、不执行模型任意回调——9.12 #8 边界不变）。
-    // GPT-6.3 Astra④ 门控强化：complete（流式门控）+非空 scope+submit 已知形态（Bare/Static≠false）；
-    // 未知表达式（Expr）→ 不启用（不假装可操作）；disabled=Expr → 保守禁用（诚实纪律，如实登记）。
-    val submitMode = when (val sa = c.attrs["submit"]) {
-        is JsxAttrValue.Bare -> true
-        is JsxAttrValue.Static -> sa.text.lowercase() != "false"
-        else -> false // null/Expr=未知形态 → 不启用
-    }
-    val formCtx = LocalFormContext.current
-    val attrDisabled = isTrueAttr(c.attrs["disabled"]) || c.attrs["disabled"] is JsxAttrValue.Expr
-    val enabled = submitMode && formCtx != null && !attrDisabled &&
-        LocalJsxComplete.current && LocalMessageScope.current != null
-    val onClick: () -> Unit = if (enabled && formCtx != null) {{ formCtx.submit(formCtx.collect()) }} else {{}}
+    // 不允许模型标签把本地回填伪装成外部操作；未授权的任意回调保持禁用。
+    val label = if (isTrueAttr(c.attrs["submit"])) "填入草稿" else staticText(c.attrs["label"])
+        ?: textContent(c.children, "", LocalExprScope.current)?.ifBlank { null } ?: "Button"
+    val fillDraft = LocalFillDraft.current
+    val enabled = offersDraftAction(c) && fillDraft != null &&
+        LocalJsxComplete.current && LocalMessageScope.current != null && LocalEachInstance.current < 0
+    val onClick: () -> Unit = if (enabled && fillDraft != null) fillDraft else ({})
     val variant = staticText(c.attrs["variant"])?.lowercase()
     // pill 默认胶囊（percent 50）；pill="false" → 8dp 方角（Dp/percent 类型分立，if 分支）
     val shape = if (staticText(c.attrs["pill"])?.lowercase() == "false") {
@@ -1001,17 +946,21 @@ private fun renderButton(c: ComponentNode) {
     }
 }
 
+/** 未具备完整实例路径的循环先只读（D-N5A-3），不让用户输入落入另一个实例。 */
+@Composable
+private fun controlDisabled(c: ComponentNode, scope: MessageScope?): Boolean =
+    scope == null || !LocalJsxComplete.current || LocalEachInstance.current >= 0 || c.flag("disabled") ||
+        staticText(c.attrs["id"])?.let { scope.isAliasAmbiguous(it) } == true
+
 /** checkbox（9.5）——checked/defaultChecked 初值；scope 读写（9.12 #3）；无 scope/禁用属性 → 禁用态。 */
 @Composable
 private fun renderCheckbox(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
     val label = staticText(c.attrs["label"])
-    val initial = isTrueAttr(c.attrs["defaultChecked"]) || isTrueAttr(c.attrs["checked"])
+    val initial = controlInitial(c) as Boolean
     val checked = (scope?.current(key, initial) as? Boolean) ?: initial
-    // AR-26：id 别名歧义 → 禁用（Astra：查到重复即禁用——不静默取第一个/不假装可操作）
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current ||
-        (staticText(c.attrs["id"])?.let { idA -> scope?.isAliasAmbiguous(idA) } == true)
+    val disabled = controlDisabled(c, scope)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = checked, onCheckedChange = { scope?.set(key, it) }, enabled = !disabled)
         if (label != null) {
@@ -1028,20 +977,21 @@ private fun renderCheckbox(source: String, c: ComponentNode) {
 /** input（9.3）——value/defaultValue 初值；scope 受控（9.12 #2）；inputType 键盘映射（v1 基础五型）。 */
 @Composable
 private fun renderInput(source: String, c: ComponentNode) {
+    if (blockedInput(c)) {
+        Text("此输入类型不可用。请勿在消息表单中填写密码或验证码。", style = MaterialTheme.typography.bodySmall)
+        return
+    }
     val scope = LocalMessageScope.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
     val placeholder = staticText(c.attrs["placeholder"])
-    val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
+    val initial = controlInitial(c) as String
     val value = (scope?.current(key, initial) as? String) ?: initial
-    // AR-26：id 别名歧义 → 禁用（Astra：查到重复即禁用——不静默取第一个/不假装可操作）
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current ||
-        (staticText(c.attrs["id"])?.let { idA -> scope?.isAliasAmbiguous(idA) } == true)
+    val disabled = controlDisabled(c, scope)
     val keyboard = when (staticText(c.attrs["inputType"])?.lowercase()) {
         "number", "numeric", "decimal" -> KeyboardType.Number
         "email" -> KeyboardType.Email
         "url" -> KeyboardType.Uri
         "tel", "phone" -> KeyboardType.Phone
-        "password" -> KeyboardType.Password
         else -> KeyboardType.Text
     }
     OutlinedTextField(
@@ -1062,11 +1012,9 @@ private fun renderTextarea(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
     val placeholder = staticText(c.attrs["placeholder"])
-    val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
+    val initial = controlInitial(c) as String
     val value = (scope?.current(key, initial) as? String) ?: initial
-    // AR-26：id 别名歧义 → 禁用（Astra：查到重复即禁用——不静默取第一个/不假装可操作）
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current ||
-        (staticText(c.attrs["id"])?.let { idA -> scope?.isAliasAmbiguous(idA) } == true)
+    val disabled = controlDisabled(c, scope)
     Box(
         Modifier
             .fillMaxWidth()
@@ -1096,14 +1044,8 @@ private fun renderTextarea(source: String, c: ComponentNode) {
 private fun renderSegmented(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
-    val optionsRaw = (c.attrs["options"] as? JsxAttrValue.Expr)?.raw
-    // AR-7 修复：evaluateExpression 返回 EvalOutcome——原实现直接 as? List 必失败=options 必落占位（该件从未可用）；
-    // 解包 Ok.value 再类型判定（Err/不可解析→占位=诚实降级不变）
-    val options = optionsRaw?.let { raw ->
-        val outcome = runCatching { parseExpression(raw)?.let { evaluateExpression(it, LocalExprScope.current) } }.getOrNull()
-        (outcome as? ai.roleplay.domain.rendering.EvalOutcome.Ok)?.value as? List<*>
-    }
-    if (options.isNullOrEmpty()) {
+    val entries = segmentOptions(c, LocalExprScope.current)
+    if (entries == null) {
         Text(
             "〔segmented-control options 不可解析或为空〕",
             style = MaterialTheme.typography.bodySmall,
@@ -1111,21 +1053,10 @@ private fun renderSegmented(source: String, c: ComponentNode) {
         )
         return
     }
-    val entries = options.map { o ->
-        when (o) {
-            is Map<*, *> -> {
-                val label = (o["label"] ?: o["value"] ?: o.toString()).toString()
-                label to o["value"]
-            }
-            else -> o.toString() to o
-        }
-    }
-    val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"])
-    val currentVal = scope?.current(key, initial)
-    val selectedIdx = entries.indexOfFirst { it.second?.toString() == currentVal?.toString() }
-    // AR-26：id 别名歧义 → 禁用（Astra：查到重复即禁用——不静默取第一个/不假装可操作）
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current ||
-        (staticText(c.attrs["id"])?.let { idA -> scope?.isAliasAmbiguous(idA) } == true)
+    val initial = controlInitial(c)
+    val currentVal = scope?.current(key, initial) ?: initial
+    val selectedIdx = if (currentVal == null) -1 else entries.indexOfFirst { fmt(it.second) == fmt(currentVal) }
+    val disabled = controlDisabled(c, scope)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         entries.forEachIndexed { i, (label, value) ->
             val selected = i == selectedIdx
@@ -1161,24 +1092,20 @@ private fun renderSegmented(source: String, c: ComponentNode) {
 private fun renderSlider(source: String, c: ComponentNode) {
     val scope = LocalMessageScope.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
-    val min = staticText(c.attrs["min"])?.toDoubleOrNull() ?: 0.0
-    val max = staticText(c.attrs["max"])?.toDoubleOrNull() ?: 100.0
-    val step = staticText(c.attrs["step"])?.toDoubleOrNull()
-    val initial = (staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]))?.toDoubleOrNull() ?: min
-    val value = ((scope?.current(key, initial) as? Number)?.toDouble()) ?: initial
-    // AR-26：id 别名歧义 → 禁用（Astra：查到重复即禁用——不静默取第一个/不假装可操作）
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current ||
-        (staticText(c.attrs["id"])?.let { idA -> scope?.isAliasAmbiguous(idA) } == true)
-    val lo = minOf(min, max).toFloat()
-    val hi = maxOf(min, max).toFloat()
-    val clamped = value.toFloat().coerceIn(lo, hi)
+    val spec = sliderSpec(c)
+    if (spec == null) {
+        Text("滑块范围或步长无效，无法显示。", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    val disabled = controlDisabled(c, scope)
+    val clamped = spec.displayed(scope?.peek(key))
     Column(Modifier.fillMaxWidth()) {
         Slider(
             value = clamped,
-            onValueChange = { scope?.set(key, it.toDouble()) },
+            onValueChange = { scope?.set(key, spec.displayed(it).toDouble()) },
             enabled = !disabled,
-            valueRange = lo..hi,
-            steps = if (step != null && step > 0f && hi > lo) (((hi - lo) / step).toInt() - 1).coerceAtLeast(0) else 0,
+            valueRange = spec.low..spec.high,
+            steps = spec.steps,
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
@@ -1436,7 +1363,7 @@ private fun renderFallbackComponent(c: ComponentNode, source: String) {
 
 // ---- 属性解析工具 ----
 
-private fun staticText(v: JsxAttrValue?): String? = (v as? JsxAttrValue.Static)?.text?.trim()?.takeIf { it.isNotEmpty() }
+internal fun staticText(v: JsxAttrValue?): String? = (v as? JsxAttrValue.Static)?.text?.trim()?.takeIf { it.isNotEmpty() }
 
 /** 4pt 数字（PART 5.1）/ px / rem / pt；% 与非法 → null。 */
 private fun parseSpacing(v: JsxAttrValue?): androidx.compose.ui.unit.Dp? = when (v) {

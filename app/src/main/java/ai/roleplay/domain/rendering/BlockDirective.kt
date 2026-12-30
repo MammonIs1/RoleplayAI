@@ -73,7 +73,7 @@ object BlockDirective {
      *  设备验证阻塞使缺口未暴露。Astra 方法论注记「接口当接线、测数当验收」活例）。
      *  现兼容带/无花括号双形态：普通内联表达式（2+3 / temp / cond?a:b / 对象字面量）不以指令关键字开头
      *  → 仍 null，安全；带花括号旧形态（既有单测）行为不变。 */
-    private fun directiveKind(raw: String): String? {
+    internal fun directiveKind(raw: String): String? {
         val t = raw.trim()
         val body = t.removePrefix("{").removeSuffix("}").trimStart()
         return when {
