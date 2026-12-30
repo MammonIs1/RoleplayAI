@@ -2068,6 +2068,7 @@ fun ChatScreen(
         SearchInjectDialog(
             services = searchServices,
             container = container,
+            conversationId = conversationId, // AR-28：tool_run 会话归属（原 null=删除会话不覆盖，审计闭环缺口）
             onDismiss = { showSearchDialog = false },
             onInjected = { text ->
                 vm.setSearchContext(text)
@@ -2371,6 +2372,7 @@ private fun MenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text:
 private fun SearchInjectDialog(
     services: List<ToolServiceEntity>,
     container: AppContainer,
+    conversationId: String?, // AR-28：tool_run 会话归属
     onDismiss: () -> Unit,
     onInjected: (String) -> Unit,
 ) {
@@ -2416,9 +2418,9 @@ private fun SearchInjectDialog(
                         val key = withContext(Dispatchers.IO) {
                             s.apiKeyEnc?.let { runCatching { container.secretCipher.decrypt(it) }.getOrNull() }
                         }
-                        // W0-10：tool_run 生命周期记录（此前零写入）
+                        // W0-10：tool_run 生命周期记录（此前零写入）；AR-28：会话归属+IO 线程安全（startToolRun/handle 已 suspend+IO）
                         val handle = container.toolDao.startToolRun(
-                            conversationId = null, messageId = null, serviceId = s.id,
+                            conversationId = conversationId, messageId = null, serviceId = s.id,
                             kind = "search", toolName = s.name,
                             argsJson = JSONObject().put("query", q).toString(),
                         )

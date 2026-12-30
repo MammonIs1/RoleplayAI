@@ -4,6 +4,7 @@ import ai.roleplay.data.db.dao.ToolDao
 import ai.roleplay.data.db.entity.ToolRunEntity
 import ai.roleplay.data.db.entity.ToolServiceEntity
 import ai.roleplay.data.db.entity.AppDefaultsEntity
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -66,11 +67,12 @@ class ToolRunRecorderTest {
         }
     }
 
-    private fun start(dao: ToolDao, kind: String = "search", name: String = "测试服务"): ToolRunHandle =
+    // AR-28：startToolRun/handle 全 suspend+IO（线程安全类型化）——测试经 runBlocking 驱动
+    private suspend fun start(dao: ToolDao, kind: String = "search", name: String = "测试服务"): ToolRunHandle =
         dao.startToolRun("conv1", "msg1", "svc1", kind, name, "{\"query\":\"x\"}")
 
     @Test
-    fun startToolRunCreatesPending() {
+    fun startToolRunCreatesPending() = runBlocking {
         val dao = FakeToolDao()
         val handle = start(dao)
         val row = dao.runs[handle.runIdForTest()]
@@ -86,7 +88,7 @@ class ToolRunRecorderTest {
     }
 
     @Test
-    fun lifecyclePendingRunningSuccess() {
+    fun lifecyclePendingRunningSuccess() = runBlocking {
         val dao = FakeToolDao()
         val handle = start(dao)
         val id = handle.runIdForTest()
@@ -102,7 +104,7 @@ class ToolRunRecorderTest {
     }
 
     @Test
-    fun lifecycleFailureRecordsError() {
+    fun lifecycleFailureRecordsError() = runBlocking {
         val dao = FakeToolDao()
         val handle = start(dao)
         val id = handle.runIdForTest()
@@ -115,7 +117,7 @@ class ToolRunRecorderTest {
     }
 
     @Test
-    fun lifecycleCancelled() {
+    fun lifecycleCancelled() = runBlocking {
         val dao = FakeToolDao()
         val handle = start(dao)
         val id = handle.runIdForTest()
@@ -126,7 +128,7 @@ class ToolRunRecorderTest {
     }
 
     @Test
-    fun missingRunIsNoOp() {
+    fun missingRunIsNoOp() = runBlocking {
         val dao = FakeToolDao()
         val handle = start(dao)
         val id = handle.runIdForTest()
@@ -138,7 +140,7 @@ class ToolRunRecorderTest {
     }
 
     @Test
-    fun daoFailureNeverBreaksMainFlow() {
+    fun daoFailureNeverBreaksMainFlow() = runBlocking {
         val dao = FakeToolDao().apply { throwOnUpsert = true }
         val handle = start(dao)          // upsert 抛异常 → runCatching 吞掉，不崩
         handle.running()
@@ -149,14 +151,14 @@ class ToolRunRecorderTest {
     }
 
     @Test
-    fun failStaleRunsMarksOnlyNonTerminal() {
+    fun failStaleRunsMarksOnlyNonTerminal() = runBlocking {
         val dao = FakeToolDao()
         val pending = start(dao)
         val running = start(dao).apply { running() }
         val done = start(dao).apply { running(); success("ok") }
         val failed = start(dao).apply { failure("e") }
         val cancelled = start(dao).apply { cancelled() }
-        dao.failStaleRuns()
+        dao.failStaleRuns(Long.MAX_VALUE)
         assertEquals("failed", dao.runs[pending.runIdForTest()]!!.status)
         assertEquals("failed", dao.runs[running.runIdForTest()]!!.status)
         assertTrue(dao.runs[pending.runIdForTest()]!!.error!!.contains("进程中断"))
@@ -183,7 +185,7 @@ class ToolRunRecorderTest {
     }
 
     @Test
-    fun concurrentRunsIndependent() {
+    fun concurrentRunsIndependent() = runBlocking {
         val dao = FakeToolDao()
         val h1 = start(dao, name = "服务A")
         val h2 = start(dao, name = "服务B")
