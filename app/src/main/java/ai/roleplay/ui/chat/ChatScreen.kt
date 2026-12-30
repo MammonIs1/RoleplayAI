@@ -1166,7 +1166,11 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                                 toolExecutor = ai.roleplay.domain.agent.ToolExecutor { tc ->
                                     ai.roleplay.domain.runtime.ToolResult(tc.id, "工具未实现", isError = true)
                                 },
-                                toolRegistry = container.searchToolRegistry,
+                                // AR-27a 工具契约（specs/07 §3.1）：只暴露 Agent 声明集内工具（原裸 registry 全量暴露 web_fetch/image_search 超声明）
+                                toolRegistry = ai.roleplay.domain.agent.ContractToolRegistry(
+                                    container.searchToolRegistry,
+                                    ai.roleplay.domain.agent.ContractToolRegistry.declaredFrom(turn.agent.toolIdsJson),
+                                ),
                                 citationRegistry = container.citationRegistry, // N-3b-1：资源登记钩子
                                 redactSnapshots = !runCatching { container.appSettings.diagKeepFullPrompts }.getOrDefault(false), // AR-5：快照减敏随诊断开关
                             )

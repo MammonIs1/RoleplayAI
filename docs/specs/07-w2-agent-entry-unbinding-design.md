@@ -1,0 +1,100 @@
+# 07 · W2 Agent 入口解绑与工具契约设计（AR-27，P0 产品通路）
+
+> v1.0 ｜ 2026-12-30 08:25 ｜ 主代理（lead，设计先行）
+> 依据：GPT-6.3 Astra 03 报告①（推翻 Sol 排序，W2 入口前移 P0）+ 用户模型身份规则（docs/MODEL_IDENTITY.md）。
+> 问题实证（Astra）：空库按 UI 配置不可达——AgentsScreen 新建 Agent 的 characterId 恒 null（`old?.characterId`），编辑无角色绑定；ChatScreen runAgentRound 只按 characterId 查找 Agent（`storedAgents.firstOrNull { it.characterId == ch.id }`），未命中合成默认 `toolIdsJson=[]`。即：**用户建了 Agent 却在任何会话里用不到**；specs/03 预设的 T1 装机清单不自动解锁。
+
+## 1. 目标与范围
+
+**交付**（每期独立可验证）：
+1. **工具契约先行**（Astra：契约先行再解绑）：Agent 工具暴露 = 其 `toolIdsJson` 声明集——编排器只暴露声明的工具（当前 `toolRegistry = container.searchToolRegistry` 暴露全 registry：web_search+web_fetch+image_search，超声明）。
+2. **会话级 Agent 绑定**（零迁移）：`conversations.settingsJson.agentId`（既有 JSON 列，pinned/locked 同范式）——CHAT 会话可绑定任意 Agent（含无角色绑定者）。
+3. **单 Agent 轮通路**：CHAT 模式 + 绑定 Agent → 生成走 AgentLoopOrchestrator（工具循环按契约暴露），系统提示词=Agent prompt，结果写为 assistant 消息。
+4. **AgentsScreen 独立 Agent 可用**：新建/编辑 Agent 无需角色绑定即可被会话选用（角色绑定仍可选=群聊场景）。
+5. **空库通路验证**（Astra 建议路径）：空库→建 Agent（开 web_search）→新建 CHAT 会话绑定→实际使用→fake 工具往返→可见引用。
+
+**明确不做**（如实边界）：
+- Agent 自主多轮调度/导演策略（W2 后续）；
+- 工具结果 UI 富呈现（现有工具状态行+引用卡已够用）；
+- Agent 记忆范围 UI（memoryScopeJson 读侧已支持，UI 后续）；
+- 角色-Agent 多对多（v1 一会话一 Agent）。
+
+## 2. 现状资产盘点（文件级，2026-12-30）
+
+| 资产 | 位置 | 与 AR-27 的关系 |
+|---|---|---|
+| AgentEntity.toolIdsJson | DomainEntities | 工具声明集（契约源）——`["web_search"]` 或 `[]` |
+| AgentLoopOrchestrator | domain/agent | 工具循环（runUseCase/toolExecutor/toolRegistry/citationRegistry/redactSnapshots）——toolRegistry 需按契约过滤 |
+| SearchToolRegistry | domain/agent | definitions() 全量声明——需过滤包装 |
+| settingsJson 范式 | conversations 表 | pinned/locked 已用（ConversationFlags）——agentId 同范式零迁移 |
+| runAgentRound | ChatScreen:1042+ | 群聊轮（按 characterId 查找）——单 Agent 轮复用其循环体 |
+| ConversationSettingsPanel | ui/chat | 会话设置面板——Agent 选择器挂载点 |
+| AgentsScreen.save | ui/agents | characterId=old?.characterId（null 恒）——独立 Agent 无需改（绑定在会话侧） |
+
+## 3. 设计
+
+### 3.1 工具契约（先行）
+
+**规则**：Agent 暴露的工具集 = `toolIdsJson` 声明 ∩ registry 可用。未声明=不暴露（即使 registry 有）。
+
+**实现**：`ContractToolRegistry(delegate: ToolRegistry, declared: Set<String>) : ToolRegistry`——definitions() 过滤声明集；execute() 非声明工具拒绝（防御）。编排器构造点（ChatScreen runAgentRound/runSingleAgentRound）用契约包装替代裸 registry。
+
+**诚实边界**：声明了但 registry 不可用的工具=不暴露（能力门控既有 supportsTools 语义不变）。
+
+### 3.2 会话级 Agent 绑定（零迁移）
+
+- `conversations.settingsJson.agentId`（String?）——与 pinned/locked 同 JSON 范式。
+- store API：`getConversationFlag(conversationId, "agentId")` 既有 flag API 复用（或专用 getter）。
+- 会话设置面板（ConversationSettingsPanel）：Agent 下拉（全部 Agent + 「无」）；绑定后聊天顶栏/输入区显示 Agent 标识（诚实可见——用户知道当前会话由哪个 Agent 服务）。
+
+### 3.3 单 Agent 轮通路
+
+**生成路径**（autoGenerate）：
+```
+conv.isGroupRound → runAgentRound（既有群聊，不动）
+conv.settingsJson.agentId != null → runSingleAgentRound(conv, agent)   ← 新增
+else → 普通生成（既有）
+```
+
+**runSingleAgentRound**（复用 runAgentRound 循环体，差异点）：
+- 参与者=绑定的 Agent（非角色列表）；
+- 系统提示词=Agent prompt（+角色卡？——v1：Agent 自带 prompt，不注入角色卡；绑定角色 Agent 时角色卡经 characterId 可选注入=后续）；
+- 上下文构建=ContextBuilder（W0-01 读侧 branchId 快照）；
+- 工具循环=AgentLoopOrchestrator + 契约包装 registry；
+- 结果写=appendMessage（assistant，speakerId=agent.id？——speakerType 语义：绑定 Agent 发言 speakerType=AGENT，speakerName=agent.name）；
+- 停止/取消/错误=既有护栏复用。
+
+**W0-01 一致性**：读写同用 ctx.branchId（ba3cef8 已修读侧）——单 Agent 轮天然继承。
+
+### 3.4 空库通路验证清单（Astra 建议路径）
+
+1. 空库安装新 APK → 设置→智能体→新建「搜索助手」（开 web_search）→保存（characterId=null 不影响）；
+2. 会话→新建（CHAT）→对话设置→绑定「搜索助手」；
+3. 发消息「搜索 X」→工具状态行「工具调用 ×N」→Bing 兜底零配置→结果+`[ref:…]`→引用卡可见；
+4. fake 工具往返=单测层（FakeEventProvider/RecordingExecutor 既有范式）；真机=Bing 兜底真实往返。
+
+## 4. 分期与任务拆解
+
+| 期 | 内容 | 量 | 验收标准 |
+|---|---|---|---|
+| **AR-27a** | 工具契约（ContractToolRegistry+编排器接线） | S | 契约过滤单测（声明集外不暴露/拒绝执行） |
+| **AR-27b** | settingsJson.agentId 绑定+会话设置面板选择器+顶栏标识 | M | flag 读写单测+面板单测（可测部分） |
+| **AR-27c** | runSingleAgentRound 通路+fake 工具往返测试 | M/L | fake 往返单测（工具调用→结果→终答）+真机清单 |
+| **AR-27d** | 空库通路真机验证（需用户装机） | S | 清单 1-4 逐项证据 |
+
+依赖：27a → 27c（契约先行）；27b ∥ 27a；27c 依赖 27a+27b；27d 依赖装机。
+
+## 5. 风险与诚实边界
+
+- **god file 风险**：runSingleAgentRound 加入 ChatScreen（2200+ 行）——Astra J3 裁决「按改动面提取接缝」：本轮把单 Agent 轮做成 VM 内聚函数（不新建文件），大重构仍缓议（无 UI 测试垫底）。
+- **speakerType 语义**：绑定 Agent 发言用 AGENT 类型+agent.name——与角色发言（CHARACTER）区分；导出/统计兼容（speakerName 已渲染）。
+- **多 Agent 会话**：v1 一会话一 Agent（agentId 单值）；群聊多 Agent=既有角色路径不动。
+- **角色绑定 Agent 的角色卡注入**：v1 不注入（Agent prompt 自足）；需要角色卡=绑定角色会话用群聊路径（既有）。如实登记。
+- **真机验证依赖装机**：27d 需用户装最新 APK——离线批次（27a-c）不等装机。
+
+## 6. 决策记录
+
+- **D-AR27-1**：工具契约=声明集过滤（不暴露超声明工具；execute 防御拒绝）。
+- **D-AR27-2**：绑定走 settingsJson.agentId（零迁移；一会话一 Agent）。
+- **D-AR27-3**：单 Agent 轮复用 runAgentRound 循环体（VM 内聚函数，不新建文件——J3 接缝原则）。
+- **D-AR27-4**：v1 不注入角色卡（Agent prompt 自足；角色场景=群聊路径）。
