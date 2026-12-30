@@ -197,7 +197,7 @@
 ### B. 用户直接要求（历史继承）
 | 项 | 状态 |
 |---|---|
-| 表格排版规范 14 条（specs/11） | ✅ 已实现（2030/1945）；colSpan/rowSpan 随原生渲染 v1（N-1） |
+| 表格排版规范 14 条（research/11） | 🔶 既有排版与 AR-36b2 的导出换行及显式左对齐已接，未逐条通过真机视觉验收（尤其是短英文词与前文能否同排、不同设备字距和字体）；colSpan/rowSpan 见 N-1 的限制。 |
 | 图表/卡片渲染+测试间样本 | ✅ 已实现（2100/2130）；**协议对齐规范 chartType/xKey 行式**→N-4 |
 | 画布 v0.1（T1） | ✅（2115）；T2-T6 排队（CANVAS_DESIGN） |
 | 孤儿 AI 回复修复（8 条） | ⏸ 待用户答复（修/弃） |
@@ -314,7 +314,7 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 | AR-15b | P1 | 跨容器与重组的确定性展开预算 | JsxExpansion / FoldableMarkdown / NativeComponents / BlockDirective.resolveEach | 5dbfb32 代码及 JVM 通过，71 套 727 测（新增 JsxExpansionTest 22）。先验长度再取 List/JSONArray，按消息快照展开并约束迭代、指令访问、节点、跨度、文件卡片、选项与文字量。容器与特化路径消费相同计划，未选不求值、失败或超限显示整块原文，静态表单保留原树校验并复核计划。测过 Compose 快照重算，不等于设备重组和阈值验收。 |
 | AR-15c | P1 | 表达式原文、词法、AST 深度、求值量 | Expression / BlockDirective / JsxExpansion / FormProjection；specs/05 §9 | feabb87 代码及 JVM 通过，73 套 753 测（新增 ExpressionBudgetTest、ExpressionPlanTest 各 13）。原文先查、词元 1,024、真实 AST 64 层，同级迭代保持短路。消息快照共用 10,000 步与文字量，路径、集合、累计拼接及选项先限后用，超限退回整块原文，诊断不携值。含 100 项加法、60 层括号、1,024 词元求值、100 个双字段选项与点击复核；未验设备。 |
 | AR-15d1 | P1 | 首次和流式静态分段阻塞组合，过期页面仍可写入 | FoldLoad / FoldParser / FoldableMarkdown / NativeComponents；specs/06 §11 | 8541e52 代码和 JVM 通过，75 套 776 测（新增 FoldLoadTest 14、BlockEventsTest 9）。版本、内容和阈值换代，独立结果槽、后台协作取消，预览只显示本次纯文本，异常分页取回原文。每份显示计划挂载后才可写，移除撤销，离散选择与回填另核当前计划。JVM 手动驱动生命周期，不代表实际 Compose 或设备性能已验。 |
-| AR-15d2 | P1 | 快照展开仍在组合期；阈值未经设备校准 | componentPlans / MessageScope / BlockEvents；specs/03、06 §11 | 待开发与设备验证。动态作用域及别名需隔离，键入后丢弃旧计算和过期点击，不让活跃字段每键离开组合、不丢同帧输入；测流式追加、回收、重组与焦点、帧耗、堆峰值。不可把可变作用域传给后台，不以 JVM 代签。 |
+| AR-15d2 | P1 | 快照展开仍在组合期；阈值未经设备校准 | componentPlans / MessageScope / BlockEvents；specs/03、06 §11 | **下一优先**，预查见 EXPERT_HANDOFF 05:41:57。动态作用域及别名需隔离，键入后丢弃旧计算和过期点击，不让活跃字段每键离开组合、不丢同帧输入；测流式追加、回收、重组与焦点、帧耗、堆峰值。不可把可变作用域传给后台，不以 JVM 代签。 |
 | AR-16 | P1 | 内容哈希使相同代码块共享折叠状态，流式增长重置键 | RichMarkdown / MarkdownRun | 已修代码并通过 JVM：合并 Markdown 的 AST 偏移映射回版本内块锚点和局部偏移；无消息身份的独立预览仅用局部状态。设备滚动、折叠卡内外切换待验。 |
 | AR-17 | P1 | 行首孤立闭合标签（如 `</text>`，常见 LLM 错误）被 jsxBlockStarts 吞并→余下整篇按 JSX 块渲染（表格/图表/文件卡降级丢失） | FoldParser consumeJsxBlock/jsxBlockStarts | ✅ 已修（33e70db：jsxOpenStartRegex 仅开标签+回归测试） |
 | AR-18 | P1 | 表达式嵌套缺少保护可能耗尽解析和求值调用栈 | Expression Parser / ExpressionSession | 33e70db、abef805 的词元、一元深度及混合求值保护属初版。AR-15c 补语法、最终结构和独立求值三层防护，平坦链不再累积左深递归，含 64 层真实求值与 65 层拒绝；不代签 Android 设备性能。 |
@@ -341,10 +341,11 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 | AR-33 | P1 | 手动搜索滞留、升为 system、短历史可能旁发独立提取模型 | TurnSearch / ChatScreen / PostTurnUpdater / AgentLoopOrchestrator / PromptEngine；specs/07 §8 | a896252 代码与 JVM 通过（65 套 652 测，新增 13）。只随新消息，成功入库消费同一份，停止/重试不复用；群聊拒发，普通/绑定只给明确目标，资料仅进入目标 user 版本副本。不直接进入提取请求或诊断预览；提取仍含用户问题和最终回答，模型复述及派生工具参数不在过滤承诺内。真实配置、Room 与交互待 specs/03 T6b～T6d。 |
 | AR-34 | P1 | 工具结果 `[ref:…]` 只触发补拉，缺 Markdown 到引用展示的路径 | ChatHistory / CitationLookup / MarkdownSources / FoldableMarkdown / FoldParser；specs/07 §9 | 64ceb73 代码与 JVM 通过（67 套 669 测，新增 17）。GFM 显式标记按序去重，原文不改，代码/链接/独立 JSX 排除；已登记、缺失、查询失败分明，网页只在点击后打开。窗口串行读、本会话分批补齐后同消息发布，空轮重查保留已载入页。真实工具实现（假搜索提供方）→登记→历史重载→来源卡纯投影有 JVM 证据。**待验**：真实网络、Room、Compose 点击与重开（specs/03 T4a～T4c）。 |
 | AR-35 | P1 | TIMEOUT 与普通正文重开后不可区分；取消时无可辨 partial | AgentReply / AgentLoopOrchestrator / StreamControl / AgentReplyUi / ChatScreen / StatsScreen；specs/07 §10 | 186f837 代码与 JVM 通过（69 套 689 测，新增 20）。绑定与群聊在冻结分支单次提交，版本带运行 ID 与终态。预算耗尽空正文亦留状态卡；取消只保留当前无工具信号的非空正文，不读节流末值。未完成版本不入后续请求；统计区分成功、停止、失败。四协议以本地 SSE 拦截实测。**待验**：设备 T5c～T5e；非流式无增量，未到达的工具信号不可预判，不保证杀进程保存，也未验真实网络、Room 与 Compose。 |
-| AR-36 | P1 | 普通 Markdown 表格补空和长按图片导出未限面积（专家 #10 代码核查，非历史报告） | 见 specs/06 §12、设备 specs/03 | 🔶 **部分完成**：5eb50e3 a/b1 代码及 JVM 通过，78 套 805 测（+29）。与 AR-19、JSX 额度不同。b2 和设备验收仍待办；非设备崩溃实证。 |
+| AR-36 | P1 | 普通 Markdown 表格补空和长按图片导出未限面积（专家 #10 代码核查，非历史报告） | 见 specs/06 §12～13、设备 specs/03 | 🔶 5eb50e3 a/b1 代码及 JVM 通过，78 套 805 测（+29）；31c9a96 b2 代码及 JVM 通过，81 套 839 测（+34）。与 AR-19、JSX 额度不同。设备验收仍待办；非设备崩溃实证。 |
 | AR-36a | P1 | 宽表头 × 大量短行在折叠前补空；另发现合法 `[ref:…]`、数组或未闭合标记可让行内扫描游标停滞 | TableAdmission / FoldParser / FoldLoad / FoldableMarkdown / MarkdownSources / InlineSpans | 代码及 JVM 通过。后台按单表和消息总量在补空前查原文、行、列、面积；受限原文保留 CRLF、分页且不进入图链、来源或交互。按表块数约束退化卡片。长章节识别无前导竖线表格；行内扫描消费未匹配字符、限制嵌套范围。TableAdmissionTest 18 + InlineSpansTest 5。实际测量和流式性能未验。 |
 | AR-36b1 | P1 | 导出单张 ARGB 位图无尺寸上限 | TableImagePlan / TableImageRenderer / MarkdownTable | 代码及 JVM 通过。先验最低尺寸，逐行验实际高度，单边 8,192、4,194,304 像素，超限不分配，表头换行用表头画笔，按列预计算对齐，保存后释放位图。TableImagePlanTest 6 只用虚拟尺寸，未验真机与文件系统。 |
-| AR-36b2 | P1 | 长按在 UI 同步导出，超宽词与逐字分配可截断代理对，保存忽略 compress 返回 false | MarkdownTable / TableImageRenderer / LocalSaver:22–38；EXPERT_HANDOFF 05:13:42 | **待修，优先**。按用户表格排版规范修换行和字间分配，跨表限并行、取消及过期提示隔离；两条存储路径核实压缩、流、发布和失败清理，失败不报成功。兼顾 RichMarkdown、NativeComponents 两处共用调用，勿用巨大设备样本复现。 |
+| AR-36b2 | P1 | 长按同步导出、超长词换行不完整、逐字分配可截断代理对，保存忽略 compress=false | TableImageText / TableImageRenderer / PngAction / PngExport / PngWrite / LocalSaver；specs/06 §13 | 代码和 JVM 通过。优先自然断点、按字符簇换行，保留词间宽度，区分 GFM 显式左与未指定。表格、普通及组件图片、测试间截图共用单飞，后台压缩，前台退出撤销，不回收屏上图片。检查写入、流和提交；仅尝试清理未提交新项。TableImageTextTest 12、PngWriteTest 14、PngExportTest 8 含故障注入、JVM 临时目录和人工生命周期。**未验**：Android 字库与排版、MediaStore、旧系统文件、进程死亡、实际页面与性能，另见 specs/03。 |
+| AR-37 | P2 | 保存代码文本在 UI 同步写，流失败可能遗留下载项，旧版可覆盖同名文件 | RichMarkdown:139–196 / LocalSaver.saveText（专家 #12 代码审查） | 待办，不属 AR-36b2 的 PNG 路径。核实围栏未闭合时的原文完整性、编码和空文件语义，复用保存的待发布和独占创建原则，确认目录不存在时不回落相对路径。 |
 | — | P2 | **导出非一致性快照**（Astra⑤附带）：buildBackupJson 无事务，并发写入可致快照不一致 | DataManageScreen buildBackupJson | 📝 登记（低风险——导出时用户通常不写入；如需修=只读事务包裹） |
 
 **AR-2 状态更新**（Astra③ 部分通过→本批二轮修复）：①extract 双形态（JSX `ref="…"` 属性形态实测恒空已修）②citationsByIds 会话限定③补拉失败 per-id Failed（failedIds）④首次可见页也补齐（不只旧页）——测试 ×2 新增（双形态提取/failedIds）+cid 镜像更新。
