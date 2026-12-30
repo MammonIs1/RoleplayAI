@@ -143,4 +143,47 @@ class BlockEventsTest {
         d.fill()
         assertTrue(sent.isEmpty())
     }
+
+    @Test fun callbacksFromAnOlderEditGenerationCannotWriteOrSubmit() {
+        val d = Display()
+        d.events.attach()
+        val oldRevision = d.events.revision
+        d.scope!!.set("generation", oldRevision + 1)
+        val newRevision = d.scope.snapshot().revision
+        d.events.update(d.displayed, newRevision)
+
+        d.events.edit(d.fieldKey, "旧代", oldRevision)
+        assertNull("旧代 IME 回调不得写入", d.scope!!.peek(d.fieldKey))
+        d.events.fillDraft(oldRevision) { error("旧代草稿不得提交") }
+        assertTrue(sent.isEmpty())
+
+        val currentRevision = d.events.revision
+        d.events.edit(d.fieldKey, "当前代", currentRevision)
+        d.events.fillDraft(currentRevision) { projectForm(d.segments.last { it.jsx is JsxBlock.Parsed }.rawText, d.segments.last { it.jsx is JsxBlock.Parsed }.blockSeed, d.root, d.scope) }
+        assertEquals("当前代", d.scope.peek(d.fieldKey))
+        assertEquals(listOf(mapOf("q" to "当前代")), sent)
+    }
+
+    @Test fun pendingPlanKeepsContinuousInputButRejectsDiscreteActions() {
+        val d = Display()
+        d.events.attach()
+        val oldRevision = d.events.revision
+        d.scope!!.set("generation", oldRevision + 1)
+        val newRevision = d.scope.snapshot().revision
+        d.events.update(d.displayed, newRevision, readyForRevision = false)
+
+        d.events.edit(d.fieldKey, "输入", newRevision)
+        assertEquals("输入", d.scope.peek(d.fieldKey))
+        d.events.choose("flag", true, newRevision)
+        assertNull("后台展开期间离散点击不得写入", d.scope.peek("flag"))
+        d.events.fillDraft(newRevision) { error("后台展开期间不得提交草稿") }
+        assertTrue(sent.isEmpty())
+
+        d.events.update(d.displayed, d.scope.snapshot().revision, readyForRevision = true)
+        d.events.fillDraft(d.events.revision) {
+            projectForm(d.segments.last { it.jsx is JsxBlock.Parsed }.rawText,
+                d.segments.last { it.jsx is JsxBlock.Parsed }.blockSeed, d.root, d.scope)
+        }
+        assertEquals(listOf(mapOf("q" to "输入")), sent)
+    }
 }

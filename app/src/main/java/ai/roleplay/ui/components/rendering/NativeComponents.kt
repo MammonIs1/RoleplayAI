@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -115,6 +116,7 @@ internal fun NativeJsxBlock(
         LocalCitationLookup provides citationLookup,
         LocalBlockEvents provides events,
         LocalBlockSeed provides blockSeed, // N-5A-2：块身份 seed 下发（控件键结构派生，specs/06 §3.1/3.2）
+        LocalBlockRevision provides events.revision,
     ) {
         Column(modifier) {
             plan.roots.forEach { renderContentNode(source, it) }
@@ -139,8 +141,11 @@ val LocalBlockSeed = compositionLocalOf<String> { "" }
 /** 当前仅保留最内层迭代索引。嵌套路径待 AR-26；循环控件一律只读。 */
 val LocalEachInstance = compositionLocalOf<Int> { -1 }
 
+/** 页级只读快照的编辑代次；离散回调必须匹配，连续 IME 由 BlockEvents 按当前控件键放行。 */
+val LocalBlockRevision = compositionLocalOf<Long> { 0L }
+
 /** 只有验证通过的本地表单才能提供「填入草稿」动作；无动作时必须遮蔽外层表单。 */
-private val LocalFillDraft = compositionLocalOf<(() -> Unit)?> { null }
+private val LocalFillDraft = compositionLocalOf<((Long) -> Unit)?> { null }
 
 /** AR-26 · 别名注册遍历（specs/06 §3.2 修订版；GPT-6.3 Astra④）。
  *  #each 外控件 id → canonicalKey（instance=-1，与控件渲染一致）+初值；
@@ -202,7 +207,11 @@ private fun renderContentNode(source: String, node: ExpandedNode) {
             else -> Text(node.value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         }
         is Element -> CompositionLocalProvider(LocalEachInstance provides node.eachInstance) {
-            renderComponent(source, node)
+            // Keep the same control subtree when a conditional sibling appears/disappears
+            // or a new snapshot is published; node start + block seed is stable for a page.
+            key(controlKey(source, LocalBlockSeed.current, node.eachInstance, node.original)) {
+                renderComponent(source, node)
+            }
         }
     }
 }
@@ -738,8 +747,8 @@ private fun renderForm(source: String, c: Element) {
     val blockSeed = LocalBlockSeed.current
     fun project() = projectForm(source, blockSeed, c, events.scope)
     val projection = if (events.offersDraft) project() else null
-    val fillDraft: (() -> Unit)? = if (projection is FormProjection.Ready) {
-        { events.fillDraft(::project) }
+    val fillDraft: ((Long) -> Unit)? = if (projection is FormProjection.Ready) {
+        { revision -> events.fillDraft(revision, ::project) }
     } else null
     Column(Modifier.fillMaxWidth()) {
         CompositionLocalProvider(LocalFillDraft provides fillDraft) {
@@ -757,9 +766,10 @@ private fun renderButton(c: Element) {
     val label = if (isTrueAttr(c.attrs["submit"])) "填入草稿" else staticText(c.attrs["label"])
         ?: textContent(c.children)?.ifBlank { null } ?: "Button"
     val fillDraft = LocalFillDraft.current
+    val revision = LocalBlockRevision.current
     val enabled = offersDraftAction(c.original) && fillDraft != null &&
         LocalBlockEvents.current.offersDraft && LocalEachInstance.current < 0
-    val onClick: () -> Unit = if (enabled) fillDraft else ({})
+    val onClick: () -> Unit = if (enabled) ({ fillDraft?.invoke(revision) }) else ({})
     val variant = staticText(c.attrs["variant"])?.lowercase()
     // pill 默认胶囊（percent 50）；pill="false" → 8dp 方角（Dp/percent 类型分立，if 分支）
     val shape = if (staticText(c.attrs["pill"])?.lowercase() == "false") {
@@ -788,12 +798,13 @@ private fun controlDisabled(c: ComponentNode, events: BlockEvents): Boolean =
 private fun renderCheckbox(source: String, c: ComponentNode) {
     val events = LocalBlockEvents.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
+    val revision = LocalBlockRevision.current
     val label = staticText(c.attrs["label"])
     val initial = controlInitial(c) as Boolean
     val checked = (events.scope?.current(key, initial) as? Boolean) ?: initial
     val disabled = controlDisabled(c, events)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = checked, onCheckedChange = { if (!disabled) events.choose(key, it) }, enabled = !disabled)
+        Checkbox(checked = checked, onCheckedChange = { if (!disabled) events.choose(key, it, revision) }, enabled = !disabled)
         if (label != null) {
             Text(
                 label,
@@ -814,6 +825,7 @@ private fun renderInput(source: String, c: ComponentNode) {
     }
     val events = LocalBlockEvents.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
+    val revision = LocalBlockRevision.current
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = controlInitial(c) as String
     val value = (events.scope?.current(key, initial) as? String) ?: initial
@@ -827,7 +839,7 @@ private fun renderInput(source: String, c: ComponentNode) {
     }
     OutlinedTextField(
         value = value,
-        onValueChange = { if (!disabled) events.edit(key, it) },
+        onValueChange = { if (!disabled) events.edit(key, it, revision) },
         enabled = !disabled,
         placeholder = placeholder?.let { p -> { Text(p, style = MaterialTheme.typography.bodySmall) } },
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
@@ -842,6 +854,7 @@ private fun renderInput(source: String, c: ComponentNode) {
 private fun renderTextarea(source: String, c: ComponentNode) {
     val events = LocalBlockEvents.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
+    val revision = LocalBlockRevision.current
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = controlInitial(c) as String
     val value = (events.scope?.current(key, initial) as? String) ?: initial
@@ -854,7 +867,7 @@ private fun renderTextarea(source: String, c: ComponentNode) {
     ) {
         BasicTextField(
             value = value,
-            onValueChange = { if (!disabled) events.edit(key, it) },
+            onValueChange = { if (!disabled) events.edit(key, it, revision) },
             enabled = !disabled,
             textStyle = MaterialTheme.typography.bodyMedium,
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -875,6 +888,7 @@ private fun renderTextarea(source: String, c: ComponentNode) {
 private fun renderSegmented(source: String, c: ComponentNode, entries: List<Pair<String, Any>>?) {
     val events = LocalBlockEvents.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
+    val revision = LocalBlockRevision.current
     if (entries == null) {
         Text(
             "〔segmented-control options 不可解析或为空〕",
@@ -900,7 +914,7 @@ private fun renderSegmented(source: String, c: ComponentNode, entries: List<Pair
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .then(if (!disabled) Modifier.clickable { events.choose(key, value) } else Modifier),
+                    .then(if (!disabled) Modifier.clickable { events.choose(key, value, revision) } else Modifier),
             ) {
                 Text(
                     label,
@@ -923,6 +937,7 @@ private fun renderSegmented(source: String, c: ComponentNode, entries: List<Pair
 private fun renderSlider(source: String, c: ComponentNode) {
     val events = LocalBlockEvents.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
+    val revision = LocalBlockRevision.current
     val spec = sliderSpec(c)
     if (spec == null) {
         Text("滑块范围或步长无效，无法显示。", style = MaterialTheme.typography.bodySmall)
@@ -933,7 +948,7 @@ private fun renderSlider(source: String, c: ComponentNode) {
     Column(Modifier.fillMaxWidth()) {
         Slider(
             value = clamped,
-            onValueChange = { if (!disabled) events.edit(key, spec.displayed(it).toDouble()) },
+            onValueChange = { if (!disabled) events.edit(key, spec.displayed(it).toDouble(), revision) },
             enabled = !disabled,
             valueRange = spec.low..spec.high,
             steps = spec.steps,

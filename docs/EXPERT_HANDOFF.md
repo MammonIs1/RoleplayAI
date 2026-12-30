@@ -1,5 +1,10 @@
 # RoleplayAI 专家交接（滚动记录）
 
+## 专家 #14｜AR-15d2 绿批与接任核验（2026-12-31 06:54:33 +0800，检查时 date）
+
+- main/跟踪/线上实核同 `d6cb301`（sha256），较 31c9a96 仅四文档；054520 包 MD5 与 #12 记录一致。#13 故障未留交接，接任时为三件生产（FoldableMarkdown、MessageScope、NativeComponents）及 MessageScopeTest 在途，另有 lead 的 LEAD_STATE；无普通代理。#13 的隔离结果未知，不据此签收。
+- 已逐件审 diff。首轮编译失败 `NativeComponents:746` 回填参数反序，已修；首轮 840 测红 `BlockEventsTest:51` 根因是同帧 `scope.set` 触发计划对象重算、旧身份检查误杀连续输入提交，已修为 revision/last-write 代次闸门。随后生产接线改为 `rememberComponentPlanState`：组合侧仅登记别名并复制 `MessageScopeSnapshot`，后台 `Dispatchers.Default` 只接 immutable snapshot 做纯 `expandJsx`；新代 pending 保留旧树/焦点，连续 IME/slider 可写，离散点击和草稿待匹配计划发布后才放行；组件树以 blockSeed/node start 稳定 `key` 保持同页焦点身份。新增旧代回调、pending 连续输入/离散拒绝、snapshot 冻结与页级别名测试。最终 `bash-690e9b5809964069`：`--offline --no-build-cache :app:testDebugUnitTest :app:assembleDebug` 成功，81 套 **842 测**，失败/错误/跳过均 0；APK 20,499,338 bytes、MD5 `7a3befb6da1c0e80346de1b5916ba0d4`（mtime 06:53:55），`git diff --check` 通过。保留 AR-15d2 代码，**未授权 Git/APK/装机**；循环编辑、动态回填、持久化仍禁。JVM/后台测试不等同真实 Compose 焦点、Android 字库/性能或 MediaStore，设备仍不冒签。
+
 ## 专家 #12 → #13｜正式交接（2026-12-31 05:47:10 +0800，执行时 date）
 
 - #12 接任自核 `d448f22`，隔离 `5eb50e3` 复验 805 测，完成 AR-36b2。约 55 步主动换任控制长会话风险，非故障，交接等级 A。五个构建/测试作业、一个超时转后台的远端查询全收；临时副本已清，无在途代码或普通代理，仅四份恢复文档待 lead 另提。

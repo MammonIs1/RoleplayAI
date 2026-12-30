@@ -1,7 +1,11 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-31 05:47:10 +0800（执行时 `date`）；新恢复入口为 LEAD_RULES → LEAD_STATE → EXPERT_HANDOFF → 本文 → MASTER_TASKS。
+> 最后更新：2026-12-31 06:54:33 +0800（执行时 `date`）；新恢复入口为 LEAD_RULES → LEAD_STATE → EXPERT_HANDOFF → 本文 → MASTER_TASKS。
+>
+> **专家 #14｜AR-15d2：动态页快照、后台纯展开与编辑代次**。接任时核实 HEAD/local main/tracking/远端均 `d6cb301`（sha256），#13 因 INVALID_REQUEST/400 未留交接，四个源码/测试文件为未提交在途。保留并补全：`MessageScopeSnapshot`/`ComponentPlanSnapshot` 只读页快照与 revision；生产 `rememberComponentPlanState` 只在组合侧登记别名，后台 `Dispatchers.Default` 仅接快照执行纯 `expandJsx`；同一页 pending 保留旧树，连续 IME/Slider 写入不离组合，旧代/未发布代的离散点击与草稿被拒绝；`blockSeed`/节点起始偏移 Compose key 稳定同页控件子树与焦点；A→B→A 页别名清理，循环编辑、动态回填、持久化继续关闭。
+>
+> **验证**：06:54:33 全量 `--offline --no-build-cache :app:testDebugUnitTest :app:assembleDebug` 成功，81 套 **842 测**（失败/错误/跳过均 0），APK 20,499,338 字节，MD5 `7a3befb6da1c0e80346de1b5916ba0d4`（构建 mtime 06:53:55）。工作树源码/测试和专家交接文档仍未提交，未装机；JVM/后台验证不等同真实 Compose 焦点、回收、字库、帧耗/堆峰值或 MediaStore，设备不冒签。下一步由 lead 按绿批清单提交/推送和 APK 复制交付后，再决定 AR-26 嵌套别名或 N-4；AR-37 另记。
 >
 > **专家 #12｜AR-36b2：表格图片导出与 PNG 保存**。接任实核 `d448f22`，隔离导出 `5eb50e3` 离线禁缓存复验 78 套 805 测零错败跳。本批 12 生产、3 测试与 specs/03、06 共 17 件。保留单张 8,192 边和 4,194,304 像素上限，修正长词、组合字符和空格、显式左对齐；表格/普通图片/组件图片/测试间截图单张共用 PNG 保存槽，后台编码，前台退出撤销，发布前检查结果、失败尽力撤销新建项。详见 specs/06 §13 和 MASTER_TASKS §3.11。
 >

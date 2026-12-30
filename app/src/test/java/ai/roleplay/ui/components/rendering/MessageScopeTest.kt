@@ -122,4 +122,25 @@ class MessageScopeTest {
         val node = parseExpression("temp + 1")!!
         assertEquals(43.0, (evaluateExpression(node, s) as EvalOutcome.Ok).value)
     }
+
+    @Test
+    fun pageSnapshotFreezesValuesAndAliasesArePageScoped() {
+        val s = MessageScope()
+        val pageA = Any()
+        s.beginAliasPage(pageA)
+        s.registerAlias("temp", "block-a:input@1", "初值")
+        s.set("block-a:input@1", "A")
+        val first = s.snapshot()
+
+        s.set("block-a:input@1", "B")
+        assertEquals("A", first.get("temp"))
+        assertTrue(first.revision < s.snapshot().revision)
+
+        val pageB = Any()
+        s.beginAliasPage(pageB)
+        val second = s.snapshot()
+        assertFalse("换页不得复用旧别名声明", second.has("temp"))
+        // 交互值可以保留，但没有本页别名时不能通过旧 id 读取。
+        assertEquals("B", second.peek("block-a:input@1"))
+    }
 }

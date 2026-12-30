@@ -18,6 +18,8 @@ import ai.roleplay.domain.rendering.ExprEvalScope
 class MessageScope : ExprEvalScope {
     private val map = mutableStateMapOf<String, Any?>()
     internal val hasEdits: Boolean get() = map.isNotEmpty()
+    private var revision = 0L
+    private var aliasPage: Any? = null
 
     /** AR-26（specs/06 §3.2 修订版/D-N5A-2；GPT-6.3 Astra④「N-5A 重开」）：作用域内别名映射。
      *
@@ -39,13 +41,36 @@ class MessageScope : ExprEvalScope {
     private data class AliasEntry(val canonicalKey: String?, val initial: Any?)
     private val aliases = mutableMapOf<String, AliasEntry>()
 
+    /** 不把可变作用域带入后台或旧计划：每次展开读取一份只读的页级快照。 */
+    internal fun snapshot(): MessageScopeSnapshot = MessageScopeSnapshot(
+        revision = revision,
+        values = map.toMap(),
+        aliases = aliases.mapValues { (_, entry) ->
+            MessageScopeSnapshot.Alias(entry.canonicalKey, entry.initial)
+        },
+    )
+
+    /** 新页面只复用交互值，不复用上一个页面的别名声明。 */
+    internal fun beginAliasPage(page: Any) {
+        if (aliasPage === page) return
+        aliasPage = page
+        aliases.clear()
+        revision++
+    }
+
     /** 别名注册（幂等）：canonicalKey=null 或条目冲突 → 歧义态。 */
     fun registerAlias(alias: String, canonicalKey: String?, initial: Any?) {
         val existing = aliases[alias]
         when {
-            existing == null -> aliases[alias] = AliasEntry(canonicalKey, initial)
+            existing == null -> {
+                aliases[alias] = AliasEntry(canonicalKey, initial)
+                revision++
+            }
             existing.canonicalKey == canonicalKey && existing.initial == initial -> {} // 幂等：同条目重复注册
-            else -> aliases[alias] = AliasEntry(null, null) // 冲突=歧义（不静默取第一个）
+            else -> {
+                aliases[alias] = AliasEntry(null, null) // 冲突=歧义（不静默取第一个）
+                revision++
+            }
         }
     }
 
@@ -72,6 +97,7 @@ class MessageScope : ExprEvalScope {
     /** 控件写侧（onChange 事件 → scope → 重组 → 展示同步）。 */
     fun set(key: String, value: Any?) {
         map[key] = value
+        revision++
     }
 
     /** 读取：交互值优先，声明初值兜底（只读不写——初值不入 scope）。 */
@@ -82,4 +108,31 @@ class MessageScope : ExprEvalScope {
 
     /** 已交互写入的键（诊断用）。 */
     fun writtenKeys(): Set<String> = map.keys.toSet()
+}
+
+/** MessageScope 的不可变读侧；只读值和别名声明，不持有 Compose state 或可变 map。 */
+internal data class MessageScopeSnapshot(
+    val revision: Long,
+    private val values: Map<String, Any?>,
+    private val aliases: Map<String, Alias>,
+) : ExprEvalScope {
+    internal data class Alias(val canonicalKey: String?, val initial: Any?)
+
+    override fun has(name: String): Boolean {
+        if (values.containsKey(name)) return true
+        val entry = aliases[name] ?: return false
+        val canonical = entry.canonicalKey ?: return false
+        return values.containsKey(canonical) || entry.initial != null
+    }
+
+    override fun get(name: String): Any? {
+        if (values.containsKey(name)) return values[name]
+        val entry = aliases[name] ?: return null
+        val canonical = entry.canonicalKey ?: return null
+        return if (values.containsKey(canonical)) values[canonical] else entry.initial
+    }
+
+    internal fun isAliasAmbiguous(alias: String): Boolean = aliases[alias]?.let { it.canonicalKey == null } ?: false
+    internal fun current(key: String, initial: Any?): Any? = values[key] ?: initial
+    internal fun peek(key: String): Any? = values[key]
 }
