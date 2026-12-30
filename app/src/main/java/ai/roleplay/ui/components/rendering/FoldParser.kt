@@ -8,23 +8,21 @@ import ai.roleplay.domain.rendering.JsxToken
  * T-FOLDSYS F1：消息内容折叠解析器（纯 Kotlin，可单测）。
  *
  * 把 Markdown 内容切成顺序块（FENCE/TABLE/LIST/SECTION/TEXT），按规则表判定自动折叠。
- * 铁律：短消息/短块绝不折叠；ID 稳定（内容哈希+序号，不用可变下标做持久键）。
+ * 铁律：短消息/短块绝不折叠；交互身份用 blockSeed，不用随文本变化的内容标识 id。
  */
 object FoldParser {
 
     enum class Kind { FENCE, TABLE, LIST, SECTION, TEXT, CHART, LINK, FILE, JSX }
 
     data class Segment(
-        val id: String,          // seed + ":" + index + ":" + 内容哈希前 8 位
+        val id: String,          // 供复制反馈等识别内容变化，非状态键
         val kind: Kind,
         val title: String,       // 「代码 · kotlin · 87 行」「表格 · 23 行」等
         val rawText: String,     // 原始文本（复制语义基础，含全部内容）
         val lineCount: Int,
         val autoCollapse: Boolean,
         val previewLines: List<String>, // 折叠态预览（前几行非空内容）
-        /** N-5A-1/4（specs/06 §3.1/3.4）：结构派生块身份 seed——
-         *  JSX=seed:J{idx}:{结构哈希}；FENCE=seed:F{idx}:{lang}:{行数}；其余=seed:{kind}:{idx}。
-         *  流式稳定（文本追加/编辑不改既有块身份）；折叠状态身份基础（N-5A-4）。 */
+        /** AR-22：版本内以块起始行定位，不随前面分段数量、当前块长度或内容增长而漂移。 */
         val blockSeed: String = "",
         /** N-5A-4（specs/06 §3.5）：JSX 块完成标记——闭合（sawElement 且 balance≤0）=true；
          *  流式中/未闭合=false（控件禁用态，状态无稳定身份可挂）。其余 Kind 恒 true。 */
@@ -68,23 +66,17 @@ object FoldParser {
         return ComponentRegistry.known(m.groupValues[1])
     }
 
-    // N-5A-1（specs/06 §3.1）：JSX 块结构派生——tag 开合序列+属性名序列（不含属性值/文本内容；
-    // 结构变化才改键，流式追加/文本编辑不改既有块身份）。确定性：同结构序列→同键。
-    // 诚实边界：属性值含 < > 的畸形 JSX 可能误切（结构派生尽力而为；失配降级=状态不继承，不假装）。
-    private val jsxStructRegex = Regex("<(/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\\s+[a-zA-Z][a-zA-Z0-9-]*\\s*=)*)")
-    private val jsxAttrNameRegex = Regex("[a-zA-Z][a-zA-Z0-9-]*")
-
-    private fun jsxStructureKey(text: String): String {
-        val sb = StringBuilder()
-        for (m in jsxStructRegex.findAll(text)) {
-            val closing = m.groupValues[1] == "/"
-            val tag = m.groupValues[2]
-            val attrs = jsxAttrNameRegex.findAll(m.groupValues[3]).joinToString(",") { it.value }
-            if (sb.isNotEmpty()) sb.append('|')
-            sb.append(if (closing) "/" else "").append(tag)
-            if (attrs.isNotEmpty()) sb.append(':').append(attrs)
+    // 与建树器用同一分词结果；正则无法越过首个属性的引号取到后续属性名。
+    private fun jsxStructureKey(tokens: List<JsxToken>): String = buildString {
+        for (token in tokens) when (token) {
+            is JsxToken.Element -> {
+                append('<').append(token.tag)
+                token.attrs.forEach { append(':').append(it.name) }
+                append(if (token.selfClosing) "/>" else ">")
+            }
+            is JsxToken.ElementClose -> append("</").append(token.tag).append('>')
+            else -> Unit
         }
-        return sb.toString()
     }
 
     /**
@@ -96,7 +88,7 @@ object FoldParser {
         val buf = mutableListOf(lines[start])
         var i = start + 1
         while (i < lines.size) {
-            val (balance, sawElement) = jsxBlockBalance(buf)
+            val (balance, sawElement) = jsxBlockBalance(JsxScanner.scan(buf.joinToString("\n"), ComponentRegistry.classifier()))
             if (sawElement && balance <= 0) break
             buf.add(lines[i])
             i++
@@ -106,18 +98,18 @@ object FoldParser {
     }
 
     /** 已累积内容的标签平衡：（开-闭 计数, 是否见过元素）。 */
-    private fun jsxBlockBalance(buf: List<String>): Pair<Int, Boolean> {
+    private fun jsxBlockBalance(tokens: List<JsxToken>): Pair<Int, Boolean> {
         // AR-29②（GPT-6.3 Astra 实测）：栈式标签匹配——原纯计数不校验闭合标签匹配栈顶，
         // 错闭（如 <form><div></span></form>）仍 balance=0 → complete=true 误判（控件在破损结构上启用）。
         // 栈式：闭合标签须匹配栈顶才弹栈；错闭/未闭合 → 未完成（控件禁用，诚实方向）。
         val stack = ArrayDeque<String>()
         var sawElement = false
         var mismatched = false
-        for (t in JsxScanner.scan(buf.joinToString("\n"), ComponentRegistry.classifier())) {
+        for (t in tokens) {
             when (t) {
                 is JsxToken.Element -> {
                     sawElement = true
-                    if (!t.selfClosing) stack.addLast(t.tag)
+                    if (!t.selfClosing && ComponentRegistry.spec(t.tag)?.voidElement != true) stack.addLast(t.tag)
                 }
                 is JsxToken.ElementClose -> {
                     if (stack.isNotEmpty() && stack.last() == t.tag) stack.removeLast()
@@ -230,11 +222,14 @@ object FoldParser {
 
         // 生成 Segment + 折叠判定
         val out = mutableListOf<Segment>()
+        var lineStart = 0
         blocks.forEachIndexed { idx, buf ->
             val kindChar = blockKinds[idx]
             val (metaA, metaB) = blockMeta[idx]
             val text = buf.joinToString("\n")
             val lineCount = buf.size
+            val anchor = "$seed:$kindChar$lineStart"
+            lineStart += lineCount
             val hash = text.hashCode().toString().let { if (it.startsWith("-")) it.drop(1) else it }.take(8)
             val id = "$seed:$idx:$hash"
             when (kindChar) {
@@ -247,7 +242,7 @@ object FoldParser {
                         else -> bodyLines > codeMaxLines
                     }
                     // N-5A-4（specs/06 §3.4）：代码块折叠身份=blockSeed 派生（跨消息不共享+流式稳定）
-                    val blockSeed = "$seed:F$idx:$lang:$lineCount"
+                    val blockSeed = "$anchor:$lang"
                     val closed = buf.size >= 2 && fenceRegex.containsMatchIn(buf.last())
                     val unclosedTag = if (closed) "" else " · 未闭合"
                     val title = if (lang in jsonLikeLangs)
@@ -258,42 +253,41 @@ object FoldParser {
                 }
                 'T' -> {
                     val rows = (lineCount - 1).coerceAtLeast(0)
-                    out += Segment(id, Kind.TABLE, "表格 · $rows 行", text, lineCount, rows > TABLE_MAX_ROWS, previewOf(buf))
+                    out += Segment(id, Kind.TABLE, "表格 · $rows 行", text, lineCount, rows > TABLE_MAX_ROWS, previewOf(buf), anchor)
                 }
                 'L' -> {
                     val items = buf.count { listItemRegex.containsMatchIn(it) }
-                    out += Segment(id, Kind.LIST, "列表 · $items 项", text, lineCount, items > LIST_MAX_ITEMS, previewOf(buf))
+                    out += Segment(id, Kind.LIST, "列表 · $items 项", text, lineCount, items > LIST_MAX_ITEMS, previewOf(buf), anchor)
                 }
                 'S' -> {
                     val heading = metaA
                     val bodyLines = (lineCount - 1).coerceAtLeast(0)
                     // 长章节才折叠；短章节交回普通渲染（标题由渲染器处理）
                     if (bodyLines > SECTION_MAX_LINES) {
-                        out += Segment(id, Kind.SECTION, "章节 · $heading · $lineCount 行", text, lineCount, true, previewOf(buf.drop(1)))
+                        out += Segment(id, Kind.SECTION, "章节 · $heading · $lineCount 行", text, lineCount, true, previewOf(buf.drop(1)), anchor)
                     } else {
-                        out += Segment(id, Kind.TEXT, "", text, lineCount, false, emptyList())
+                        out += Segment(id, Kind.TEXT, "", text, lineCount, false, emptyList(), anchor)
                     }
                 }
                 'C' -> {
                     val ct = Regex(""""type"\s*:\s*"([^"]+)"""").find(text)?.groupValues?.get(1).orEmpty()
-                    out += Segment(id, Kind.CHART, if (ct.isNotEmpty()) "图表 · $ct" else "图表", text, lineCount, false, emptyList())
+                    out += Segment(id, Kind.CHART, if (ct.isNotEmpty()) "图表 · $ct" else "图表", text, lineCount, false, emptyList(), anchor)
                 }
                 'D' -> {
                     val fn = Regex(""""name"\s*:\s*"([^"]+)"""").find(text)?.groupValues?.get(1).orEmpty()
-                    out += Segment(id, Kind.FILE, if (fn.isNotEmpty()) "文件 · $fn" else "交付文件", text, lineCount, false, emptyList())
+                    out += Segment(id, Kind.FILE, if (fn.isNotEmpty()) "文件 · $fn" else "交付文件", text, lineCount, false, emptyList(), anchor)
                 }
-                'K' -> out += Segment(id, Kind.LINK, "链接", text, lineCount, false, emptyList(), blockSeed = "$seed:K$idx")
+                'K' -> out += Segment(id, Kind.LINK, "链接", text, lineCount, false, emptyList(), anchor)
                 'J' -> {
-                    // N-5A-1（specs/06 §3.1）：结构派生 blockSeed——tag 序列+属性名序列（文本无关，流式追加稳定）
-                    val structHash = jsxStructureKey(text).hashCode().toString()
-                        .let { if (it.startsWith("-")) it.drop(1) else it }.take(8)
+                    val tokens = JsxScanner.scan(text, ComponentRegistry.classifier())
+                    val structHash = jsxStructureKey(tokens).hashCode()
                     // N-5A-4（specs/06 §3.5）：完成标记——sawElement 且 balance≤0（闭合）；流式中/未闭合=false
-                    val (balance, sawElement) = jsxBlockBalance(buf)
+                    val (balance, sawElement) = jsxBlockBalance(tokens)
                     val complete = sawElement && balance <= 0
                     out += Segment(id, Kind.JSX, "组件", text, lineCount, false, emptyList(),
-                        blockSeed = "$seed:J$idx:$structHash", complete = complete)
+                        blockSeed = "$anchor:$structHash", complete = complete)
                 }
-                else -> out += Segment(id, Kind.TEXT, "", text, lineCount, false, emptyList(), blockSeed = "$seed:X$idx")
+                else -> out += Segment(id, Kind.TEXT, "", text, lineCount, false, emptyList(), anchor)
             }
         }
         return out

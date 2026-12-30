@@ -233,11 +233,35 @@ class FoldParserJsxTest {
 
     @Test
     fun fenceBlockSeedStableOnStreamingAppend() {
-        // N-5A-4：代码块 blockSeed=seed:F{idx}:{lang}:{行数}——流式追加行数变化改键（如实登记：行数=结构特征）
-        val before = parse("```kotlin\nval x = 1\n```", "m1").first { it.kind == FoldParser.Kind.FENCE }
+        val before = parse("```kotlin\nval x = 1", "m1").first { it.kind == FoldParser.Kind.FENCE }
         val after = parse("```kotlin\nval x = 1\nval y = 2\n```", "m1").first { it.kind == FoldParser.Kind.FENCE }
-        assertTrue("行数变化改 blockSeed（流式增长如实）", before.blockSeed != after.blockSeed)
+        assertEquals(before.blockSeed, after.blockSeed)
         assertTrue("blockSeed 含 lang", before.blockSeed.contains("kotlin"))
+    }
+
+    @Test fun jsxIdentityUsesAllAttributeNamesNotValues() {
+        fun key(attr: String) = parse("""<input id="x" $attr/>""", "m").single().blockSeed
+        assertTrue(key("value=\"a\"") != key("placeholder=\"a\""))
+        assertEquals(key("value=\"a\""), key("value=\"b\""))
+    }
+
+    @Test fun voidDividerDoesNotSwallowFollowingInput() {
+        val blocks = parse("<divider>\n<input/>", "m")
+        assertEquals(2, blocks.size)
+        assertTrue(blocks.all { it.complete })
+    }
+
+    @Test fun stableAnchorsForGrowingTablesListsAndSections() {
+        val cases = listOf(
+            "| A | B |\n|---|---|\n| a | b |" to "\n| c | d |",
+            "- 一\n- 二" to "\n- 三",
+            ("# 章\n" + "正文\n".repeat(62)) to "尾段",
+        )
+        for ((prefix, tail) in cases) {
+            val seed = parse(prefix, "m").single().blockSeed
+            assertTrue(seed.isNotBlank())
+            assertEquals(seed, parse(prefix + tail, "m").single().blockSeed)
+        }
     }
 
     @Test

@@ -222,9 +222,20 @@ fun ChartBlock(raw: String, modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(6.dp))
             }
             if (isPie) {
-                PieChart(spec, palette, donut = spec.type == "donut")
-                Spacer(Modifier.height(8.dp))
-                PieLegend(spec, palette)
+                // AR-20：饼/环只绘首个序列，画布、图例和环心必须使用同一个真实总量。
+                val total = remember(spec) { pieTotalOrNull(spec.series.first().values) }
+                if (total == null) {
+                    Text(
+                        "无法绘制饼图：数值须为有限非负数，且总和须大于零。以下是原始数据：",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.error,
+                    )
+                    Text(raw, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    PieChart(spec, palette, total, donut = spec.type == "donut")
+                    Spacer(Modifier.height(8.dp))
+                    PieLegend(spec, palette, total)
+                }
             } else {
                 // N-2b：scatter=数值双轴散点（2b）；horizontal=横条转置（2c）；其余=直角坐标
                 when {
@@ -548,12 +559,29 @@ private fun HorizontalBarChart(spec: ChartSpec, palette: List<Color>) {
 }
 
 // ---- 饼/环 ----
+/** 缺失项不入分母。不伪造最小分母，也不让 Float 求和或 360 * v 溢出。 */
+internal fun pieTotalOrNull(values: List<Float?>): Double? {
+    var total = 0.0
+    for (v in values) {
+        if (v == null) continue
+        if (!v.isFinite() || v < 0f) return null
+        total += v.toDouble()
+    }
+    return total.takeIf { it > 0.0 }
+}
+
+private fun pieValueLabel(value: Double, series: ChartSeries, suffix: String?): String {
+    // 极小正值沿用单小数格式会读作 0.0；多个有限 Float 的总和也可能超出 Float 范围。
+    if (value > Float.MAX_VALUE || value > 0.0 && value < 0.05) {
+        return series.valuePrefix.orEmpty() + String.format(java.util.Locale.US, "%.4g", value) + suffix.orEmpty()
+    }
+    return formatValue(value.toFloat(), series.valuePrefix, suffix, series.valueCompact)
+}
+
 @Composable
-private fun PieChart(spec: ChartSpec, palette: List<Color>, donut: Boolean) {
+private fun PieChart(spec: ChartSpec, palette: List<Color>, total: Double, donut: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val vals = spec.series.first().values
-    // 缺失值不入总和（扇区按非缺失总和重归一；图例如实标「缺失」）
-    val total = vals.filterNotNull().sum().coerceAtLeast(0.0001f)
     Canvas(Modifier.fillMaxWidth().height(170.dp)) {
         val r = (min(size.width, size.height) / 2f - 10.dp.toPx())
         val cx = size.width / 2f; val cy = size.height / 2f
@@ -566,8 +594,9 @@ private fun PieChart(spec: ChartSpec, palette: List<Color>, donut: Boolean) {
         }.applyColor(scheme.onSurface)
         var start = -90f
         vals.forEachIndexed { i, v ->
-            if (v == null) return@forEachIndexed // 缺失 → 无扇区（palette 槽位保留，图例色彩对齐）
-            val sweep = 360f * v / total
+            if (v == null || v == 0f) return@forEachIndexed // 保留 palette 槽位，与图例对齐
+            val fraction = v / total
+            val sweep = (360.0 * fraction).toFloat()
             val c = palette[i % palette.size]
             if (donut) {
                 drawArc(
@@ -582,33 +611,31 @@ private fun PieChart(spec: ChartSpec, palette: List<Color>, donut: Boolean) {
                     topLeft = Offset(cx - r, cy - r), size = Size(r * 2, r * 2),
                 )
             }
-            // 百分比标签（>8% 的扇区，径向中点；纯 Float 三角，避免 Double 混算推断问题）
-            if (v / total > 0.08f) {
+            // 百分比标签（>8% 的扇区，径向中点）
+            if (fraction > 0.08) {
                 // 标签径向位置：纯 Double 算术 + java.lang.Math（规避 Kotlin 浮点重载推断陷阱），末端一次性收敛 Float
                 val labelR = (if (donut) r - strokeW / 2 else r * 0.62).toDouble()
                 val midRad = Math.toRadians((start + sweep / 2f).toDouble())
                 val lx = (cx + labelR * Math.cos(midRad)).toFloat()
                 val ly = (cy + labelR * Math.sin(midRad)).toFloat()
-                drawIntoCanvas { it.nativeCanvas.drawText("${(v / total * 100).toInt()}%", lx, ly + 4.dp.toPx(), paintPie) }
+                drawIntoCanvas { it.nativeCanvas.drawText("${(fraction * 100).toInt()}%", lx, ly + 4.dp.toPx(), paintPie) }
             }
             start += sweep
         }
         if (donut) {
             // 环心总量
             val rs = spec.series.first()
-            val totalLabel = formatValue(total, rs.valuePrefix, spec.valueSuffix, rs.valueCompact)
+            val totalLabel = pieValueLabel(total, rs, spec.valueSuffix)
             drawIntoCanvas { it.nativeCanvas.drawText(totalLabel, cx, cy + 5.dp.toPx(), paintDonut) }
         }
     }
 }
 
 @Composable
-private fun PieLegend(spec: ChartSpec, palette: List<Color>) {
+private fun PieLegend(spec: ChartSpec, palette: List<Color>, total: Double) {
     val scheme = MaterialTheme.colorScheme
     val rs = spec.series.first()
     val vals = rs.values
-    // 缺失值不入总和（其余扇区按非缺失总和重归一）；图例如实标「缺失」不虚构数字
-    val total = vals.filterNotNull().sum().coerceAtLeast(0.0001f)
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         spec.categories.forEachIndexed { i, cat ->
             val v = vals.getOrElse(i) { null }
@@ -617,7 +644,7 @@ private fun PieLegend(spec: ChartSpec, palette: List<Color>) {
                 Spacer(Modifier.width(6.dp))
                 Text(cat, style = MaterialTheme.typography.bodySmall, color = scheme.onSurface, modifier = Modifier.weight(1f))
                 Text(
-                    if (v == null) "$cat · 缺失" else "${formatValue(v, rs.valuePrefix, spec.valueSuffix, rs.valueCompact)} · ${(v / total * 100).toInt()}%",
+                    if (v == null) "$cat · 缺失" else "${pieValueLabel(v.toDouble(), rs, spec.valueSuffix)} · ${(v / total * 100).toInt()}%",
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onSurfaceVariant,
                 )

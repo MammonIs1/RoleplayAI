@@ -17,6 +17,7 @@ import ai.roleplay.domain.rendering.ExprEvalScope
  */
 class MessageScope : ExprEvalScope {
     private val map = mutableStateMapOf<String, Any?>()
+    internal val hasEdits: Boolean get() = map.isNotEmpty()
 
     /** AR-26（specs/06 §3.2 修订版/D-N5A-2；GPT-6.3 Astra④「N-5A 重开」）：作用域内别名映射。
      *

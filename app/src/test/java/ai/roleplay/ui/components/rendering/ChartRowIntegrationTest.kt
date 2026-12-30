@@ -73,6 +73,30 @@ class ChartRowIntegrationTest {
     }
 
     @Test
+    fun invalidPieAndDonutCannotProduceSlices() {
+        val sources = listOf(
+            """{"chartType":"pie","nameKey":"n","valueKey":"v","series":[{"dataKey":"v"}],"data":[{"n":"a","v":5},{"n":"b","v":-1}]}""",
+            """{"type":"环形图","series":[{"values":[-7,-1]}]}""",
+            """{"type":"donut","series":[{"values":[0,null,0]}]}""",
+            """{"type":"pie","series":[{"values":[null,null]}]}""",
+            """{"type":"pie","series":[{"values":[1,1e50]}]}""",
+        )
+        for (source in sources) {
+            val spec = parseChartSpec(source)!!
+            assertTrue(spec.type in setOf("pie", "donut"))
+            assertNull(source, pieTotalOrNull(spec.series.first().values))
+        }
+        assertNull(pieTotalOrNull(listOf(Float.NaN, 1f)))
+    }
+
+    @Test
+    fun pieUsesActualTotalAtBothFloatExtremes() {
+        val tiny = 1e-9f
+        assertEquals(tiny.toDouble(), pieTotalOrNull(listOf(null, 0f, tiny))!!, 0.0)
+        assertEquals(2.0 * Float.MAX_VALUE, pieTotalOrNull(listOf(Float.MAX_VALUE, Float.MAX_VALUE))!!, 0.0)
+    }
+
+    @Test
     fun rowMissingValueIsNullNotZero() {
         val src = """
             {"chartType":"line","xKey":"m","series":[{"dataKey":"a"},{"dataKey":"b"}],

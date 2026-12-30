@@ -175,6 +175,14 @@ interface MessageDao {
     @Query("SELECT * FROM branch_messages WHERE branchId = :bid AND deleted = 0 ORDER BY position")
     fun activeRows(bid: String): List<BranchMessageEntity>
 
+    /** AR-21：同一消息可在其他分支仍可见；仅读 ID，不扫描/装载历史正文。 */
+    @Query("""
+        SELECT DISTINCT bm.messageId FROM branch_messages bm
+        JOIN branches b ON b.id = bm.branchId
+        WHERE b.conversationId = :cid AND bm.deleted = 0 AND bm.messageId IN (:ids)
+    """)
+    fun referencedMessageIds(cid: String, ids: List<String>): List<String>
+
     @Query("SELECT * FROM branch_messages WHERE branchId = :bid ORDER BY position")
     fun allRows(bid: String): List<BranchMessageEntity>
 

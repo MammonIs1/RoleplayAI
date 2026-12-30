@@ -42,12 +42,46 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ai.roleplay.ui.theme.RSpacing
 
-/**
- * 折叠状态缓存（跨 LazyColumn 回收持久；key=seed:segId 或 code:内容哈希）。
- * 手动折叠任意代码块（代码卡「折叠」按钮）与折叠卡展开/收起共用。
- */
-object FoldCollapseCache {
-    val folds = mutableStateMapOf<String, Boolean>()
+/** AR-21：只存偏离默认值的折叠选择。显式记录写入顺序，不依赖快照 Map 的迭代顺序。 */
+internal class FoldStateCache(private val limit: Int = 2_000) {
+    init { require(limit > 0) }
+    private val overrides = mutableStateMapOf<String, Long>()
+    private var sequence = 0L
+
+    operator fun get(key: String): Boolean = key in overrides
+
+    fun put(key: String, value: Boolean) {
+        if (!value) {
+            overrides.remove(key)
+            return
+        }
+        if (overrides.size >= limit && key !in overrides) {
+            overrides.remove(overrides.minBy { it.value }.key)
+        }
+        overrides[key] = ++sequence
+    }
+}
+
+internal val FoldCollapseCache = FoldStateCache()
+
+/** mikepenz 返回合并文本中的绝对偏移；还原为原分段的锚点 + 段内偏移（D8、AR-16）。 */
+internal class MarkdownRun(private val segments: List<FoldParser.Segment>) {
+    private val starts = IntArray(segments.size)
+    val text = buildString {
+        segments.forEachIndexed { i, segment ->
+            if (i > 0) append("\n\n")
+            starts[i] = length
+            append(segment.rawText)
+        }
+    }
+
+    fun codeKeyAt(offset: Int): String? {
+        val index = starts.binarySearch(offset).let { if (it < 0) -it - 2 else it }
+        val segment = segments.getOrNull(index) ?: return null
+        val relative = offset - starts[index]
+        if (relative !in segment.rawText.indices || segment.blockSeed.isEmpty()) return null
+        return "code:${segment.blockSeed}:$relative"
+    }
 }
 
 /**
@@ -70,8 +104,8 @@ fun FoldableMarkdown(
 ) {
     val segments = remember(content, seed) { FoldParser.parse(content, seed) }
     // 用户显式展开/折叠覆盖（null=跟随自动规则）
-    // 折叠状态存全局缓存（跨滚动回收持久），key 含 seed 隔离消息/版本
-    fun foldKey(segId: String) = "$seed:$segId"
+    // blockSeed 已含消息和版本，独立区分自动折叠卡与卡内代码块。
+    fun foldKey(seg: FoldParser.Segment) = "fold:${seg.blockSeed}"
     val clipboard = LocalClipboardManager.current
     var copiedId by remember { mutableStateOf<String?>(null) }
 
@@ -80,7 +114,8 @@ fun FoldableMarkdown(
         @Composable
         fun flushTextRun() {
             if (textRun.isNotEmpty()) {
-                RichMarkdown(textRun.joinToString("\n\n") { it.rawText }, Modifier.fillMaxWidth())
+                val run = MarkdownRun(textRun)
+                RichMarkdown(run.text, Modifier.fillMaxWidth(), run::codeKeyAt)
                 textRun = mutableListOf()
             }
         }
@@ -97,11 +132,11 @@ fun FoldableMarkdown(
                     MarkdownTable(table, Modifier.fillMaxWidth().padding(vertical = 4.dp))
                     return@forEach
                 }
-                val expandedT = FoldCollapseCache.folds[foldKey(seg.blockSeed.ifEmpty { seg.id })] ?: false
+                val expandedT = FoldCollapseCache[foldKey(seg)]
                 FoldSegmentCard(
                     segment = seg,
                     expanded = expandedT,
-                    onToggle = { FoldCollapseCache.folds[foldKey(seg.blockSeed.ifEmpty { seg.id })] = !expandedT },
+                    onToggle = { FoldCollapseCache.put(foldKey(seg), !expandedT) },
                     onCopy = {
                         clipboard.setText(AnnotatedString(seg.rawText))
                         copiedId = seg.id
@@ -131,6 +166,9 @@ fun FoldableMarkdown(
             // N-3b-2：citationLookup 透传（ref 校验——主聊天界面启用）
             if (seg.kind == FoldParser.Kind.JSX) {
                 flushTextRun()
+                if (messageScope == null && onFormSubmit != null) {
+                    Text("交互缓存已满。为保留已填写的内容，本块暂为只读。", style = MaterialTheme.typography.bodySmall)
+                }
                 NativeJsxBlock(
                     seg.rawText,
                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -147,11 +185,11 @@ fun FoldableMarkdown(
                 return@forEach
             }
             flushTextRun()
-            val expanded = FoldCollapseCache.folds[foldKey(seg.blockSeed.ifEmpty { seg.id })] ?: false
+            val expanded = FoldCollapseCache[foldKey(seg)]
             FoldSegmentCard(
                 segment = seg,
                 expanded = expanded,
-                onToggle = { FoldCollapseCache.folds[foldKey(seg.blockSeed.ifEmpty { seg.id })] = !expanded },
+                onToggle = { FoldCollapseCache.put(foldKey(seg), !expanded) },
                 onCopy = {
                     clipboard.setText(AnnotatedString(seg.rawText)) // 复制当前块原始内容（含全部后代）
                     copiedId = seg.id
@@ -252,7 +290,8 @@ private fun FoldSegmentCard(
                         if (expandedContent != null) {
                             expandedContent()
                         } else {
-                            RichMarkdown(segment.rawText, Modifier.fillMaxWidth())
+                            val run = MarkdownRun(listOf(segment))
+                            RichMarkdown(run.text, Modifier.fillMaxWidth(), run::codeKeyAt)
                         }
                     }
                 }

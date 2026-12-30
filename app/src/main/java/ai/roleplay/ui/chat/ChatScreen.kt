@@ -128,11 +128,34 @@ private fun formatFormInline(v: Any?): String = when (v) {
 
 class ChatViewModel(private val container: AppContainer, private val conversationId: String) : ViewModel() {
 
-    // N-4-2：消息作用域状态容器（VM 持有——滚出组合不丢状态；get-or-create）
-    // AR-8 修复：键含 versionId——切换版本/编辑消息不复用旧版本控件状态
-    private val messageScopes = mutableMapOf<String, ai.roleplay.ui.components.rendering.MessageScope>()
-    fun messageScopeFor(messageId: String, versionId: String = ""): ai.roleplay.ui.components.rendering.MessageScope =
-        messageScopes.getOrPut("$messageId:${versionId}") { ai.roleplay.ui.components.rendering.MessageScope() }
+    private val messageScopes = MessageScopeCache()
+    internal fun messageScopeFor(msg: ChatUiMessage, regenerating: Boolean) =
+        messageScopes.scopeFor(msg, regenerating)
+
+    // AR-21：删除/撤销会改变引用关系，旧查询结果不可用于清理新的状态。
+    private var deletionEpoch = 0L
+    private val changingMessageIds = mutableSetOf<String>()
+    private fun pruneMessageScopes() {
+        val epoch = ++deletionEpoch
+        val candidates = messageScopes.messageIds() - changingMessageIds
+        if (candidates.isEmpty()) return
+        viewModelScope.launch {
+            val live = try {
+                withContext(Dispatchers.IO) {
+                    val dao = container.database.messageDao()
+                    candidates.chunked(900).flatMap { dao.referencedMessageIds(conversationId, it) }.toSet()
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w("ChatVM", "跳过本次交互缓存清理：${e.javaClass.simpleName}")
+                return@launch // 查询失败不能当成消息不存在
+            }
+            if (epoch == deletionEpoch) {
+                messageScopes.discardDetached(candidates, live, _lastDeleted.value?.second)
+            }
+        }
+    }
 
     // AR-2 残余（Astra 02 报告 §② 裁决）：CitationUiState 三态重设计——Loading/Found/Missing/Failed 区分。
     // 原缺口（如实登记）：①加载中 lookup=null→渲染「引用不存在」=假缺失；②查询失败被 runCatching 吞=不可见；
@@ -746,7 +769,9 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         val branchId = container.messageStore.getConversation(conversationId)?.activeBranchId ?: return@withContext
         container.messageStore.toggleLocked(branchId, messageId)
     }; refresh() } }
-    fun clearLastDeleted() { _lastDeleted.value = null }
+    fun clearLastDeleted(expected: Pair<String, String>) {
+        if (_lastDeleted.compareAndSet(expected, null)) pruneMessageScopes()
+    }
     fun setModelConfig(configId: String?) { viewModelScope.launch { withContext(Dispatchers.IO) { container.messageStore.setModelConfig(conversationId, configId) }; refresh() } }
     fun setReasoningLevel(level: String?) { viewModelScope.launch { withContext(Dispatchers.IO) { container.messageStore.setReasoningLevel(conversationId, level) }; refresh() } }
     // 批次2：会话模式切换（普通/角色扮演/群聊/对抗）。
@@ -762,7 +787,10 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             if (isUser) container.insertDelete.deleteAfter(conversationId, messageId)
         }
         refresh()
-        if (isUser) autoGenerate()
+        if (isUser) {
+            pruneMessageScopes()
+            autoGenerate()
+        }
     } }
     /** 错误后重试：按当前库状态重新生成。 */
     fun retryLastGeneration() { autoGenerate() }
@@ -1018,13 +1046,38 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         container.branches.forkFrom(conversationId, messageId, name)
     }; refresh() } }
     // P1 修复：撤销记录 (分支, 消息)，切分支后撤销不会恢复到错误分支。
-    fun deleteMessage(messageId: String) { viewModelScope.launch { withContext(Dispatchers.IO) {
-        val branchId = container.messageStore.getConversation(conversationId)?.activeBranchId ?: return@withContext
-        // 复查 P3：显式分支删除，避免 delete 内部二次解析 activeBranch 的 TOCTOU。
-        container.insertDelete.deleteInBranch(branchId, messageId)
-        _lastDeleted.value = branchId to messageId
-    }; refresh() } }
-    fun undoDelete() { val (branchId, messageId) = _lastDeleted.value ?: return; viewModelScope.launch { withContext(Dispatchers.IO) { container.insertDelete.undoDeleteInBranch(branchId, messageId) }; _lastDeleted.value = null; refresh() } }
+    fun deleteMessage(messageId: String) { viewModelScope.launch {
+        if (!changingMessageIds.add(messageId)) return@launch
+        deletionEpoch++
+        val deleted = try {
+            withContext(Dispatchers.IO) {
+                val branchId = container.messageStore.getConversation(conversationId)?.activeBranchId ?: return@withContext null
+                container.insertDelete.deleteInBranch(branchId, messageId)
+                branchId to messageId
+            }
+        } finally {
+            changingMessageIds.remove(messageId)
+        } ?: return@launch
+        val previous = _lastDeleted.value
+        _lastDeleted.value = deleted
+        if (previous != null) pruneMessageScopes()
+        refresh()
+    } }
+    fun undoDelete() {
+        val deleted = _lastDeleted.value ?: return
+        if (!changingMessageIds.add(deleted.second)) return
+        deletionEpoch++
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { container.insertDelete.undoDeleteInBranch(deleted.first, deleted.second) }
+            } finally {
+                changingMessageIds.remove(deleted.second)
+            }
+            _lastDeleted.compareAndSet(deleted, null)
+            pruneMessageScopes()
+            refresh()
+        }
+    }
     // 版本箭头：位置追踪（messageId → 当前版本id+页码），供 ‹ 上一页/当前/下一页 › 显示
     data class VersionPos(val versionId: String, val cur: Int, val total: Int)
     private val _versionPos = mutableStateMapOf<String, VersionPos>()
@@ -1060,7 +1113,11 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     fun switchBranch(branchId: String) { viewModelScope.launch { withContext(Dispatchers.IO) { container.branches.switchTo(conversationId, branchId) }; refresh() } }
     fun renameBranch(branchId: String, newName: String) { viewModelScope.launch { withContext(Dispatchers.IO) { container.branches.rename(branchId, newName) }; refresh() } }
     /** P1-8：删除分支（非主线、非活跃；消息与版本保留）。 */
-    fun deleteBranch(branchId: String) { viewModelScope.launch { withContext(Dispatchers.IO) { runCatching { container.branches.delete(conversationId, branchId) } }; refresh() } }
+    fun deleteBranch(branchId: String) { viewModelScope.launch {
+        withContext(Dispatchers.IO) { runCatching { container.branches.delete(conversationId, branchId) } }
+        refresh()
+        pruneMessageScopes()
+    } }
     fun loadVersions(messageId: String, currentVersionId: String, onLoaded: (List<ChatViewModel.VersionUi>) -> Unit) { viewModelScope.launch { withContext(Dispatchers.IO) {
         onLoaded(container.messageStore.versionsOf(messageId).map { v -> VersionUi(v.id, when (v.source) { VersionSource.USER_INPUT -> "用户输入"; VersionSource.USER_EDIT -> "用户编辑"; VersionSource.AI_GENERATION -> "AI 生成"; else -> "其他" }, v.content, v.id == currentVersionId, v.createdAt) }) } } }
     fun loadContextPreview() { viewModelScope.launch { withContext(Dispatchers.IO) {
@@ -1799,8 +1856,8 @@ fun ChatScreen(
                         onContinue = if (!msg.isUser) ({ vm.continueGeneration(msg.messageId) }) else null,
                         onOpenCanvas = if (!msg.isUser) ({ onOpenCanvas(msg.messageId) }) else null,
                         citationLookup = vm::citationLookup, // AR-2 修复：VM 缓存纯读（原主线程 Room 查询+吞异常=引用全误判缺失）
-                        messageScope = vm.messageScopeFor(msg.messageId, msg.versionId), // N-4-2+AR-8 修复：消息作用域状态（版本隔离）
-                        onFormSubmit = vm::submitFormValues, // 表单批：提交回路（回填输入框→用户明确发送）
+                        messageScope = vm.messageScopeFor(msg, regen),
+                        onFormSubmit = if (regen) null else vm::submitFormValues,
                         avatarUri = msg.speakerId?.let { characterAvatars[it] },
                         posRecorder = { id, y, h -> bubblePos[id] = y to h },
                         highlighted = msg.id == highlightedMsgId,
@@ -1839,7 +1896,9 @@ fun ChatScreen(
             }
             // P1-14：撤销条 5 秒自动消失。
             LaunchedEffect(lastDeleted) {
-                if (lastDeleted != null) { kotlinx.coroutines.delay(5000); vm.clearLastDeleted() }
+                val deleted = lastDeleted ?: return@LaunchedEffect
+                delay(5000)
+                vm.clearLastDeleted(deleted)
             }
             lastDeleted?.let { Row(Modifier.fillMaxWidth().padding(horizontal = RSpacing.screenH), verticalAlignment = Alignment.CenterVertically) { Text("已删除 1 条消息", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f)); TextButton(onClick = { vm.undoDelete() }) { Text("撤销") } } }
             // ChatGPT 模式：上滑离开底部时显示「回到底部」。
@@ -2223,7 +2282,20 @@ private fun Bubble(
                 Column {
                     if (!msg.reasoning.isNullOrEmpty()) { ReasoningBlock(msg.reasoning, msg.partial && msg.content.isEmpty(), reasoningDurationMs); Spacer(Modifier.height(6.dp)) }
                     // 批次1：用户消息可选中复制（与 AI 侧对齐）。
-                    if (msg.content.isNotEmpty()) { if (msg.isUser) SelectionContainer { Text(msg.content, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) } else SelectionContainer { ai.roleplay.ui.components.rendering.FoldableMarkdown(msg.content, seed = msg.id, citationLookup = citationLookup, messageScope = messageScope, onFormSubmit = onFormSubmit) } } // T-RENDER+T-FOLDSYS+N-3b-2+N-4-2+表单批：mikepenz 渲染+层级折叠+JSX 引用校验+控件状态+表单提交
+                    if (msg.content.isNotEmpty()) SelectionContainer {
+                        if (msg.isUser) {
+                            Text(msg.content, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                        } else {
+                            // 位置会随插入改变；流式临时输出不能与旧版本或另一条流共享折叠状态。
+                            val seed = if (regenerating || msg.versionId.isEmpty()) {
+                                remember { "stream:${UUID.randomUUID()}" }
+                            } else "chat:${msg.messageId}:${msg.versionId}"
+                            ai.roleplay.ui.components.rendering.FoldableMarkdown(
+                                msg.content, seed, citationLookup = citationLookup,
+                                messageScope = messageScope, onFormSubmit = onFormSubmit,
+                            )
+                        }
+                    }
                     if (msg.partial && msg.content.isEmpty() && msg.reasoning.isNullOrEmpty()) { Text(if (regenerating) "正在重新生成中……" else "生成中…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     msg.statsLine?.let { Spacer(Modifier.height(4.dp)); Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     // 版本箭头（ChatGPT 式）：多版本 AI 消息快速切换 ‹ n/N ›

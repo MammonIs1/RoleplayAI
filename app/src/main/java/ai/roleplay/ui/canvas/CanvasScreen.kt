@@ -39,11 +39,11 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CanvasScreen(container: AppContainer, convId: String, messageId: String, onBack: () -> Unit) {
-    var content by remember(convId, messageId) { mutableStateOf<String?>(null) }
+    var version by remember(convId, messageId) { mutableStateOf<ai.roleplay.domain.repo.MessageVersionRow?>(null) }
     var loaded by remember(convId, messageId) { mutableStateOf(false) }
 
     LaunchedEffect(convId, messageId) {
-        val text = withContext(Dispatchers.IO) {
+        version = withContext(Dispatchers.IO) {
             runCatching {
                 val conv = container.messageStore.getConversation(convId)
                 val branchId = conv?.activeBranchId
@@ -52,12 +52,10 @@ fun CanvasScreen(container: AppContainer, convId: String, messageId: String, onB
                 }
                 val versions = container.messageStore.versionsOf(messageId)
                 // 当前活跃版本优先；否则最新一版
-                val ver = row?.versionId?.let { vid -> versions.firstOrNull { it.id == vid } }
+                row?.versionId?.let { vid -> versions.firstOrNull { it.id == vid } }
                     ?: versions.maxByOrNull { it.createdAt }
-                ver?.content
             }.getOrNull()
         }
-        content = text
         loaded = true
     }
 
@@ -80,7 +78,8 @@ fun CanvasScreen(container: AppContainer, convId: String, messageId: String, onB
                 .padding(horizontal = RSpacing.screenH)
                 .verticalScroll(rememberScrollState()),
         ) {
-            val c = content
+            val current = version
+            val c = current?.content
             when {
                 !loaded -> Box(Modifier.fillMaxSize().padding(top = 96.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
@@ -91,7 +90,7 @@ fun CanvasScreen(container: AppContainer, convId: String, messageId: String, onB
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 96.dp),
                 )
-                else -> FoldableMarkdown(c, seed = "canvas:$convId:$messageId")
+                else -> FoldableMarkdown(c, seed = "canvas:$convId:$messageId:${current.id}")
             }
         }
     }

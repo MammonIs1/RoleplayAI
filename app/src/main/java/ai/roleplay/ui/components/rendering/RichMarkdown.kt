@@ -80,7 +80,7 @@ import java.util.Base64
  * 自定义组件：代码块（语言标签+复制反馈）、图片（降采样+点按打开+失败反馈）。
  */
 @Composable
-fun RichMarkdown(content: String, modifier: Modifier = Modifier) {
+fun RichMarkdown(content: String, modifier: Modifier = Modifier, codeKeyAt: ((Int) -> String?)? = null) {
     val scheme = MaterialTheme.colorScheme
     val isDark = scheme.background.luminance() < 0.5f
     val highlights = remember(isDark) { Highlights.Builder().theme(SyntaxThemes.atom(darkMode = isDark)) }
@@ -115,8 +115,8 @@ fun RichMarkdown(content: String, modifier: Modifier = Modifier) {
         ),
         modifier = modifier,
         components = markdownComponents(
-            codeBlock = { model -> CopyableCodeBlock(model, highlights, isFence = false) },
-            codeFence = { model -> CopyableCodeBlock(model, highlights, isFence = true) },
+            codeBlock = { model -> CopyableCodeBlock(model, highlights, false, codeKeyAt?.invoke(model.node.startOffset)) },
+            codeFence = { model -> CopyableCodeBlock(model, highlights, true, codeKeyAt?.invoke(model.node.startOffset)) },
             image = { model -> RichImage(model) },
         ),
     )
@@ -124,7 +124,12 @@ fun RichMarkdown(content: String, modifier: Modifier = Modifier) {
 
 /** 代码块：语言标签 + 复制（1.5s 反馈）+ 语法高亮正文。 */
 @Composable
-private fun CopyableCodeBlock(model: MarkdownComponentModel, highlights: Highlights.Builder, isFence: Boolean) {
+private fun CopyableCodeBlock(
+    model: MarkdownComponentModel,
+    highlights: Highlights.Builder,
+    isFence: Boolean,
+    collapseKey: String?,
+) {
     val language = remember(model.content, model.node) {
         runCatching {
             model.node.findChildOfType(MarkdownTokenTypes.FENCE_LANG)
@@ -148,14 +153,9 @@ private fun CopyableCodeBlock(model: MarkdownComponentModel, highlights: Highlig
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
-    // AR-16 修复：折叠键=本代码块自身文本 hash——原键为 model.content（mikepenz AST 语义=整篇文档文本，见 D8）：
-    // 同消息所有代码块共享折叠键（折叠一个=全部折叠，滚动回收后状态串块）+ 流式中 hash 变化重置状态。
-    // 本块文本 hash：不同块不同键；内容完全相同的块共享键为可接受边界（折叠语义相同）。
-    val blockText = remember(model.content, model.node) {
-        runCatching { model.node.getTextInNode(model.content)?.toString() ?: "" }.getOrDefault("")
-    }
-    val collapseKey = remember(blockText) { "code:" + blockText.hashCode() }
-    var collapsed by remember(collapseKey) { mutableStateOf(FoldCollapseCache.folds[collapseKey] ?: false) }
+    // AR-16：没有消息锚点的独立预览只用局部状态，不能拿内容哈希当成跨消息身份。
+    var localCollapsed by remember(model.node.startOffset) { mutableStateOf(false) }
+    val collapsed = if (collapseKey == null) localCollapsed else FoldCollapseCache[collapseKey]
     LaunchedEffect(copied) {
         if (copied) { delay(1500); copied = false }
     }
@@ -205,8 +205,8 @@ private fun CopyableCodeBlock(model: MarkdownComponentModel, highlights: Highlig
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .clickable {
-                        collapsed = !collapsed
-                        FoldCollapseCache.folds[collapseKey] = collapsed
+                        if (collapseKey == null) localCollapsed = !collapsed
+                        else FoldCollapseCache.put(collapseKey, !collapsed)
                     }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
