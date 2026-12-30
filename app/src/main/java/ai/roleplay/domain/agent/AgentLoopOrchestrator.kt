@@ -239,7 +239,8 @@ class AgentLoopOrchestrator(
     private fun snapshotJson(messages: List<ChatMessage>): String {
         val arr = JSONArray()
         messages.forEach { m ->
-            val content = if (redactSnapshots) "[redacted:${m.content.length}]" else m.content.take(2000)
+            // 即使用户打开完整诊断，一次性资料也不写入 run 或后续 model_call 的输入预览。
+            val content = if (redactSnapshots || m.requestOnly) "[redacted:${m.content.length}]" else m.content.take(2000)
             arr.put(JSONObject().put("role", m.role).put("content", content))
         }
         return arr.toString()

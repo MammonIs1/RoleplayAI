@@ -64,6 +64,8 @@ object PromptEngine {
         val presetModules: List<PresetModule> = emptyList(),
         /** W0-04：预算外固定追加内容（如作者注释尾部 system）的 token 数——计入预算与返回 total。 */
         val fixedExtraTokens: Int = 0,
+        /** AR-33：只给编排器估算临时资料占用，正文不参与此构建。 */
+        val requestExtraTokens: Int = 0,
     )
 
     /**
@@ -192,6 +194,8 @@ object PromptEngine {
         }
 
         add("system", "基础设定", 100, inputs.systemBase)
+        // 外部资料不应挤掉 Agent 基础指令。若连新 user 也放不下，调用方会按版本检查拒发。
+        val protectedBase = modules.firstOrNull().takeIf { inputs.requestExtraTokens > 0 }
 
         inputs.character?.let { ch ->
             val sb = StringBuilder("你是「${ch.name}」。")
@@ -269,7 +273,7 @@ object PromptEngine {
         val appendsEdge = inputs.history.lastOrNull()?.role == "user"
         val prefixTokens = if (appendsEdge) TokenEstimator.estimate(userPrefix) + TokenEstimator.estimate(userSuffix) else 0
         // W0-04：预算外固定追加（作者注释等尾部 system）计入预算
-        val fixedExtra = inputs.fixedExtraTokens.coerceAtLeast(0)
+        val fixedExtra = inputs.fixedExtraTokens.coerceAtLeast(0) + inputs.requestExtraTokens.coerceAtLeast(0)
 
         val truncations = mutableListOf<String>()
         // 预算裁剪：系统模块 + 历史消息共享同一预算；先按优先级丢弃/截断模块，再裁剪最旧的历史。
@@ -277,7 +281,7 @@ object PromptEngine {
         var total = modules.sumOf { it.tokens } + history.sumOf { TokenEstimator.estimate(it.content) } + prefixTokens + fixedExtra
         if (total > budgetTokens) {
             modules.sortedBy { it.priority }.forEach { m ->
-                if (total <= budgetTokens) return@forEach
+                if (total <= budgetTokens || m === protectedBase) return@forEach
                 val over = total - budgetTokens
                 if (m.tokens <= over) {
                     total -= m.tokens

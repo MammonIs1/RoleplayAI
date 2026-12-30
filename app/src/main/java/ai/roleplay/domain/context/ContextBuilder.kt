@@ -45,6 +45,7 @@ class ContextBuilder(private val store: MessageStore) {
                 content = content,
                 speakerId = row.speakerId,
                 pinned = row.locked, // T-LOCK：锁定消息裁剪时最高保留
+                sourceVersionId = row.versionId,
             )
         }
         return out

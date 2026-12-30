@@ -234,6 +234,30 @@ class AgentLoopOrchestratorTest {
     }
 
     @Test
+    fun transientSearchRemainsInSameToolTurnButNotRunOrStepPreviewsEvenWithDiagnostics() = runBlocking {
+        val dao = FakeAgentRunDao()
+        val provider = QueuedProvider(
+            StreamResult("", "", null, listOf(ToolCall("c1", "web_search", "{}"))),
+            StreamResult("回答", "", null),
+        )
+        val orch = AgentLoopOrchestrator(
+            runUseCase = AgentRunUseCase(dao), toolExecutor = RecordingExecutor(ToolResult("c1", "结果")),
+            redactSnapshots = false,
+        )
+        val request = history.copy(messages = listOf(ChatMessage("user", "search-marker", requestOnly = true)))
+        val result = orch.runTurn("conv1", "ag1", request, provider)
+        assertEquals(RunStatus.SUCCESS, result.status)
+        assertEquals(2, provider.requests.size)
+        provider.requests.forEach { call -> assertEquals(1, call.messages.count { "search-marker" in it.content }) }
+        val inputs = dao.stepsOf(result.runId).filter { it.kind == "model_call" }.map { it.inputJson }
+        assertEquals(2, inputs.size)
+        (inputs + dao.getRun(result.runId)!!.inputJson).forEach {
+            assertFalse(it.contains("search-marker"))
+            assertTrue(it.contains("redacted"))
+        }
+    }
+
+    @Test
     fun usageAccumulatesAcrossModelCalls() = runBlocking {
         val dao = FakeAgentRunDao()
         val provider = QueuedProvider(

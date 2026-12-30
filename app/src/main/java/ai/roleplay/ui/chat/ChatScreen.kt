@@ -274,10 +274,12 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     fun clearLoadError() { _loadError.value = null }
     private val _speakingAgent = MutableStateFlow<String?>(null); val speakingAgent = _speakingAgent.asStateFlow()
     private val _toolStatus = MutableStateFlow<String?>(null); val toolStatus = _toolStatus.asStateFlow() // W2 ④：工具轮状态（进度条载体）
-    // T-TOOLS：联网搜索一次性注入上下文（下一条消息用后即清）。
-    private val _searchContext = MutableStateFlow<String?>(null); val searchContext = _searchContext.asStateFlow()
+    // AR-33：搜索只属于下一条新消息，清除和事务回执均按对象身份核对。
+    private val searchSlot = SearchSlot()
+    internal val searchContext = searchSlot.pending
     private val _searchServices = MutableStateFlow<List<ToolServiceEntity>>(emptyList()); val searchServices = _searchServices.asStateFlow()
-    fun setSearchContext(text: String?) { _searchContext.value = text }
+    internal fun stageSearch(text: String) = searchSlot.stage(text)
+    internal fun clearSearch(expected: PendingSearch) = searchSlot.clear(expected)
     // 批次1：流式气泡说话人身份（消除「智能体」→角色名跳变）。
     private val _streamingSpeaker = MutableStateFlow<String?>(null); val streamingSpeaker = _streamingSpeaker.asStateFlow()
     private val _streamingSpeakerId = MutableStateFlow<String?>(null); val streamingSpeakerId = _streamingSpeakerId.asStateFlow()
@@ -450,15 +452,16 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         if (text.isBlank()) return
         launchGeneration {
             // 停止生成不撤销已点击的用户发送。仅本地入库和回执不可中断；拒绝/失败均保留草稿。
-            val ctx = acceptLocalSend(onStored) {
+            val sent = searchSlot.acceptNew(onStored) { pending ->
                 container.database.withTransaction {
-                    captureGeneration().also {
-                        container.insertDelete.appendMessage(conversationId, text, SpeakerType.USER, branchId = it.branchId)
+                    val ctx = captureGeneration()
+                    storeNewMessage(ctx, pending) {
+                        container.insertDelete.appendMessage(conversationId, text, SpeakerType.USER, branchId = ctx.branchId).second
                     }
                 }
             }
             refresh()
-            autoGenerate(ctx, titleText = text)
+            autoGenerate(sent.ctx, titleText = text, search = sent.search)
         }
     }
 
@@ -497,25 +500,34 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         }
     }
 
-    private suspend fun CoroutineScope.autoGenerate(ctx: GenerationContext, titleText: String? = null) {
+    private suspend fun CoroutineScope.autoGenerate(ctx: GenerationContext, titleText: String? = null, search: TurnSearch? = null) {
         val conv = ctx.conversation
         val genBranchId = ctx.branchId
         val route = withContext(Dispatchers.IO) { routeGeneration(ctx, container.agentDao::get) }
+        if (search != null) route.searchIssue(ctx)?.let {
+            _error.value = "搜索资料未发送。$it"
+            return
+        }
         if (titleText != null && route.allowsTitle(ctx)) maybeAutoTitle(titleText, ctx)
         when (route) {
             GenerationRoute.Group -> return runAgentRound(conv)
-            is GenerationRoute.Bound -> return runSingleAgentRound(conv, route.agent, ctx)
+            is GenerationRoute.Bound -> return runSingleAgentRound(conv, route.agent, ctx, search)
             GenerationRoute.Plain -> Unit
         }
         val primaryConfigId = ctx.modelConfigId
         if (primaryConfigId == null) { _error.value = "未配置模型：点右上角芯片选择模型后再发送"; return }
-        val targets = withContext(Dispatchers.IO) { container.providerRouter.resolveChain(primaryConfigId, maxHops = 4) }
+        val targets = withContext(Dispatchers.IO) {
+            // 即使 maxHops=1，resolveChain 也会跳过停用配置而选到备用模型。
+            if (search == null) container.providerRouter.resolveChain(primaryConfigId, maxHops = 4)
+            else listOfNotNull(container.providerRouter.resolve(primaryConfigId)?.let {
+                ai.roleplay.data.provider.ProviderRouter.Target(primaryConfigId, it)
+            })
+        }
         if (targets.isEmpty()) { _error.value = "模型配置不可用（供应商已停用或密钥缺失）"; return }
 
         _streamingContent.value = ""; _streamingReasoning.value = ""; streamSup.start(); _reasoningDurationMs.value = null // A1-P1-3+A-4
-        var history: List<ChatMessage> = emptyList()
         try {
-            history = withContext(Dispatchers.IO) { container.contextBuilder.buildRequestMessages(conversationId, branchId = genBranchId) } // W0-01 读侧：冻结分支快照（读写统一）
+            var history = withContext(Dispatchers.IO) { container.contextBuilder.buildRequestMessages(conversationId, branchId = genBranchId) } // W0-01 读侧：冻结分支快照（读写统一）
             if (conv.mode == ConversationMode.ROLEPLAY || conv.mode == ConversationMode.CUSTOM) {
                 val characterId = runCatching {
                     JSONArray(conv.characterIdsJson).let { a -> if (a.length() > 0) a.getString(0) else null }
@@ -526,21 +538,20 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 }
                 _streamingSpeakerId.value = characterId
                 val built = withContext(Dispatchers.IO) {
-                    val b = container.roleplayPromptBuilder.buildFor(conversationId, characterId, history, presetId = conv.promptPresetId)
+                    val b = container.roleplayPromptBuilder.buildFor(
+                        conversationId, characterId, history, presetId = conv.promptPresetId,
+                        requestExtraTokens = search?.tokens ?: 0,
+                    )
                     container.roleplayPromptBuilder.recordBuild(conversationId, null, b, keepFullBody = container.appSettings.diagKeepFullPrompts)
                     b
                 }
                 history = built.messages
             }
-            // T-TOOLS：搜索注入（一次性）。
-            _searchContext.value?.let { ctx ->
-                history = listOf(ChatMessage("system", "【联网搜索结果】（用户发起的搜索注入，回答时可按需引用来源）\n$ctx")) + history
-                _searchContext.value = null
-            }
+            val messages = TurnMessages(history, search)
             // 诊断日志：记录本次实际发给模型的上下文（排查「编辑后上下文未更新」）。
             runCatching {
-                Log.i("CtxDebug", "gen conv=$conversationId branch=${conv.activeBranchId} mode=${conv.mode} histSize=${history.size}")
-                history.forEachIndexed { i, m ->
+                Log.i("CtxDebug", "gen conv=$conversationId branch=${conv.activeBranchId} mode=${conv.mode} histSize=${messages.request.size}")
+                messages.request.forEachIndexed { i, m ->
                     // E-05 修复（源码复核）：只记元数据（角色/字数），不落对话正文（隐私）
                     Log.i("CtxDebug", "  [$i] ${m.role}: ${m.content.length} chars")
                 }
@@ -606,7 +617,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 }
                 val flushJob = launch { while (isActive) { delay(800); flushPartial() } }
                 try {
-                    val result = withContext(Dispatchers.IO) { provider.stream(ChatRequest(history, modelConfigId = resolved.model, params = params)) { c, r ->
+                    val result = withContext(Dispatchers.IO) { provider.stream(ChatRequest(messages.request, modelConfigId = resolved.model, params = params)) { c, r ->
                         streamSup.accept(c, r) // T-PERF：100ms 节流刷新（A-4：机制入 StreamSupervisor）
                     }}
                     flushJob.cancelAndJoin()
@@ -623,7 +634,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                         val ttft = streamSup.ttftMs // A-4
                         val completionTokens: Int = result.usage?.completionTokens ?: TokenEstimator.estimate(content + reasoning)
                         val promptTokens: Int? = result.usage?.promptTokens
-                            ?: TokenEstimator.estimate(history.joinToString("\n") { it.content })
+                            ?: TokenEstimator.estimate(messages.request.joinToString("\n") { it.content })
                         val tps = if (durationMs > 0) completionTokens / (durationMs / 1000.0) else null
                         val meta = JSONObject().apply {
                             if (reasoning.isNotEmpty()) put("reasoning", reasoning)
@@ -671,7 +682,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                                     // E-01 修复（源码复核）：分析输入必须含本轮最终回复——旧版只传生成前 history，记忆提取漏掉最新一轮内容
                                     val r = upd.run(
                                         conversationId = conversationId,
-                                        history = history + ChatMessage("assistant", content),
+                                        history = messages.afterReply(content),
                                         characterId = postCharId,
                                         worldId = charRow?.worldId,
                                         modelConfigId = primaryConfigId,
@@ -1402,6 +1413,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         conv: ai.roleplay.domain.repo.ConversationRow,
         agent: ai.roleplay.data.db.entity.AgentEntity,
         ctx: GenerationContext,
+        search: TurnSearch?,
     ) {
         val genBranchId = ctx.branchId
         val configId = agent.modelConfigId ?: conv.modelConfigId
@@ -1443,11 +1455,12 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     presetId = conv.promptPresetId,
                     memoryScopeJson = agent.memoryScopeJson, // W0-03：记忆隔离接线
                     agentId = agent.id,
+                    requestExtraTokens = search?.tokens ?: 0,
                 )
                 container.roleplayPromptBuilder.recordBuild(conversationId, agent.id, b, keepFullBody = container.appSettings.diagKeepFullPrompts)
                 b
             }
-            val request = ChatRequest(built.messages, modelConfigId = resolved.model, params = params)
+            val request = ChatRequest(TurnMessages(built.messages, search).request, modelConfigId = resolved.model, params = params)
             val declaredTools = ai.roleplay.domain.agent.ContractToolRegistry.declaredFrom(agent.toolIdsJson)
             val gen = try {
                 withContext(Dispatchers.IO) {
@@ -1604,6 +1617,7 @@ fun ChatScreen(
     val loadError by vm.loadError.collectAsStateWithLifecycle()
     val hasOlder by vm.hasOlder.collectAsStateWithLifecycle()
     val searchContext by vm.searchContext.collectAsStateWithLifecycle()
+    val searchBlocked = searchContext != null && (mode == ConversationMode.GROUP || mode == ConversationMode.ARENA)
     val searchServices by vm.searchServices.collectAsStateWithLifecycle()
     var showSearchDialog by remember { mutableStateOf(false) }
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -1633,6 +1647,7 @@ fun ChatScreen(
     // A1-P0-4：草稿按会话保留（缓存初始化+键入即存）；rememberSaveable 兜底进程死亡
     var input by rememberSaveable { mutableStateOf(vm.getDraft()) }
     fun sendInput() {
+        if (searchBlocked) return
         val text = input
         vm.sendUserMessage(text) {
             // 只有本次发送确已入库且草稿未改变才清除，不能删掉等待 IO 期间的新输入。
@@ -1994,9 +2009,12 @@ fun ChatScreen(
                     ) {
                         Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("搜索结果将注入下一条消息", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                        Text(
+                            if (searchBlocked) "群聊和对抗不共享搜索结果，请先清除" else "仅随下一条新消息发送，不用于重试或备用模型",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f),
+                        )
                         TextButton(onClick = { viewSearchContext = true }) { Text("查看", style = MaterialTheme.typography.labelSmall) }
-                        TextButton(onClick = { vm.setSearchContext(null) }) { Text("清除", style = MaterialTheme.typography.labelSmall) }
+                        TextButton(onClick = { vm.clearSearch(ctx) }, enabled = !isGenerating) { Text("清除", style = MaterialTheme.typography.labelSmall) }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(start = RSpacing.screenH, end = RSpacing.screenH, top = RSpacing.x1, bottom = RSpacing.x2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RSpacing.x2)) {
@@ -2009,7 +2027,7 @@ fun ChatScreen(
                         keyboardActions = KeyboardActions(onSend = { if (!isGenerating && !savingAgent) sendInput() }),
                         shape = RoundedCornerShape(RRadii.input), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outline, focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), unfocusedContainerColor = MaterialTheme.colorScheme.background, focusedContainerColor = MaterialTheme.colorScheme.background))
                     if (isGenerating) { FilledIconButton(onClick = { vm.stopGeneration() }, modifier = Modifier.size(44.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = Color.White)) { Icon(Icons.Filled.Stop, contentDescription = "停止") } }
-                    else { FilledIconButton(onClick = { sendInput() }, enabled = input.isNotBlank() && !savingAgent, modifier = Modifier.size(44.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) { Icon(Icons.Filled.Send, contentDescription = "发送") } }
+                    else { FilledIconButton(onClick = { sendInput() }, enabled = input.isNotBlank() && !savingAgent && !searchBlocked, modifier = Modifier.size(44.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) { Icon(Icons.Filled.Send, contentDescription = "发送") } }
                 }
             } }
         }
@@ -2195,7 +2213,7 @@ fun ChatScreen(
             conversationId = conversationId, // AR-28：tool_run 会话归属（原 null=删除会话不覆盖，审计闭环缺口）
             onDismiss = { showSearchDialog = false },
             onInjected = { text ->
-                vm.setSearchContext(text)
+                vm.stageSearch(text)
                 showSearchDialog = false
             },
         )
@@ -2204,8 +2222,13 @@ fun ChatScreen(
         if (show) {
             AlertDialog(
                 onDismissRequest = { viewSearchContext = false },
-                title = { Text("待注入的搜索结果") },
-                text = { Text(searchContext.orEmpty(), style = MaterialTheme.typography.bodySmall) },
+                title = { Text("手动搜索结果") },
+                text = {
+                    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                        Text("仅用于下一条新消息的生成。消息保存后即移除，停止、失败也不复用。编辑重发、继续、重生成和重试均不携带。")
+                        Text(searchContext?.text.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                    }
+                },
                 confirmButton = { TextButton(onClick = { viewSearchContext = false }) { Text("关闭") } },
             )
         }
@@ -2582,7 +2605,9 @@ private fun SearchInjectDialog(
                                     val text = outcome.results.mapIndexed { i, r ->
                                         "${i + 1}. ${r.title}\n   ${r.url}\n   ${r.snippet}"
                                     }.joinToString("\n")
-                                    onInjected(text)
+                                    if (text.length > MAX_SEARCH_CHARS) {
+                                        error = "搜索结果超过 $MAX_SEARCH_CHARS 字符，未加入消息。请缩小搜索范围。"
+                                    } else onInjected(text)
                                 }
                             }
                             is SearchOutcome.Failure -> error = outcome.message

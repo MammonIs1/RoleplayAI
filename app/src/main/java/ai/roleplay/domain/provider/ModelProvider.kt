@@ -14,6 +14,10 @@ data class ChatMessage(
     val toolName: String? = null,
     /** W2：assistant tool_calls 协议序列化（[{id,type,function.{name,arguments}}] 数组 JSON；置于 tool 结果消息之前）。 */
     val toolCallsJson: String? = null,
+    /** 仅本地定位，经过 PromptEngine 裁剪/预设改写仍能确认是本次提交的版本；不序列化到协议。 */
+    val sourceVersionId: String? = null,
+    /** 仅限当前模型轮的临时资料，不进入诊断正文预览或回合后自动提取。 */
+    val requestOnly: Boolean = false,
 )
 
 /** 统一请求。modelConfigId 决定实际路由（见 docs/providers.md 路由规则）。 */

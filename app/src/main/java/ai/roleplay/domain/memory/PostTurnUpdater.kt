@@ -62,7 +62,6 @@ class PostTurnUpdater(
         val wantMemories = settings.memoryAutoExtract
         val wantRel = settings.autoUpdateRelationship
         val wantStates = settings.autoUpdateWorldState && worldId != null
-        val transcript = history.takeLast(10).joinToString("\n") { "${it.role}: ${it.content}" }
         val existingMemories = memoryDao.forConversation(conversationId)
             .filter { it.factClass != "expired" }
             .take(30)
@@ -83,15 +82,9 @@ class PostTurnUpdater(
             if (!wantRel) append("\n本次不要提取 relationships（给空数组）。")
             if (!wantStates) append("\n本次不要提取 states（给空数组）。")
         }
-        val user = "角色：$charName\n\n已知记忆：\n$existingMemories\n\n已知世界状态：\n$stateLines\n\n最近对话：\n$transcript"
+        val context = "角色：$charName\n\n已知记忆：\n$existingMemories\n\n已知世界状态：\n$stateLines"
         val raw = try {
-            provider.generate(
-                ChatRequest(
-                    listOf(ChatMessage("system", system), ChatMessage("user", user)),
-                    modelConfigId = resolved.model,
-                    params = mapOf("max_tokens" to 700L, "temperature" to 0.1),
-                ),
-            )
+            provider.generate(extractionRequest(resolved.model, system, context, history))
         } catch (e: Exception) {
             return Result(true, error = e.message ?: e.javaClass.simpleName)
         }
@@ -248,6 +241,17 @@ class PostTurnUpdater(
     }
 
     companion object {
+        /** 上游传原始历史和最终回答；若误传临时请求，宁漏该条也不把外部资料旁发给提取模型。 */
+        internal fun extractionRequest(model: String, system: String, context: String, history: List<ChatMessage>): ChatRequest {
+            val transcript = history.asReversed().asSequence().filterNot { it.requestOnly }.take(10).toList()
+                .asReversed().joinToString("\n") { "${it.role}: ${it.content}" }
+            return ChatRequest(
+                listOf(ChatMessage("system", system), ChatMessage("user", "$context\n\n最近对话：\n$transcript")),
+                modelConfigId = model,
+                params = mapOf("max_tokens" to 700L, "temperature" to 0.1),
+            )
+        }
+
         /** 从模型输出中提取第一个平衡的 JSON 对象（容忍 markdown 代码块与前后说明文字）。 */
         fun extractJsonObject(raw: String): JSONObject? {
             val cleaned = raw.trim().removePrefix("```json").removePrefix("```").trim()

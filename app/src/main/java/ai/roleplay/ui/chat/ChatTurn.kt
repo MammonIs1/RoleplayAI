@@ -38,13 +38,18 @@ internal fun routeGeneration(ctx: GenerationContext, lookup: (String) -> AgentEn
 internal fun GenerationRoute.allowsTitle(ctx: GenerationContext): Boolean =
     ctx.modelConfigId != null && (this !is GenerationRoute.Bound || agent.modelConfigId == null || agent.modelConfigId == ctx.modelConfigId)
 
-internal class LocalSendFailure(cause: Exception) : Exception("消息未保存，请检查内容后重新发送。", cause)
+internal class LocalSendFailure(
+    cause: Exception? = null,
+    message: String = "消息未保存，请检查内容后重新发送。",
+) : Exception(message, cause)
 
 /** 只保护本地事务及其回执。停止不能撤销已接受的发送，也不能在回执后继续启动网络。 */
 internal suspend fun <T> acceptLocalSend(onStored: () -> Unit, write: suspend () -> T): T {
     val result = withContext(NonCancellable) {
         val saved = try {
             write()
+        } catch (e: LocalSendFailure) {
+            throw e
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {

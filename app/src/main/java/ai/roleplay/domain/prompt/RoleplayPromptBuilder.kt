@@ -51,6 +51,7 @@ class RoleplayPromptBuilder(
         presetId: String? = null,
         memoryScopeJson: String? = null,
         agentId: String? = null, // W0-03： Acting agent（群聊轮次）——记忆隔离与 ownerOnly 过滤主体
+        requestExtraTokens: Int = 0, // 仅预留临时请求资料的预算；不让资料触发世界书、知识检索或诊断留存。
     ): PromptEngine.BuildResult {
         val ch = characterId?.let { characterDao.get(it) }
         val fields = characterId?.let { characterDao.fieldsOf(it) } ?: emptyList()
@@ -123,6 +124,7 @@ class RoleplayPromptBuilder(
                 userInstruction = oldGlobalText.ifBlank { null },
                 presetModules = presetModules,
                 fixedExtraTokens = ai.roleplay.core.token.TokenEstimator.estimate(noteContent),
+                requestExtraTokens = requestExtraTokens,
             ),
             budgetTokens = budgetTokens,
         )
