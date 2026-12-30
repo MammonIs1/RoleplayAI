@@ -3,6 +3,8 @@
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
 > 最后更新：2026-12-29 19:44（新主代理接管轮：N-4-2 入档 6d85190+556 测基线；新目标 goal-b00c2944 Round 1）
 >
+> **🔄 AR-28 审计闭环轮（2026-12-30 08:53-09:12，goal-b00c2944 Round 11 续）**：tool_runs 线程安全化+会话归属（**104b9ba，600 测全绿**）——根因=ToolRunRecorder 同步 DAO+runCatching 在主线程被吞（与 AR-2 同族静默缺口）；修复=全 suspend+内部 IO（类型级线程安全）+cancelled NonCancellable+对话框补 conversationId。**设备仍离线——设备线（AR-27d 等）持续阻塞待用户装机**。候选包 roleplayai-debug-20261230-091114.apk（md5 41dfab14…e3e）。**下一步=AR-29 渲染边角**（SECTION 60 行 JSX 降级/form complete 误判/重生成 scope 复用）或设备线解锁。
+>
 > **🔄 AR-26 控件身份修订轮（2026-12-30 08:45-08:53，goal-b00c2944 Round 11 续）**：N-5A 重开落地（GPT-6.3 Astra 03④，Astra 建议采纳）——**AR-26 ✅**（bba4425，**600 测全绿**）：MessageScope alias→canonicalKey 映射（幂等注册+初值兜底+歧义禁用+表达式解析，`{temp}` 与 `<input id="temp">` 读写闭环恢复，9.12 #4）+controlInitial 统一派生+NativeJsxBlock 渲染前遍历注册（#each 内 id 控件=歧义禁用 interim）+specs/06 §7 修订+测试 ×5。**残余**：嵌套 #each 层级路径（AR-26②，待身份层）。候选包 roleplayai-debug-20261230-085250.apk（md5 afd23555…3d70a）。**设备离线——设备线（AR-27d 等）阻塞待用户**。下一步=AR-28（tool_runs IO 审计闭环）/AR-29（渲染边角）。
 >
 > **🔄 AR-27 W2 入口解绑轮（2026-12-30 08:20-08:45，goal-b00c2944 Round 11 续）**：specs/07 四期——**27a 工具契约 ✅**（326122a：ContractToolRegistry 声明集过滤+执行拒绝，×3 测试）→**27b 会话级绑定 ✅**（181bf2a：settingsJson.agentId 零迁移+面板选择器，×3 测试）→**27c 单 Agent 轮 ✅**（eb8cb83：runSingleAgentRound 复用 runAgentRound 范式——契约工具+AGENT 发言+W0-01 同源分支+停止桥+统计+TIMEOUT 诚实终态；autoGenerate 钩子 CHAT+绑定；VM 胶合=设备验证）→**27d 空库通路真机验证 ⏳ 待装机**。**595 测全绿**；候选包 roleplayai-debug-20261230-084450.apk（md5 66ceba5a…3d70a）。**空库通路解锁**：设置→智能体新建（开 web_search）→会话设置→绑定→普通会话搜索工具循环可用（Bing 兜底零配置）。下一步=AR-26（N-5A-2b 控件 id alias 设计批，Astra④「N-5A 重开」）+AR-28（tool_runs IO 审计闭环）+设备线。
