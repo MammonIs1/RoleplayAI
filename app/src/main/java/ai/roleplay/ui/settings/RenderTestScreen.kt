@@ -545,5 +545,12 @@ https://developer.android.com/jetpack/compose
             appendLine("{/each}</row>{/each}</card><button submit/></form>")
             append("<badge>后续组件正常显示</badge>")
         })
+        add("组件 · 表达式预算与短路" to buildString {
+            appendLine("<badge>{${(1..100).joinToString("+")}} · {true || missing ? '正常' : '异常'}</badge>")
+            append("<form><input name=\"demo\"/><text>{'甲'")
+            repeat(361) { append("+1") } // 最终不足 400 字，累计中间拼接先达到保护限额
+            appendLine("}</text><button submit/></form>")
+            append("<badge>后续组件正常显示</badge>")
+        })
     }
 }

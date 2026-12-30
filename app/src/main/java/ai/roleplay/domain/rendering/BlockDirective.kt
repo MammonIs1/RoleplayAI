@@ -74,7 +74,7 @@ object BlockDirective {
      *  → 仍 null，安全；带花括号旧形态（既有单测）行为不变。 */
     internal fun directiveKind(raw: String): String? {
         val t = raw.trim()
-        val body = t.removePrefix("{").removeSuffix("}").trimStart()
+        val body = t.removeSurrounding("{", "}").trimStart()
         return when {
             body.startsWith("#if") -> "#if"
             body.startsWith(":else if") -> ":else if"
@@ -89,7 +89,7 @@ object BlockDirective {
     /** 指令参数提取："{#if x}" + "#if" → "x"；"{:else}" + ":else" → ""（→ null=else 语义）。 */
     private fun extractDirectiveArg(raw: String, keyword: String): String {
         val t = raw.trim()
-        val body = t.removePrefix("{").removeSuffix("}").trim()
+        val body = t.removeSurrounding("{", "}").trim()
         return body.removePrefix(keyword).trim()
     }
 
@@ -132,6 +132,7 @@ object BlockDirective {
         val rootOut = mutableListOf<RenderPart>()
         val rootBuf = mutableListOf<ContentNode>()
         val stack = ArrayDeque<Frame>()
+        fun parse(raw: String) = if (strict) parseForRender(raw) else parseExpression(raw)
 
         // 帧累积器访问（声明先于使用——Kotlin 局部函数顺序作用域）
         fun Frame.outOrNull(): MutableList<RenderPart>? = when (this) {
@@ -163,6 +164,8 @@ object BlockDirective {
         }
 
         for (node in roots) {
+            // 在识别指令、trim、去花括号和提取参数之前检查；不能靠大量空白绕过原文上限。
+            if (strict && node is ContentNode.Expr) checkExpressionSource(node.raw)
             val kind = if (node is ContentNode.Expr) directiveKind(node.raw) else null
             if (strict && node is ContentNode.Expr && kind != null) {
                 // 前缀匹配仅供识别疑似指令，不能把 :elsewhere 或 /iffy 当合法边界。
@@ -211,7 +214,7 @@ object BlockDirective {
                             f.branches.map { b ->
                                 RenderPart.Branch(
                                     b.condRaw,
-                                    b.condRaw?.let { parseExpression(it) },
+                                    b.condRaw?.let { parse(it) },
                                     b.parts(),
                                 )
                             },
@@ -224,7 +227,7 @@ object BlockDirective {
                 "#each" -> {
                     flush()
                     val raw = (node as ContentNode.Expr).raw
-                    val body = raw.trim().removePrefix("{").removeSuffix("}").trim()
+                    val body = raw.trim().removeSurrounding("{", "}").trim()
                     val clause = parseEachClause(body.removePrefix("#each").trim())
                     if (clause == null) {
                         curBuf() += orphanLit(node) // 非法子句 → 字面
@@ -238,7 +241,7 @@ object BlockDirective {
                     if (f != null && f is Frame.Each) {
                         flush()
                         stack.removeLast()
-                        val itemsExpr = parseExpression(f.itemsRaw)
+                        val itemsExpr = parse(f.itemsRaw)
                         curOut() += if (itemsExpr == null) {
                             RenderPart.Degraded(f.rawText, f.parts()) // items 解析失败（确定性）→ 直接降级
                         } else {
@@ -275,16 +278,17 @@ object BlockDirective {
         branches: List<RenderPart.Branch>,
         scope: ExprEvalScope,
         visit: () -> Unit = {},
+        evaluate: (ExprNode, ExprEvalScope) -> EvalOutcome = ::evaluateExpression,
     ): IfResolution {
         var elseIndex = -1
         for ((i, b) in branches.withIndex()) {
             visit()
             if (b.condRaw == null) { elseIndex = i; continue } // :else 分支
             val cond = b.cond
-            if (cond == null) return IfResolution.Degrade("条件解析失败：${b.condRaw}")
-            when (val outcome = evaluateExpression(cond, scope)) {
+            if (cond == null) return IfResolution.Degrade("条件解析失败")
+            when (val outcome = evaluate(cond, scope)) {
                 is EvalOutcome.Err -> return IfResolution.Degrade(outcome.reason)
-                is EvalOutcome.Ok -> if (truthyOf(outcome.value)) return IfResolution.Selected(i)
+                is EvalOutcome.Ok -> if (truthy(outcome.value)) return IfResolution.Selected(i)
             }
         }
         return if (elseIndex >= 0) IfResolution.Selected(elseIndex) else IfResolution.None
@@ -300,30 +304,28 @@ object BlockDirective {
         itemsExpr: ExprNode,
         scope: ExprEvalScope,
         budget: EachBudget = EachBudget(RenderBudgets.maxEachTotal),
+        evaluate: (ExprNode, ExprEvalScope) -> EvalOutcome = ::evaluateExpression,
     ): EachResolution {
-        // 先读长度，再整批预留；拒绝的集合连第一个元素也不取。不要先 toList/遍历。
-        fun take(size: Int, get: (Int) -> Any?): EachResolution = when {
+        // 字面量已知大小，先验再求值；外部列表及间接结果仍按实际长度检查后整批预留。
+        fun excess(size: Int): EachResolution.Limit? = when {
             size > RenderBudgets.maxEachItems -> EachResolution.Limit("单次循环超过 ${RenderBudgets.maxEachItems} 项")
-            !budget.tryConsume(size) -> EachResolution.Limit("本条消息循环累计超过 ${budget.maxTotal} 项")
-            else -> EachResolution.Items(List(size, get))
+            !budget.canConsume(size) -> EachResolution.Limit("本条消息循环累计超过 ${budget.maxTotal} 项")
+            else -> null
         }
-        return when (val outcome = evaluateExpression(itemsExpr, scope)) {
+        fun take(size: Int, get: (Int) -> Any?): EachResolution {
+            excess(size)?.let { return it }
+            check(budget.tryConsume(size)) // 同步、单快照，检查和预留之间没有作用域调用
+            return EachResolution.Items(List(size, get))
+        }
+        if (itemsExpr is ExprNode.ArrayLit) excess(itemsExpr.items.size)?.let { return it }
+        return when (val outcome = evaluate(itemsExpr, scope)) {
             is EvalOutcome.Err -> EachResolution.Degrade(outcome.reason)
             is EvalOutcome.Ok -> when (val v = outcome.value) {
                 is org.json.JSONArray -> take(v.length(), v::opt)
                 is List<*> -> take(v.size, v::get)
                 null -> EachResolution.Degrade("items 为 null（无数据）")
-                else -> EachResolution.Degrade("items 非数组（${v.javaClass.simpleName}）")
+                else -> EachResolution.Degrade("items 非数组")
             }
         }
-    }
-
-    /** truthy 语义复用求值器纪律（falsy=false/0/""/null）。 */
-    private fun truthyOf(v: Any?): Boolean = when (v) {
-        null -> false
-        is Boolean -> v
-        is Number -> v.toDouble() != 0.0
-        is String -> v.isNotEmpty()
-        else -> true
     }
 }

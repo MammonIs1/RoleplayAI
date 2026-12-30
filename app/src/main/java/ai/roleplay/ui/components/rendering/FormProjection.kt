@@ -4,7 +4,9 @@ import ai.roleplay.domain.rendering.BlockDirective
 import ai.roleplay.domain.rendering.ComponentNode
 import ai.roleplay.domain.rendering.ContentNode
 import ai.roleplay.domain.rendering.ExpandedNode
+import ai.roleplay.domain.rendering.ExpressionSession
 import ai.roleplay.domain.rendering.JsxAttrValue
+import ai.roleplay.domain.rendering.JsxLimit
 import ai.roleplay.domain.rendering.fmt
 import ai.roleplay.domain.rendering.isTrueAttr
 import ai.roleplay.domain.rendering.segmentOptions
@@ -98,6 +100,7 @@ internal fun collectFormValues(
     if (scope == null) return FormProjection.Blocked("此处为只读预览。")
     if (eachInstance >= 0) return FormProjection.Blocked("循环内的表单暂不支持回填。")
     val out = linkedMapOf<String, Any?>()
+    val expressions = ExpressionSession()
     fun walk(nodes: List<ContentNode>, visible: Boolean): String? {
         for (content in nodes) {
             if (content is ContentNode.Expr && BlockDirective.directiveKind(content.raw) != null) {
@@ -121,9 +124,10 @@ internal fun collectFormValues(
             val value = when (node.tag) {
                 "slider" -> sliderSpec(node)?.displayed(raw)?.toDouble() ?: return "滑块范围或步长无效。"
                 "segmented-control" -> {
-                    val options = segmentOptions(node, scope) ?: return "选项无法解析。"
+                    val options = expressions.segmentOptions(node, scope) ?: return "选项无法解析。"
                     if (raw == null) return "请先选择一项。"
-                    options.firstOrNull { fmt(it.second) == fmt(raw) }?.second ?: return "请重新选择有效选项。"
+                    val keyText = fmt(raw) ?: return "请重新选择有效选项。"
+                    options.firstOrNull { fmt(it.second) == keyText }?.second ?: return "请重新选择有效选项。"
                 }
                 else -> raw
             }
@@ -134,7 +138,11 @@ internal fun collectFormValues(
         }
         return null
     }
-    walk(form.children, true)?.let { return FormProjection.Blocked(it) }
+    try {
+        walk(form.children, true)?.let { return FormProjection.Blocked(it) }
+    } catch (_: JsxLimit) {
+        return FormProjection.Blocked("选项超过计算限制，不回填。")
+    }
     if (out.isEmpty()) return FormProjection.Blocked("没有可以回填的字段。")
     return FormProjection.Ready(out)
 }

@@ -38,9 +38,19 @@ object RenderBudgets {
     /** 嵌套空循环与空分支也可能产生大量求值而没有任何输出。 */
     var maxDirectiveVisits: Int = 4000
 
-    // 表达式预算（AR-18 已落地）：token 上限 1024（parseExpression）+ AST 深度 64（unary/ternary）——
-    // 求值步骤燃料（Astra ⑤「求值步骤 10000」）登记后续：现有 token/深度上限已隐式界定 AST 规模
-    // （1024 token ≈ ≤500 节点，求值步数 ≤ 数千），显式燃料计数器需穿透 ev/binary 核心（侵入大、边际价值低）。
+    // AR-15c：语法栈、路径、字面量是硬限制，不随可调的展示额度扩大。
+    const val maxExprSource = 8192
+    const val maxExprTokens = 1024
+    const val maxExprDepth = 64
+    const val maxPathSegments = 32
+    const val maxPathIndex = 4095
+    const val maxLiteralEntries = 320 // 100 个 {label,value} 对象连数组项共 300，仍在词元上限内
+
+    /** 每份消息计划共用；单独求值及单次表单复核也各自有界。文字含读取与中间拼接。 */
+    const val maxEvalSteps = 10_000
+    const val maxEvalChars = 512 * 1024
+    const val maxScalarChars = 64 * 1024
+    const val maxOptionItems = 100
 }
 
 /** 仅供一次同步展开调用；不交给 Compose 子树消费，重组、回收与版本之间均不共享。 */
@@ -48,9 +58,11 @@ class EachBudget(val maxTotal: Int) {
     var used: Int = 0
         private set
 
+    internal fun canConsume(n: Int) = n >= 0 && used <= maxTotal && n <= maxTotal - used
+
     /** 尝试消费 n 个展开额度；超限返回 false（调用方诚实降级，不静默截断/不展开巨型列表）。 */
     fun tryConsume(n: Int): Boolean {
-        if (n < 0 || used > maxTotal || n > maxTotal - used) return false
+        if (!canConsume(n)) return false
         used += n
         return true
     }

@@ -36,6 +36,7 @@ internal fun expandJsx(
 
 private class Expansion {
     private val iterations = EachBudget(RenderBudgets.maxEachTotal)
+    private val expressions = ExpressionSession()
     private var visits = RenderBudgets.maxDirectiveVisits
     private var remainingNodes = RenderBudgets.maxExpandedNodesTotal
     private var remainingChars = RenderBudgets.maxExpandedCharsTotal
@@ -85,10 +86,10 @@ private class Expansion {
                         ExpandedNode.Text(node.raw, markdown = true)
                     }
                     is ContentNode.Expr -> {
-                        val result = parseExpression(node.raw)?.let { evaluateExpression(it, scope) }
-                        val scalar = (result as? EvalOutcome.Ok)?.let { displayScalar(it.value) }
+                        val result = expressions.compile(node.raw)?.let { expressions.evaluate(it, scope) }
+                        val scalar = (result as? EvalOutcome.Ok)?.let { fmt(it.value) }
+                        chargeChars(scalar?.length ?: (node.raw.length + 2))
                         val value = scalar ?: "{${node.raw}}"
-                        chargeChars(value.length)
                         // 表达式结果即使形似 Markdown 也只能进入 Text，不得变成链接或图片。
                         ExpandedNode.Text(value, markdown = false, literal = scalar == null)
                     }
@@ -96,7 +97,7 @@ private class Expansion {
                 })
             }
             is RenderPart.Degraded -> throw JsxLimit("条件或循环指令未闭合或无法解析")
-            is RenderPart.IfBlock -> when (val r = BlockDirective.resolveIf(part.branches, scope, ::visit)) {
+            is RenderPart.IfBlock -> when (val r = BlockDirective.resolveIf(part.branches, scope, ::visit, expressions::evaluate)) {
                 BlockDirective.IfResolution.None -> Unit
                 is BlockDirective.IfResolution.Selected ->
                     appendParts(block, part.branches[r.branchIndex].parts, scope, instance, true)
@@ -104,7 +105,7 @@ private class Expansion {
             }
             is RenderPart.EachBlock -> {
                 visit()
-                when (val r = BlockDirective.resolveEach(part.itemsExpr, scope, iterations)) {
+                when (val r = BlockDirective.resolveEach(part.itemsExpr, scope, iterations, expressions::evaluate)) {
                     is BlockDirective.EachResolution.Limit -> throw JsxLimit(r.reason)
                     is BlockDirective.EachResolution.Degrade -> throw JsxLimit("循环数据不可用，保留原文")
                     is BlockDirective.EachResolution.Items -> r.items.forEachIndexed { i, item ->
@@ -134,7 +135,7 @@ private class Expansion {
             fun span(key: String) = (parseIntAttr(node.attrs[key]) ?: 1).coerceIn(1, JsxTableGridModel.MAX_SPAN)
             chargeNodes(span("rowSpan") * span("colSpan") - 1)
         }
-        val options = if (node.tag == "segmented-control") segmentOptions(node, scope) else null
+        val options = if (node.tag == "segmented-control") expressions.segmentOptions(node, scope) else null
         if (options != null) {
             chargeNodes(options.size)
             options.forEach { (label, value) ->
@@ -174,30 +175,35 @@ private class Expansion {
     }
 }
 
-/** 不在预算前递归 stringify 任意集合。集合可供 each、路径和选项使用，不直接插值。 */
-private fun displayScalar(value: Any?): String? = when (value) {
-    null, is String, is Number, is Boolean -> fmt(value)
-    else -> null
-}
-
 /** 选项渲染和回填共用同一解释。静态 JSON 与表达式均只走本地受限表达式解析器。 */
-internal fun segmentOptions(node: ComponentNode, scope: ExprEvalScope): List<Pair<String, Any>>? {
+internal fun ExpressionSession.segmentOptions(node: ComponentNode, scope: ExprEvalScope): List<Pair<String, Any>>? {
     val raw = when (val attr = node.attrs["options"]) {
         is JsxAttrValue.Expr -> attr.raw
         is JsxAttrValue.Static -> attr.text
         else -> return null
     }
-    val expression = parseExpression(raw) ?: return null
-    val result = evaluateExpression(expression, scope) as? EvalOutcome.Ok ?: return null
+    val expression = compile(raw) ?: return null
+    if (expression is ExprNode.ArrayLit && expression.items.size > RenderBudgets.maxOptionItems) {
+        throw JsxLimit("表达式选项过多")
+    }
+    val result = evaluate(expression, scope) as? EvalOutcome.Ok ?: return null
     val items = result.value as? List<*> ?: return null
-    if (items.isEmpty() || items.size > 100) return null
+    val size = items.size
+    if (size <= 0) return null
+    if (size > RenderBudgets.maxOptionItems) throw JsxLimit("表达式选项过多")
+    chargeSteps(size)
     val seen = mutableSetOf<String>()
-    return items.map { item ->
+    fun scalar(value: Any): String? {
+        if (value is String) chargeChars(value.length) // 在散列、判空与去重比较前检查
+        return fmt(value)
+    }
+    return List(size) { index ->
+        val item = items[index]
         val value = if (item is Map<*, *>) item["value"] else item
-        if (value !is String && value !is Boolean && (value !is Number || !value.toDouble().isFinite())) return null
-        if (!seen.add(fmt(value))) return null
-        val label = (item as? Map<*, *>)?.get("label")?.let { displayScalar(it) ?: return null }
-            ?.takeIf { it.isNotBlank() } ?: fmt(value)
+        val key = scalar(value ?: return null) ?: return null
+        if (!seen.add(key)) return null
+        val label = (item as? Map<*, *>)?.get("label")?.let { scalar(it) ?: return null }
+            ?.takeIf { it.isNotBlank() } ?: key
         if (label.isBlank()) return null
         label to value
     }

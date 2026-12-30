@@ -904,7 +904,8 @@ private fun renderSegmented(source: String, c: ComponentNode, entries: List<Pair
     }
     val initial = controlInitial(c)
     val currentVal = scope?.current(key, initial) ?: initial
-    val selectedIdx = if (currentVal == null) -1 else entries.indexOfFirst { fmt(it.second) == fmt(currentVal) }
+    val currentKey = currentVal?.let(::fmt)
+    val selectedIdx = if (currentKey == null) -1 else entries.indexOfFirst { fmt(it.second) == currentKey }
     val disabled = controlDisabled(c, scope)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         entries.forEachIndexed { i, (label, value) ->
@@ -958,7 +959,7 @@ private fun renderSlider(source: String, c: ComponentNode) {
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            fmt(clamped.toDouble()),
+            fmt(clamped.toDouble()).orEmpty(),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
