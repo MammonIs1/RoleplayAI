@@ -310,6 +310,21 @@ object RenderSamples {
 后续段落
 """.trimIndent())
 
+        add("表格 · 原文回退与未闭合标记" to buildString {
+            appendLine("| 标记 | 数据 |")
+            appendLine("|---|---:|")
+            appendLine("| 未闭合 * | [1,2] |")
+            appendLine()
+            appendLine("|列".repeat(16) + "|")
+            appendLine("|---".repeat(16) + "|")
+            repeat(32) { appendLine("| 第 ${it + 1} 行 |") }
+            appendLine()
+            appendLine("下表应正常显示。")
+            appendLine("甲 | 乙")
+            appendLine("--- | ---")
+            append("A \\| B | **完成**")
+        })
+
         add("代码 · 多语言" to """
 ```kotlin
 fun greet(name: String): String {

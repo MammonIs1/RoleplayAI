@@ -49,38 +49,6 @@ data class ParsedTable(
     val rows: List<List<String>>,
 )
 
-/** 解析表格 markdown；非合法 GFM 表（缺分隔行等）返回 null（调用方降级纯文本）。 */
-fun parseMarkdownTable(text: String): ParsedTable? = runCatching {
-    val lines = text.lines().filter { it.contains("|") && it.isNotBlank() }
-    if (lines.size < 2) return null
-    fun cells(line: String): List<String> {
-        var s = line.trim()
-        if (s.startsWith("|")) s = s.substring(1)
-        if (s.endsWith("|") && !s.endsWith("\\|")) s = s.substring(0, s.length - 1)
-        return s.split(Regex("(?<!\\\\)\\|")).map { it.replace("\\|", "|").trim() }
-    }
-    val header = cells(lines[0])
-    val sep = cells(lines[1])
-    if (sep.isEmpty() || sep.any { !it.matches(Regex(":?-{1,}:?")) }) return null
-    val aligns = sep.map { c ->
-        when {
-            c.startsWith(":") && c.endsWith(":") -> TextAlign.Center
-            c.endsWith(":") -> TextAlign.Right
-            else -> TextAlign.Start
-        }
-    }
-    val rows = lines.drop(2).map { line ->
-        val cs = cells(line)
-        // 列数对齐：缺列补空，多列截断
-        when {
-            cs.size < header.size -> cs + List(header.size - cs.size) { "" }
-            cs.size > header.size -> cs.take(header.size)
-            else -> cs
-        }
-    }
-    ParsedTable(header, aligns, rows)
-}.getOrNull()
-
 /**
  * 表格渲染（用户排版规范 2026-12-27，docs/research/11-table-typography-spec.md）：
  * - 列宽内容感知（英文单词 ≤15 字母 word-safe；总宽超出 → 横向滚动不压缩列）；
@@ -123,9 +91,17 @@ fun MarkdownTable(table: ParsedTable, modifier: Modifier = Modifier) {
             .combinedClickable(
                 onClick = {},
                 onLongClick = {
-                    val bmp = renderTableToBitmap(table, density.density)
-                    val path = LocalSaver.savePng(context, "table-${LocalSaver.stamp()}.png", bmp)
-                    LocalSaver.toast(context, if (path != null) "表格已保存：$path" else "表格保存失败")
+                    val bmp = renderTableToBitmap(table, density.density, style)
+                    if (bmp == null) {
+                        LocalSaver.toast(context, "图片尺寸过大或内存不足，未保存。请拆分表格后重试。")
+                    } else {
+                        val path = try {
+                            LocalSaver.savePng(context, "table-${LocalSaver.stamp()}.png", bmp)
+                        } finally {
+                            bmp.recycle()
+                        }
+                        LocalSaver.toast(context, if (path != null) "表格已保存：$path" else "表格保存失败")
+                    }
                 },
             ),
     ) {
@@ -149,8 +125,7 @@ fun MarkdownTable(table: ParsedTable, modifier: Modifier = Modifier) {
             }
         }
         val total = widths.sum()
-        // AR-19：全空表格 total=0 → weight(w/total)=0/0=NaN 或 x/0=Infinity 布局风险（render-reviewer 确证）；
-        // 空表回落等分（每列权重 1，有限值）
+        // AR-19 防御：当前引擎已设置最小列宽；若未来总宽为零，回落等分。
         val colWeight: (Float) -> Float = { w -> if (total <= 0f) 1f else w / total }
         val scrollable = total > maxWidthPx
         val bodyVAlign = when (style.vAlign) {

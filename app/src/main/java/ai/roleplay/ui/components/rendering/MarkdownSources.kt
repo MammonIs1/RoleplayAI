@@ -9,26 +9,30 @@ import java.net.URI
 
 internal data class BodyRefs(val ids: List<String> = emptyList(), val notice: String? = null)
 
+/** 从 GFM 输入剔除整个只读区域；只过滤解析结果仍可能让里面的链接定义影响相邻正文。 */
+internal val FoldParser.Segment.sourceMarkdown: String
+    get() = if (kind == FoldParser.Kind.JSX || table is TableBlock.Limited) "" else rawText
+
 /**
  * 不替换正文，不让预取正则、工具轨迹或“最近一批搜索”决定哪些来源被引用。
  * JetBrains GFM 把独立的 [ref:id] 解析为 SHORT_REFERENCE_LINK，相邻两个可能合为 FULL。
  * 只认这两种节点的完整字面拼写；真正的 Markdown 链接、代码、图片和 JSX 均不参与。
  */
 internal fun bodyReferences(segments: List<FoldParser.Segment>): BodyRefs {
-    if (segments.sumOf { it.rawText.length.toLong() + 1 } > 65_537L) {
+    if (segments.sumOf { it.sourceMarkdown.length.toLong() + 1 } > 65_537L) {
         return BodyRefs(notice = "正文过长，未生成来源卡；请查看原文引用。")
     }
     // 保留 GFM 自己的围栏、引用块、列表等上下文。整块 JSX 的属性与子树由原生组件处理。
-    val text = segments.joinToString("\n") { if (it.kind == FoldParser.Kind.JSX) "" else it.rawText }
+    val text = segments.joinToString("\n") { it.sourceMarkdown }
     if ("[ref:" !in text) return BodyRefs()
     val blocked = BooleanArray(text.length)
     var start = 0
     for (s in segments) {
-        if (s.kind == FoldParser.Kind.JSX) { start++; continue }
+        val length = s.sourceMarkdown.length
         if (s.kind == FoldParser.Kind.FENCE || s.kind == FoldParser.Kind.CHART ||
             s.kind == FoldParser.Kind.FILE || s.kind == FoldParser.Kind.LINK
-        ) blocked.fill(true, start, start + s.rawText.length)
-        start += s.rawText.length + 1
+        ) blocked.fill(true, start, start + length)
+        start += length + 1
     }
     val root = try {
         MarkdownParser(GFMFlavourDescriptor()).buildMarkdownTreeFromString(text)

@@ -210,10 +210,17 @@ private fun FoldContent(
         segments.forEach { seg ->
             // 表格不走 mikepenz（0.27.0 无表格渲染组件，真机诊断确认逐格纯文本）：自研 MarkdownTable
             if (seg.kind == FoldParser.Kind.TABLE) {
-                val table = remember(seg.id, seg.rawText) { parseMarkdownTable(seg.rawText) }
-                if (table == null) {
-                    textRun.add(seg) // 非法表格：降级纯文本
-                    return@forEach
+                val table = when (val block = checkNotNull(seg.table)) {
+                    TableBlock.Invalid -> {
+                        textRun.add(seg)
+                        return@forEach
+                    }
+                    is TableBlock.Limited -> {
+                        flushTextRun()
+                        ComponentSource(block.pages, block.notice)
+                        return@forEach
+                    }
+                    is TableBlock.Ready -> block.table
                 }
                 flushTextRun()
                 if (!seg.autoCollapse) {

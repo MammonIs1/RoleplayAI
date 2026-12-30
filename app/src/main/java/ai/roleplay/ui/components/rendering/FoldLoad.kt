@@ -59,12 +59,14 @@ internal class FoldLoad(private val content: String, private val seed: String, p
             try {
                 val segments = parse(content, seed, maxCodeLines, checkpoint)
                 val literals = mutableMapOf<JsxBlock.Literal, SourcePages>()
+                var mayHaveRefs = false
                 for (segment in segments) {
                     checkpoint()
+                    if (!mayHaveRefs && "[ref:" in segment.sourceMarkdown) mayHaveRefs = true
                     val literal = segment.jsx as? JsxBlock.Literal ?: continue
                     literals[literal] = SourcePages(segment.rawText, checkpoint)
                 }
-                FoldPage.Ready(segments, literals, "[ref:" in content)
+                FoldPage.Ready(segments, literals, mayHaveRefs)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {

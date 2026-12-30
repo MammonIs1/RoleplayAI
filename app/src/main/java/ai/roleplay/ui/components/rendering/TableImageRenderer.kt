@@ -13,7 +13,8 @@ import kotlin.math.max
  * 不依赖 Compose 捕获 API（确定性输出）；3x 密度清晰；与屏上渲染同排版引擎：
  * 列宽 word-safe / 表头加粗 / 正文段落 justify（末行不拉伸）/ 数字列右对齐 / 行高 1.8。
  */
-fun renderTableToBitmap(table: ParsedTable, density: Float, style: TableStyle = TableStyleController.style): Bitmap {
+internal fun renderTableToBitmap(table: ParsedTable, density: Float, style: TableStyle): Bitmap? {
+    if (!density.isFinite() || density <= 0f) return null
     val scale = density.coerceIn(1f, 3.5f)
     fun dp(v: Float) = v * scale
     val fs = TableLayoutEngine.bodyFontSizeSp(style)
@@ -28,7 +29,6 @@ fun renderTableToBitmap(table: ParsedTable, density: Float, style: TableStyle = 
     val lineHeight = dp(TableLayoutEngine.lineHeightSp(fs)) // 行高 1.8（规范 6）
 
     val rowsData: List<List<String>> = listOf(table.headers) + table.rows
-    val cols = table.headers.size
 
     // 列宽：共用排版引擎（最宽单元格定宽 + 表头字体测量 + 英文单词 word-safe）
     val boldMeasurePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(fs); color = Color.parseColor("#212121"); typeface = Typeface.DEFAULT_BOLD }
@@ -43,20 +43,25 @@ fun renderTableToBitmap(table: ParsedTable, density: Float, style: TableStyle = 
         }
         p.measureText(req.text)
     }
-    // 单元格换行
-    val wrapped: List<List<List<String>>> = rowsData.map { r ->
-        r.mapIndexed { c, cell -> wrapText(cell, textPaint, colWidths[c] - padH * 2) }
+    val plan = planTableImage(colWidths, rowsData.size, lineHeight, padV) { index ->
+        val paint = if (index == 0) headerPaint else textPaint
+        rowsData[index].mapIndexed { c, cell -> wrapText(cell, paint, colWidths[c] - padH * 2) }
+    } ?: return null
+    val totalW = plan.width
+    val totalH = plan.height
+    val bmp = try {
+        Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888)
+    } catch (_: OutOfMemoryError) {
+        // 边长和面积合规也不等于系统此刻有足够的连续内存，不降质重试。
+        return null
     }
-    val rowHeights = wrapped.map { row -> row.maxOf { it.size } * lineHeight + padV * 2 }
-    val totalW = colWidths.sum().toInt().coerceAtLeast(1)
-    val totalH = rowHeights.sum().toInt().coerceAtLeast(1)
-
-    val bmp = Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
     canvas.drawColor(Color.WHITE)
     var y = 0f
-    wrapped.forEachIndexed { ri, row ->
-        val rh = rowHeights[ri]
+    val headerAligns = table.headers.indices.map { TableLayoutEngine.columnAlign(table, it, true, style.hAlign) }
+    val bodyAligns = table.headers.indices.map { TableLayoutEngine.columnAlign(table, it, false, style.hAlign) }
+    plan.rows.forEachIndexed { ri, row ->
+        val rh = plan.rowHeights[ri]
         if (ri == 0 && style.headerStyle != 2) canvas.drawRect(0f, y, totalW.toFloat(), y + rh, headerFill) // 浅色；表头样式随模板
         var x = 0f
         row.forEachIndexed { ci, lines ->
@@ -64,9 +69,9 @@ fun renderTableToBitmap(table: ParsedTable, density: Float, style: TableStyle = 
             // 对齐决策与屏上一致（表头永不 justify；数字列右；正文段落 justify）
             val rawCell = rowsData[ri].getOrElse(ci) { "" }
             val align = if (ri == 0) {
-                TableLayoutEngine.columnAlign(table, ci, true, style.hAlign)
+                headerAligns[ci]
             } else {
-                TableLayoutEngine.cellAlign(TableLayoutEngine.columnAlign(table, ci, false, style.hAlign), rawCell)
+                TableLayoutEngine.cellAlign(bodyAligns[ci], rawCell)
             }
             lines.forEachIndexed { li, line ->
                 val ty = y + padV + lineHeight * (li + 1) - dp(4f)

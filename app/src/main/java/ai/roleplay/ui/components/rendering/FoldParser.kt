@@ -28,6 +28,7 @@ object FoldParser {
         /** AR-22：版本内以块起始行定位，不随前面分段数量、当前块长度或内容增长而漂移。 */
         val blockSeed: String = "",
         val jsx: JsxBlock? = null,
+        val table: TableBlock? = null,
     ) {
         /** 流式未闭合、错闭或预算不足时不允许交互。 */
         val complete: Boolean get() = kind != Kind.JSX || (jsx as? JsxBlock.Parsed)?.complete == true
@@ -95,7 +96,7 @@ object FoldParser {
         val blocks = mutableListOf<List<String>>()
         val blockKinds = mutableListOf<Char>() // F/T/L/X(普通)
         val blockMeta = mutableListOf<Pair<String, Int>>() // lang / headingText
-        // JSX 偏移指向输入原串，避免原文回退时丢失 CRLF。其他 Markdown 沿用归一化行。
+        // JSX 和表格偏移指向输入原串，避免原文回退时丢失 CRLF。其他 Markdown 沿用归一化行。
         val starts = IntArray(lines.size)
         for (line in 1 until lines.size) {
             checkpoint()
@@ -105,6 +106,10 @@ object FoldParser {
         }
         val jsxBudget = JsxMessageBudget()
         val jsxBlocks = mutableMapOf<Int, JsxBlock>()
+        val tableBudget = TableMessageBudget()
+        var tableCount = 0
+        fun tableStarts(at: Int) = at + 1 < lines.size && '|' in lines[at] &&
+            '|' in lines[at + 1] && isSeparator(lines[at + 1], checkpoint)
 
         var i = 0
         var textBuf = mutableListOf<String>()
@@ -161,10 +166,11 @@ object FoldParser {
                     // 不再整体吞成 SECTION（会把表格折叠隐藏）——只出标题行，主体交主循环逐块解析。
                     // AR-29①（GPT-6.3 Astra 实测）：JSX 组件块同为结构化内容——原漏检致含 JSX 长章节
                     // （>60 行、无围栏/列表/表格）整体变 SECTION，内嵌 JSX 降级为文本渲染。
-                    val bodyHasStructured = body.any { l ->
+                    val bodyHasStructured = (i + 1 until end).any { index ->
                         checkpoint()
+                        val l = lines[index]
                         fenceStart(l) != null || listItemRegex.containsMatchIn(l) ||
-                            l.trimStart().startsWith("|") || jsxBlockStarts(l)
+                            l.trimStart().startsWith("|") || tableStarts(index) || jsxBlockStarts(l)
                     }
                     if (!bodyHasStructured && body.size > SECTION_MAX_LINES) {
                         // 纯长 prose 章节 → SECTION 折叠
@@ -178,11 +184,16 @@ object FoldParser {
                 }
                 // 09-render-bugs P1 修复：放宽表格起始（前导 | 可选，GFM 合法）；
                 // 分隔行正则收紧（每格必须是 - 加可选冒号，拒绝纯空白/纯竖线误判）。
-                line.contains("|") && i + 1 < lines.size && isSeparator(lines[i + 1], checkpoint) -> {
+                tableStarts(i) -> {
                     flushTextBuf()
-                    val buf = mutableListOf<String>()
-                    while (i < lines.size && lines[i].contains("|")) { checkpoint(); buf.add(lines[i]); i++ }
-                    blocks.add(buf); blockKinds.add('T'); blockMeta.add("0" to 0)
+                    if (++tableCount > TableMessageBudget.MAX_BLOCKS) {
+                        // 受限提示也有 UI 成本；极多小表时用一张可逐页取回的原文卡收尾。
+                        blocks.add(lines.subList(i, lines.size)); blockKinds.add('R'); blockMeta.add("0" to 0)
+                        break
+                    }
+                    val first = i
+                    while (i < lines.size && '|' in lines[i]) { checkpoint(); i++ }
+                    blocks.add(lines.subList(first, i)); blockKinds.add('T'); blockMeta.add("0" to 0)
                 }
                 linkRegex.matches(line.trim()) -> {
                     flushTextBuf()
@@ -211,9 +222,13 @@ object FoldParser {
             val kindChar = blockKinds[idx]
             val (metaA, metaB) = blockMeta[idx]
             val jsx = jsxBlocks[idx]
-            val text = if (jsx == null) buf.joinToString("\n")
-                else content.substring(starts[lineStart], starts[lineStart] + jsx.length)
             val lineCount = buf.size
+            val text = when {
+                jsx != null -> content.substring(starts[lineStart], starts[lineStart] + jsx.length)
+                kindChar == 'T' || kindChar == 'R' ->
+                    content.substring(starts[lineStart], starts[lineStart + lineCount - 1] + buf.last().length)
+                else -> buf.joinToString("\n")
+            }
             val anchor = "$seed:$kindChar$lineStart"
             lineStart += lineCount
             val hash = text.hashCode().toString().let { if (it.startsWith("-")) it.drop(1) else it }.take(8)
@@ -237,9 +252,13 @@ object FoldParser {
                     // 围栏预览跳过首尾围栏行（视觉审查：预览首行暴露 ```lang）
                     out += Segment(id, Kind.FENCE, title, text, lineCount, collapse, previewOf(buf.drop(1).dropLast(1)), blockSeed = blockSeed)
                 }
-                'T' -> {
+                'T', 'R' -> {
+                    val table = if (kindChar == 'T') tableBudget.take(text, buf, checkpoint)
+                    else TableBlock.Limited("表格过多，从这里起按原文显示。", SourcePages(text, checkpoint))
                     val rows = (lineCount - 1).coerceAtLeast(0)
-                    out += Segment(id, Kind.TABLE, "表格 · $rows 行", text, lineCount, rows > TABLE_MAX_ROWS, previewOf(buf), anchor)
+                    out += Segment(id, Kind.TABLE, "表格 · $rows 行", text, lineCount,
+                        table is TableBlock.Ready && rows > TABLE_MAX_ROWS,
+                        if (table is TableBlock.Ready) previewOf(buf) else emptyList(), anchor, table = table)
                 }
                 'L' -> {
                     val items = buf.count { checkpoint(); listItemRegex.containsMatchIn(it) }

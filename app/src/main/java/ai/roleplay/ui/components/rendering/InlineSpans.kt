@@ -41,8 +41,12 @@ object InlineSpans {
 
     private fun scan(
         text: String, from: Int, to: Int, b: AnnotatedString.Builder, linkColor: Color,
-        bold: Boolean, italic: Boolean, strike: Boolean, code: Boolean, color: Color?,
+        bold: Boolean, italic: Boolean, strike: Boolean, code: Boolean, color: Color?, depth: Int = 0,
     ) {
+        if (depth >= 12) {
+            b.append(text.substring(from, to))
+            return
+        }
         var i = from
         val sb = StringBuilder()
         fun flush() {
@@ -59,79 +63,80 @@ object InlineSpans {
             sb.setLength(0)
         }
         while (i < to) {
-            val rest = text.substring(i, to)
+            fun starts(marker: String, ignoreCase: Boolean = false) =
+                marker.length <= to - i && text.startsWith(marker, i, ignoreCase)
             when {
-                rest.startsWith("`") && !code -> {
+                text[i] == '`' && !code -> {
                     val end = text.indexOf('`', i + 1)
                     if (end in (i + 1) until to) {
-                        flush(); scan(text, i + 1, end, b, linkColor, bold, italic, strike, true, color)
+                        flush(); scan(text, i + 1, end, b, linkColor, bold, italic, strike, true, color, depth + 1)
                         i = end + 1; continue
                     }
                 }
-                rest.startsWith("**") -> {
+                starts("**") -> {
                     val end = text.indexOf("**", i + 2)
-                    if (end > i + 2 && end <= to) {
-                        flush(); scan(text, i + 2, end, b, linkColor, true, italic, strike, code, color)
+                    if (end > i + 2 && end <= to - 2) {
+                        flush(); scan(text, i + 2, end, b, linkColor, true, italic, strike, code, color, depth + 1)
                         i = end + 2; continue
                     }
                 }
-                rest.startsWith("~~") -> {
+                starts("~~") -> {
                     val end = text.indexOf("~~", i + 2)
-                    if (end > i + 2 && end <= to) {
-                        flush(); scan(text, i + 2, end, b, linkColor, bold, italic, true, code, color)
+                    if (end > i + 2 && end <= to - 2) {
+                        flush(); scan(text, i + 2, end, b, linkColor, bold, italic, true, code, color, depth + 1)
                         i = end + 2; continue
                     }
                 }
-                (rest.startsWith("*") || rest.startsWith("_")) && !rest.startsWith("**") -> {
+                text[i] == '*' || text[i] == '_' -> {
                     val marker = text[i]
                     val end = text.indexOf(marker, i + 1)
-                    if (end > i + 1 && end < to && text.getOrNull(end + 1) != marker) {
-                        flush(); scan(text, i + 1, end, b, linkColor, bold, true, strike, code, color)
+                    if (end > i + 1 && end < to && (end + 1 == to || text[end + 1] != marker)) {
+                        flush(); scan(text, i + 1, end, b, linkColor, bold, true, strike, code, color, depth + 1)
                         i = end + 1; continue
                     }
                 }
-                rest.startsWith("[color=") -> {
+                starts("[color=") -> {
                     val close = text.indexOf(']', i)
                     val tagEnd = text.indexOf("[/color]", i)
-                    if (close in (i + 1) until to && tagEnd > close) {
+                    if (close in (i + 1) until to && tagEnd > close && tagEnd <= to - 8) {
                         val c = parseColor(text.substring(i + 7, close))
                         if (c != null) {
-                            flush(); scan(text, close + 1, tagEnd, b, linkColor, bold, italic, strike, code, c)
+                            flush(); scan(text, close + 1, tagEnd, b, linkColor, bold, italic, strike, code, c, depth + 1)
                             i = tagEnd + 8; continue
                         }
                     }
                 }
-                rest.startsWith("<font", ignoreCase = true) -> {
+                starts("<font", ignoreCase = true) -> {
                     val close = text.indexOf('>', i)
                     val tagEnd = text.indexOf("</font>", i, ignoreCase = true)
-                    if (close in i until to && tagEnd > close) {
+                    if (close in i until to && tagEnd > close && tagEnd <= to - 7) {
                         val attr = text.substring(i, close + 1)
                         val m = Regex("""color\s*=\s*["']?([^"'>\s]+)""", RegexOption.IGNORE_CASE).find(attr)
                         val c = m?.let { parseColor(it.groupValues[1]) }
                         if (c != null) {
-                            flush(); scan(text, close + 1, tagEnd, b, linkColor, bold, italic, strike, code, c)
+                            flush(); scan(text, close + 1, tagEnd, b, linkColor, bold, italic, strike, code, c, depth + 1)
                             i = tagEnd + 7; continue
                         }
                     }
                 }
-                rest.startsWith("<span", ignoreCase = true) -> {
+                starts("<span", ignoreCase = true) -> {
                     val close = text.indexOf('>', i)
                     val tagEnd = text.indexOf("</span>", i, ignoreCase = true)
-                    if (close in i until to && tagEnd > close) {
+                    if (close in i until to && tagEnd > close && tagEnd <= to - 7) {
                         val attr = text.substring(i, close + 1)
                         val m = Regex("""color\s*:\s*([^;"']+)""", RegexOption.IGNORE_CASE).find(attr)
                         val c = m?.let { parseColor(it.groupValues[1]) }
                         if (c != null) {
-                            flush(); scan(text, close + 1, tagEnd, b, linkColor, bold, italic, strike, code, c)
+                            flush(); scan(text, close + 1, tagEnd, b, linkColor, bold, italic, strike, code, c, depth + 1)
                             i = tagEnd + 7; continue
                         }
                     }
                 }
-                rest.startsWith("[") -> {
+                text[i] == '[' -> {
                     val close = text.indexOf(']', i)
-                    if (close in (i + 1) until to && text.getOrNull(close + 1) == '(') {
+                    if (close in (i + 1) until to - 1 && text[close + 1] == '(') {
                         val urlEnd = text.indexOf(')', close + 1)
-                        if (urlEnd > close + 1) {
+                        if (urlEnd > close + 1 && urlEnd < to) {
                             flush()
                             b.withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)) {
                                 append(text.substring(i + 1, close))
@@ -140,8 +145,9 @@ object InlineSpans {
                         }
                     }
                 }
-                else -> { sb.append(text[i]); i++ }
             }
+            // 只有完整且范围内的标记才会 continue；不匹配（包括 [ref:…] 和 JSON）也必须消费字符。
+            sb.append(text[i++])
         }
         flush()
     }
