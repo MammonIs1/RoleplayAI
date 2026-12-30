@@ -528,5 +528,14 @@ https://developer.android.com/jetpack/compose
 {"name":"roleplay-backup-20261227.json","type":"json","size":"1.2 MB","desc":"全量数据备份（不含 API 密钥）"}
 ```
 """)
+
+        add("组件 · 超深时只显示原文" to buildString {
+            appendLine("<card>")
+            repeat(16) { appendLine("{#if true}<col>") }
+            appendLine("<input id=\"demo\"/>")
+            repeat(16) { appendLine("</col>{/if}") }
+            appendLine("</card>")
+            append("<badge>后续组件正常显示</badge>")
+        })
     }
 }

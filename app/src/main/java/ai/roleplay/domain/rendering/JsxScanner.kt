@@ -70,12 +70,76 @@ object JsxScanner {
     private const val ESCAPE_TAG = "escape"
     private const val ESCAPE_CLOSE = "</escape>"
 
-    fun scan(content: String, classifier: JsxTagClassifier): List<JsxToken> {
-        if (content.isEmpty()) return emptyList()
+    /** 测试/独立分词入口；消息渲染使用 [firstBlock]，不能对每行前缀重扫。 */
+    fun scan(content: String, classifier: JsxTagClassifier): List<JsxToken> = try {
+        tokenize(Window(content, 0, content.length), classifier, null).tokens
+    } catch (_: JsxLimit) {
+        listOf(JsxToken.Text(0, content.length, content))
+    }
+
+    /** 借用原串的有限窗口，所有位置相对块首；即使大量相邻短块也不复制后面的 64K。
+     *  读次数另限：未闭合花括号和畸形属性可能反复向后试探，不能仅限制输入长度。 */
+    private class Window(val source: String, val offset: Int, size: Int, maxReads: Long = Long.MAX_VALUE) : CharSequence {
+        override val length = size
+        private val limit = minOf(maxReads, 64L + 16L * size)
+        var reads = 0L
+            private set
+
+        override fun get(index: Int): Char {
+            if (++reads > limit) throw JsxLimit("组件语法过于复杂")
+            require(index in 0 until length)
+            return source[offset + index]
+        }
+
+        override fun subSequence(startIndex: Int, endIndex: Int): String {
+            require(startIndex >= 0 && startIndex <= endIndex && endIndex <= length)
+            return source.substring(offset + startIndex, offset + endIndex)
+        }
+    }
+
+    internal class Scan(val tokens: List<JsxToken>, val length: Int, val complete: Boolean, val reads: Long)
+
+    internal fun firstBlock(source: String, start: Int, maxChars: Int, maxReads: Long): Scan {
+        val window = Window(source, start, minOf(maxChars, source.length - start), maxReads)
+        val result = tokenize(window, ComponentRegistry.classifier(), Balance())
+        val end = start + result.length
+        if (end < source.length && (!result.complete ||
+                (source[end] != '\n' && !source.startsWith("\r\n", end)))) {
+            // 切口可能位于属性或表达式中，绝不能把剩余部分当成新的可交互块。
+            throw JsxLimit("组件源码超过 $maxChars 字符的可用额度")
+        }
+        return result
+    }
+
+    /** AR-29：只允许严格配对的已知标签，孤立错闭永久标为不完整。 */
+    private class Balance {
+        private val stack = ArrayDeque<String>()
+        private var sawElement = false
+        private var mismatched = false
+        val complete get() = sawElement && !mismatched && stack.isEmpty()
+
+        fun accept(token: JsxToken) {
+            when (token) {
+                is JsxToken.Element -> {
+                    sawElement = true
+                    if (!token.selfClosing && ComponentRegistry.spec(token.tag)?.voidElement != true) {
+                        stack.addLast(token.tag)
+                    }
+                }
+                is JsxToken.ElementClose -> if (stack.lastOrNull() == token.tag) stack.removeLast() else mismatched = true
+                else -> Unit
+            }
+        }
+    }
+
+    private fun tokenize(content: Window, classifier: JsxTagClassifier, balance: Balance?): Scan {
         val n = content.length
         val out = mutableListOf<JsxToken>()
         var i = 0
         var textStart = -1
+
+        fun atNewline(pos: Int, c: Char) = c == '\n' ||
+            (c == '\r' && content.source.getOrNull(content.offset + pos + 1) == '\n')
 
         fun flush() {
             if (textStart >= 0) {
@@ -85,10 +149,15 @@ object JsxScanner {
         }
 
         while (i < n) {
-            when (val c = content[i]) {
+            val c = content[i]
+            // 只在 token 之间结束一个块。第二个根的属性、escape 或表达式也可能跨行，
+            // 不能在引号内截断后把下一行的示例标签变成真实控件。
+            if (balance?.complete == true && atNewline(i, c)) break
+            when (c) {
                 '<' -> when (val r = scanTag(content, i, classifier)) {
                     is TagScan.Tag -> {
                         flush()
+                        balance?.accept(r.token)
                         out += r.token
                         i = r.end
                     }
@@ -100,9 +169,12 @@ object JsxScanner {
                         i = r.end
                     }
                     is TagScan.Demoted -> {
-                        flush()
-                        out += JsxToken.Text(r.start, r.end, content.substring(r.start, r.end))
-                        i = r.end
+                        // 与相邻文本一次性切片，避免建树时将大量未知标签反复拼接。
+                        if (textStart < 0) textStart = i
+                        // 已经闭合后的孤立畸形标签不得因寻找下一个 '>' 吞掉下一行。
+                        if (balance?.complete == true) {
+                            while (i < r.end && !atNewline(i, content[i])) i++
+                        } else i = r.end
                     }
                     TagScan.NotATag -> {
                         if (textStart < 0) textStart = i
@@ -127,7 +199,7 @@ object JsxScanner {
             }
         }
         flush()
-        return out
+        return Scan(out, i, balance?.complete == true, content.reads)
     }
 
     // ---- 标签扫描 ----
@@ -146,7 +218,7 @@ object JsxScanner {
         data class Demoted(val start: Int, val end: Int) : TagScan
     }
 
-    private fun scanTag(content: String, i: Int, classifier: JsxTagClassifier): TagScan {
+    private fun scanTag(content: CharSequence, i: Int, classifier: JsxTagClassifier): TagScan {
         val n = content.length
         var j = i + 1
         if (j >= n) return TagScan.Demoted(i, n) // 文尾孤立 `<` → 字面
@@ -210,7 +282,14 @@ object JsxScanner {
                 while (j < n && content[j].isWhitespace()) j++
                 if (j >= n) return demoteToAngle(content, i)
                 val value = scanAttrValue(content, j) { end -> j = end }
-                    ?: return demoteToAngle(content, i)
+                if (value == null) {
+                    // 未闭合的属性值可能含 '>' 和其他标签。按第一个 '>' 恢复会把属性
+                    // 字符串里的控件当作真实根节点，而不是未完成的源码。
+                    if (content[j] == '"' || content[j] == '\'' || content[j] == '{') {
+                        throw JsxLimit("组件属性值尚未闭合")
+                    }
+                    return demoteToAngle(content, i)
+                }
                 attrs += JsxAttr(attrName, value)
             } else {
                 attrs += JsxAttr(attrName, JsxAttrValue.Bare) // 裸属性 = true
@@ -219,7 +298,7 @@ object JsxScanner {
     }
 
     /** 从 [from] 起扫描属性值；成功时通过 [moveTo] 回传新位置，失败（畸形/未闭合）返回 null。 */
-    private fun scanAttrValue(content: String, from: Int, moveTo: (Int) -> Unit): JsxAttrValue? {
+    private fun scanAttrValue(content: CharSequence, from: Int, moveTo: (Int) -> Unit): JsxAttrValue? {
         val n = content.length
         val quote = content[from]
         if (quote == '"' || quote == '\'') {
@@ -251,14 +330,14 @@ object JsxScanner {
 
     // ---- 表达式扫描 ----
 
-    private fun scanExpression(content: String, i: Int): JsxToken.Expression? {
+    private fun scanExpression(content: CharSequence, i: Int): JsxToken.Expression? {
         val end = matchBrace(content, i) ?: return null
         val raw = content.substring(i + 1, end - 1)
         return JsxToken.Expression(i, end, raw, raw.trimStart().startsWith("/*"))
     }
 
     /** 花括号配对（字符串感知：引号内的 { } 不计数，反斜杠转义生效）。返回匹配 `}` 的下一位，未闭合返回 null。 */
-    private fun matchBrace(content: String, openIdx: Int): Int? {
+    private fun matchBrace(content: CharSequence, openIdx: Int): Int? {
         var j = openIdx + 1
         var depth = 1
         var quote = '\u0000'
@@ -285,7 +364,7 @@ object JsxScanner {
     // ---- 降级路径 ----
 
     /** 从 [start]（`<` 处）降级到第一个 `>` 之后；无 `>` 则到文尾。 */
-    private fun demoteToAngle(content: String, start: Int): TagScan.Demoted {
+    private fun demoteToAngle(content: CharSequence, start: Int): TagScan.Demoted {
         val idx = content.indexOf('>', start)
         return TagScan.Demoted(start, if (idx < 0) content.length else idx + 1)
     }

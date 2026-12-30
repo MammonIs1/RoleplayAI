@@ -1,6 +1,6 @@
 package ai.roleplay.ui.components.rendering
 
-import ai.roleplay.domain.rendering.BlockDirective
+import ai.roleplay.domain.rendering.JsxBlock
 import ai.roleplay.domain.rendering.ComponentNode
 import ai.roleplay.domain.rendering.ComponentRegistry
 import ai.roleplay.domain.rendering.ComponentTreeBuilder
@@ -95,7 +95,8 @@ class FormSubmitTest {
         val source = """<card><input id="p" inputType="password" value="example"/>
             {#each [1,2] as i}<input id="item" value="x"/>{/each}<input id="normal" value="ok"/></card>"""
         val scope = MessageScope()
-        registerControlAliases(source, "b", scope, BlockDirective.process(parseRoots(source)))
+        val block = FoldParser.parse(source, "b").single().jsx as JsxBlock.Parsed
+        registerControlAliases(source, "b", scope, block)
         assertFalse(scope.has("p"))
         assertFalse(scope.has("item"))
         assertEquals("ok", scope.get("normal"))

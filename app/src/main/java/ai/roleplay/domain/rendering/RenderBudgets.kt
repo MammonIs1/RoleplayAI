@@ -1,7 +1,7 @@
 package ai.roleplay.domain.rendering
 
 /**
- * AR-15 渲染负载预算（GPT-6.3 Astra 02 报告⑤⑥：「先给可配置保守初始预算，非已测指标」）。
+ * AR-15 渲染负载预算（历史研究 02 报告⑤⑥：「先给可配置保守初始预算，非已测指标」）。
  *
  * 背景：模型可控渲染此前无负载预算——深度/节点数/#each 展开量/解析时间均无界，
  * 极端负载（对抗性模型输出）可致组合期卡顿/内存压力。本批给保守初始预算 + 诚实降级
@@ -10,14 +10,19 @@ package ai.roleplay.domain.rendering
  * 可配置（var）：设置页/诊断可调（后续）；默认值=保守初始预算。
  */
 object RenderBudgets {
-    /** 单 JSX 块源码字符上限（64KiB）——扫描/建树前检查（防超大源解析）。 */
+    /** 单 JSX 块最多读取的 UTF-16 单元数，不是 UTF-8 字节数。 */
     var maxSourceChars: Int = 64 * 1024
 
-    /** 组件树节点数上限——建树后检查。 */
+    /** 单块节点上限；建树时连同未闭合帧一起计。 */
     var maxNodes: Int = 1000
 
-    /** 组件树深度上限——建树后检查。 */
+    /** 组件（含自闭合和 void 叶）与指令合计的嵌套上限。 */
     var maxDepth: Int = 32
+
+    /** 按整条消息再限一次，避免大量相邻小块各自刷新额度。普通 Markdown 不消费。 */
+    var maxJsxBlocks: Int = 128
+    var maxJsxCharsTotal: Int = 256 * 1024
+    var maxJsxNodesTotal: Int = 4000
 
     /** #each 单层展开项数上限——展开前检查。 */
     var maxEachItems: Int = 100

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ai.roleplay.domain.rendering.JsxBlock
 import ai.roleplay.ui.theme.RSpacing
 
 /** AR-21：只存偏离默认值的折叠选择。显式记录写入顺序，不依赖快照 Map 的迭代顺序。 */
@@ -169,18 +170,23 @@ fun FoldableMarkdown(
             }
             // N-1b · JSX 组件块：原生渲染（specs/01 PART 4/5/6 静态子集；不折叠、不进 textRun）
             // N-3b-2：citationLookup 透传（ref 校验——主聊天界面启用）
-            if (seg.kind == FoldParser.Kind.JSX) {
+            val jsx = seg.jsx
+            if (jsx != null) {
                 flushTextRun()
+                if (jsx is JsxBlock.Literal) {
+                    key(seg.blockSeed, seg.rawText) { ComponentSource(seg.rawText, jsx.reason) }
+                    return@forEach
+                }
                 if (messageScope == null && onFormSubmit != null) {
                     Text("交互缓存已满。为保留已填写的内容，本块暂为只读。", style = MaterialTheme.typography.bodySmall)
                 }
                 NativeJsxBlock(
                     seg.rawText,
+                    jsx as JsxBlock.Parsed,
                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     citationLookup = citationLookup,
                     messageScope = messageScope,
                     blockSeed = seg.blockSeed, // N-5A-1：结构派生块身份（流式追加稳定，specs/06 §3.1）
-                    complete = seg.complete, // N-5A-4：完成标记（流式门控，specs/06 §3.5）
                     onFormSubmit = onFormSubmit, // 表单批：提交处理器透传
                 )
                 return@forEach

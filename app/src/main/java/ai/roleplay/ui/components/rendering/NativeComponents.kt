@@ -78,8 +78,6 @@ import ai.roleplay.domain.rendering.BlockDirective
 import ai.roleplay.domain.rendering.EachBudget
 import ai.roleplay.domain.rendering.ChildScope
 import ai.roleplay.domain.rendering.ComponentNode
-import ai.roleplay.domain.rendering.ComponentRegistry
-import ai.roleplay.domain.rendering.ComponentTreeBuilder
 import ai.roleplay.domain.rendering.ContentNode
 import ai.roleplay.domain.rendering.EmptyExprScope
 import ai.roleplay.domain.rendering.EvalOutcome
@@ -87,7 +85,7 @@ import ai.roleplay.domain.rendering.ExprEvalScope
 import ai.roleplay.domain.rendering.JsxAttrValue
 import ai.roleplay.domain.rendering.RenderBudgets
 import ai.roleplay.domain.rendering.JsxGrid
-import ai.roleplay.domain.rendering.JsxScanner
+import ai.roleplay.domain.rendering.JsxBlock
 import ai.roleplay.domain.rendering.JsxTableGridModel
 import ai.roleplay.domain.rendering.RenderPart
 import ai.roleplay.domain.rendering.evaluateExpression
@@ -100,8 +98,8 @@ import ai.roleplay.ui.theme.RSpacing
 /**
  * N-1b · 原生组件渲染器——specs/01 PART 4/5/6 静态子集（renderableV1 14 件）Compose 原生渲染。
  *
- * 数据链路：FoldParser Kind.JSX 块 → [NativeJsxBlock]（JsxScanner 扫描 → ComponentTreeBuilder
- * 建树（N-1a）→ 本渲染器）。降级策略（PART 18，一律保内容）：
+ * 数据链路：FoldParser 中一次分词、建树、静态配对 → [NativeJsxBlock]，超限分支只显示源码。
+ * 降级策略（PART 18，一律保内容）：
  * - 根级 Text → [RichMarkdown]（Markdown 支持）；
  * - 根级 Expr → 等宽 {表达式} 字面（数据绑定求值 = N-4，不伪造结果）；
  * - renderableV1 组件 → 原生渲染；
@@ -113,57 +111,29 @@ import ai.roleplay.ui.theme.RSpacing
 @Composable
 fun NativeJsxBlock(
     source: String,
+    block: JsxBlock.Parsed,
     modifier: Modifier = Modifier,
     citationLookup: ((String) -> CitationOutcome)? = null, // N-3b-2+AR-2 残余：引用校验入口（null=本界面未启用校验；三态结果见 CitationOutcome）
     exprScope: ExprEvalScope? = null, // N-4-1c：表达式求值作用域（null=EmptyExprScope 默认拒绝——{x} 字面量，与现状一致）
     messageScope: MessageScope? = null, // N-4-2：消息作用域状态（控件读写；读侧兼作表达式作用域——null=控件禁用态）
     blockSeed: String = "", // N-5A-1（specs/06 §3.1）：结构派生块身份 seed（控件身份元组的块维度；空=未传，v1 过渡期 controlKey 兼用 source 指纹）
-    complete: Boolean = true, // N-5A-4（specs/06 §3.5）：JSX 块完成标记——false=流式中/未闭合（控件禁用态，状态无稳定身份可挂）
     onFormSubmit: ((Map<String, Any?>) -> Unit)? = null, // 表单批：提交处理器（null=submit 按钮禁用态——诚实；白名单本地动作）
 ) {
-    // AR-15 渲染负载预算（GPT-6.3 Astra⑤⑥）：源大小前置检查（防超大源解析）——超限诚实降级（保留原文+提示，不静默截断）
-    if (source.length > RenderBudgets.maxSourceChars) {
-        Text(
-            "〔组件块未渲染：源码超预算（${source.length} 字符 > ${RenderBudgets.maxSourceChars}）——按字面保留〕",
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            color = MaterialTheme.colorScheme.error,
-            modifier = modifier,
-        )
-        return
-    }
-    val tree = remember(source) {
-        ComponentTreeBuilder.build(source, JsxScanner.scan(source, ComponentRegistry.classifier()))
-    }
-    // AR-15：节点数/深度后置检查（建树后）——超限诚实降级
-    if (tree.nodeCount > RenderBudgets.maxNodes || tree.maxDepth > RenderBudgets.maxDepth) {
-        val reason = if (tree.nodeCount > RenderBudgets.maxNodes)
-            "节点数超预算（${tree.nodeCount} > ${RenderBudgets.maxNodes}）"
-        else
-            "树深度超预算（${tree.maxDepth} > ${RenderBudgets.maxDepth}）"
-        Text(
-            "〔组件块未渲染：$reason——按字面保留〕",
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            color = MaterialTheme.colorScheme.error,
-            modifier = modifier,
-        )
-        return
-    }
-    // N-4-1c：块指令静态配对（remember 级——结构确定性）；条件/迭代解析每组合成（scope 依赖）
-    val structure = remember(tree) { BlockDirective.process(tree.roots) }
     val scope = exprScope ?: messageScope ?: EmptyExprScope
     // AR-26：控件 id 别名注册（specs/06 §3.2 修订版；GPT-6.3 Astra④）——渲染前遍历注册（先于子级表达式读取，
     // 同期组合一致）；幂等；组合期副作用如实登记。#each 内 id 控件=歧义禁用。
-    messageScope?.let { ms -> registerControlAliases(source, blockSeed, ms, structure) }
+    messageScope?.let { ms -> registerControlAliases(source, blockSeed, ms, block) }
     CompositionLocalProvider(
+        LocalJsxBlock provides block,
         LocalCitationLookup provides citationLookup,
         LocalExprScope provides scope,
         LocalMessageScope provides messageScope,
         LocalBlockSeed provides blockSeed, // N-5A-2：块身份 seed 下发（控件键结构派生，specs/06 §3.1/3.2）
-        LocalJsxComplete provides complete, // N-5A-4：完成标记下发（流式门控，specs/06 §3.5）
+        LocalJsxComplete provides block.complete, // N-5A-4：流式门控
         LocalFormSubmitHandler provides onFormSubmit, // 表单批：提交处理器下发（form 容器消费）
     ) {
         Column(modifier) {
-            renderParts(source, structure, scope)
+            renderParts(source, block.roots, scope)
         }
     }
 }
@@ -303,7 +273,7 @@ internal fun registerControlAliases(
     source: String,
     blockSeed: String,
     scope: MessageScope,
-    parts: List<RenderPart>,
+    block: JsxBlock.Parsed,
 ) {
     fun walkParts(parts: List<RenderPart>, inEach: Boolean) {
         for (p in parts) when (p) {
@@ -315,14 +285,14 @@ internal fun registerControlAliases(
                     else scope.registerAlias(id, controlKey(source, blockSeed, -1, node), controlInitial(node))
                 }
                 // 和容器渲染使用相同的指令配对，不可把子树 #each 当成普通兄弟节点。
-                if (node.children.isNotEmpty()) walkParts(BlockDirective.process(node.children), inEach)
+                if (node.children.isNotEmpty()) walkParts(block.partsOf(node), inEach)
             }
             is RenderPart.Degraded -> walkParts(p.children, inEach)
             is RenderPart.IfBlock -> p.branches.forEach { walkParts(it.parts, inEach) }
             is RenderPart.EachBlock -> walkParts(p.body, true) // body 恒按 #each 内处理
         }
     }
-    walkParts(parts, false)
+    walkParts(block.roots, false)
 }
 
 /** 控件状态键（N-5A-3，specs/06 §3.2/3.3）：blockSeed 优先（结构派生，流式稳定）→ source 指纹（过渡）→ tag@start 兜底。
@@ -337,13 +307,12 @@ internal fun controlKey(source: String, blockSeed: String, eachInstance: Int, c:
     }
 }
 
-/** AR-11b（GPT-6.3 Astra P1-C）：容器子级带块指令渲染——原容器直接 forEach renderContentNode，
- *  内部 {#if}/{#each} 被当普通表达式解析失败→字面泄漏。现走 BlockDirective.process + renderParts
- *  （与顶层 NativeJsxBlock 同一处理器）；无指令内容行为不变（process 归并单 Nodes 部分）。
- *  局限登记：renderList 的 list-item 编号迭代特殊处理未接入（指令×编号交互待后续）；表格单元格同。 */
+private val LocalJsxBlock = compositionLocalOf<JsxBlock.Parsed> { error("缺少组件预检结果") }
+
+/** AR-11b：容器与别名注册共用已校验的配对结果。列表编号、表格、表单等特殊路径另计。 */
 @Composable
-private fun renderChildrenWithDirectives(source: String, children: List<ContentNode>) {
-    renderParts(source, BlockDirective.process(children), LocalExprScope.current)
+private fun renderChildrenWithDirectives(source: String, parent: ComponentNode) {
+    renderParts(source, LocalJsxBlock.current.partsOf(parent), LocalExprScope.current)
 }
 
 @Composable
@@ -457,7 +426,7 @@ private fun renderStyledText(
             textAlign = align ?: TextAlign.Start,
         )
     } else {
-        Row(Modifier.fillMaxWidth()) { renderChildrenWithDirectives(source, c.children) } // AR-11b
+        Row(Modifier.fillMaxWidth()) { renderChildrenWithDirectives(source, c) } // AR-11b
     }
 }
 
@@ -476,7 +445,7 @@ private fun renderRow(c: ComponentNode, source: String) {
         verticalAlignment = vAlign,
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
-        renderChildrenWithDirectives(source, c.children) // AR-11b：容器内块指令处理
+        renderChildrenWithDirectives(source, c) // AR-11b：容器内块指令处理
     }
 }
 
@@ -487,7 +456,7 @@ private fun renderCol(c: ComponentNode, source: String) {
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
-        renderChildrenWithDirectives(source, c.children) // AR-11b：容器内块指令处理
+        renderChildrenWithDirectives(source, c) // AR-11b：容器内块指令处理
     }
 }
 
@@ -505,7 +474,7 @@ private fun renderCard(c: ComponentNode, source: String) {
             Modifier.padding(pad),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            renderChildrenWithDirectives(source, c.children) // AR-11b：容器内块指令处理
+            renderChildrenWithDirectives(source, c) // AR-11b：容器内块指令处理
         }
     }
 }
@@ -1351,7 +1320,7 @@ private fun renderFileNavList(c: ComponentNode) {
 private fun renderFallbackComponent(c: ComponentNode, source: String) {
     if (c.children.isNotEmpty()) {
         // 容器类降级：子级递归渲染（内容保留，布局语义丢失——如实降级）
-        Column(Modifier.fillMaxWidth()) { renderChildrenWithDirectives(source, c.children) } // AR-11b
+        Column(Modifier.fillMaxWidth()) { renderChildrenWithDirectives(source, c) } // AR-11b
     } else {
         Text(
             source.substring(c.start, c.end),

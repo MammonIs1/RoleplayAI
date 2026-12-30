@@ -1,8 +1,8 @@
 package ai.roleplay.ui.components.rendering
 
 import ai.roleplay.domain.rendering.ComponentRegistry
-import ai.roleplay.domain.rendering.JsxScanner
-import ai.roleplay.domain.rendering.JsxToken
+import ai.roleplay.domain.rendering.JsxBlock
+import ai.roleplay.domain.rendering.JsxMessageBudget
 
 /**
  * T-FOLDSYS F1：消息内容折叠解析器（纯 Kotlin，可单测）。
@@ -24,10 +24,11 @@ object FoldParser {
         val previewLines: List<String>, // 折叠态预览（前几行非空内容）
         /** AR-22：版本内以块起始行定位，不随前面分段数量、当前块长度或内容增长而漂移。 */
         val blockSeed: String = "",
-        /** N-5A-4（specs/06 §3.5）：JSX 块完成标记——闭合（sawElement 且 balance≤0）=true；
-         *  流式中/未闭合=false（控件禁用态，状态无稳定身份可挂）。其余 Kind 恒 true。 */
-        val complete: Boolean = true,
-    )
+        val jsx: JsxBlock? = null,
+    ) {
+        /** 流式未闭合、错闭或预算不足时不允许交互。 */
+        val complete: Boolean get() = kind != Kind.JSX || (jsx as? JsxBlock.Parsed)?.complete == true
+    }
 
     /** 规则表（docs/research/06-folding.md §5）：超出阈值才自动折叠。 */
     const val CODE_MAX_LINES = 40
@@ -60,14 +61,7 @@ object FoldParser {
     private val tableSeparatorRegex = Regex("^\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?$")
     private val jsonLikeLangs = setOf("json", "json5", "jsonc", "xml", "yaml", "yml")
 
-    // N-1b · JSX 组件块检测（specs/01 原生组件）：行首 <已知标签> 进入组件块，
-    // 逐行累积至标签平衡归零（JsxScanner+ComponentRegistry 判定；未闭合取到文尾，
-    // 树构建器 PART 16 自动补齐）。注册表外标签（<div> 等）不触发——按普通文本走 Markdown。
-    private val jsxStartRegex = Regex("^</?([a-zA-Z][a-zA-Z0-9-]*)")
-
-    // AR-17：块起始=仅开标签。原 ^</?... 也匹配行首孤立闭合标签（</text>——常见 LLM 错误）：
-    // consumeJsxBlock 平衡永不 ≥0（sawElement=false）→ 吞掉余下整篇文档当单一 JSX 块（表格/图表/文件卡等全降级丢失）。
-    // 孤立闭合标签按普通文本处理（JsxScanner/NativeJsxBlock 内部本有字面量降级）。
+    // AR-17：仅行首已知的开标签触发；孤立闭合标签不能吞掉余文。
     private val jsxOpenStartRegex = Regex("^<([a-zA-Z][a-zA-Z0-9-]*)")
 
     private fun jsxBlockStarts(line: String): Boolean {
@@ -75,73 +69,18 @@ object FoldParser {
         return ComponentRegistry.known(m.groupValues[1])
     }
 
-    // 与建树器用同一分词结果；正则无法越过首个属性的引号取到后续属性名。
-    private fun jsxStructureKey(tokens: List<JsxToken>): String = buildString {
-        for (token in tokens) when (token) {
-            is JsxToken.Element -> {
-                append('<').append(token.tag)
-                token.attrs.forEach { append(':').append(it.name) }
-                append(if (token.selfClosing) "/>" else ">")
-            }
-            is JsxToken.ElementClose -> append("</").append(token.tag).append('>')
-            else -> Unit
-        }
-    }
-
-    /**
-     * 累积 JSX 块：返回（块行, 首标签）。
-     * 平衡判定：每吞下一行**之前**先检查已累积内容——已平衡（sawElement 且 balance≤0）
-     * 即止，避免吞掉相邻的下一个块（单行平衡块各自独立）。块短，逐行重扫 O(n²) 可忽略。
-     */
-    private fun consumeJsxBlock(lines: List<String>, start: Int): Pair<List<String>, String> {
-        val buf = mutableListOf(lines[start])
-        var i = start + 1
-        while (i < lines.size) {
-            val (balance, sawElement) = jsxBlockBalance(JsxScanner.scan(buf.joinToString("\n"), ComponentRegistry.classifier()))
-            if (sawElement && balance <= 0) break
-            buf.add(lines[i])
-            i++
-        }
-        val firstTag = jsxStartRegex.find(buf.first().trimStart())?.groupValues?.get(1) ?: "component"
-        return buf to firstTag
-    }
-
-    /** 已累积内容的标签平衡：（开-闭 计数, 是否见过元素）。 */
-    private fun jsxBlockBalance(tokens: List<JsxToken>): Pair<Int, Boolean> {
-        // AR-29②（GPT-6.3 Astra 实测）：栈式标签匹配——原纯计数不校验闭合标签匹配栈顶，
-        // 错闭（如 <form><div></span></form>）仍 balance=0 → complete=true 误判（控件在破损结构上启用）。
-        // 栈式：闭合标签须匹配栈顶才弹栈；错闭/未闭合 → 未完成（控件禁用，诚实方向）。
-        val stack = ArrayDeque<String>()
-        var sawElement = false
-        var mismatched = false
-        for (t in tokens) {
-            when (t) {
-                is JsxToken.Element -> {
-                    sawElement = true
-                    if (!t.selfClosing && ComponentRegistry.spec(t.tag)?.voidElement != true) stack.addLast(t.tag)
-                }
-                is JsxToken.ElementClose -> {
-                    if (stack.isNotEmpty() && stack.last() == t.tag) stack.removeLast()
-                    else mismatched = true // 错闭：不匹配栈顶（不静默吞）
-                }
-                else -> {}
-            }
-        }
-        // 良构=栈空且无错闭 → balance 0（complete）；否则正值（未完成）。调用方判 balance<=0。
-        val balance = if (stack.isEmpty() && !mismatched) 0 else stack.size + 1
-        return balance to sawElement
-    }
-
     fun parse(content: String, seed: String): List<Segment> {
         val lines = content.replace("\r\n", "\n").split("\n")
-        val blocks = mutableListOf<MutableList<String>>()
+        val blocks = mutableListOf<List<String>>()
         val blockKinds = mutableListOf<Char>() // F/T/L/X(普通)
         val blockMeta = mutableListOf<Pair<String, Int>>() // lang / headingText
+        // JSX 偏移指向输入原串，避免原文回退时丢失 CRLF。其他 Markdown 沿用归一化行。
+        val starts = IntArray(lines.size)
+        for (line in 1 until lines.size) starts[line] = content.indexOf('\n', starts[line - 1]) + 1
+        val jsxBudget = JsxMessageBudget()
+        val jsxBlocks = mutableMapOf<Int, JsxBlock>()
 
         var i = 0
-        fun flushText() {
-            // 普通文本累积在调用方处理（这里按行归类即可）
-        }
         var textBuf = mutableListOf<String>()
         fun flushTextBuf() {
             if (textBuf.isNotEmpty()) {
@@ -154,9 +93,12 @@ object FoldParser {
             when {
                 jsxBlockStarts(line) -> {
                     flushTextBuf()
-                    val (buf, _) = consumeJsxBlock(lines, i)
-                    blocks.add(buf.toMutableList()); blockKinds.add('J'); blockMeta.add("0" to 0)
-                    i += buf.size
+                    val first = i
+                    val block = jsxBudget.take(content, starts[first], line.length)
+                    jsxBlocks[blocks.size] = block
+                    val end = starts[first] + block.length
+                    do { i++ } while (i < lines.size && (starts[i] < end || end == content.length))
+                    blocks.add(lines.subList(first, i)); blockKinds.add('J'); blockMeta.add("0" to 0)
                 }
                 fence != null -> {
                     flushTextBuf()
@@ -236,7 +178,9 @@ object FoldParser {
         blocks.forEachIndexed { idx, buf ->
             val kindChar = blockKinds[idx]
             val (metaA, metaB) = blockMeta[idx]
-            val text = buf.joinToString("\n")
+            val jsx = jsxBlocks[idx]
+            val text = if (jsx == null) buf.joinToString("\n")
+                else content.substring(starts[lineStart], starts[lineStart] + jsx.length)
             val lineCount = buf.size
             val anchor = "$seed:$kindChar$lineStart"
             lineStart += lineCount
@@ -289,13 +233,9 @@ object FoldParser {
                 }
                 'K' -> out += Segment(id, Kind.LINK, "链接", text, lineCount, false, emptyList(), anchor)
                 'J' -> {
-                    val tokens = JsxScanner.scan(text, ComponentRegistry.classifier())
-                    val structHash = jsxStructureKey(tokens).hashCode()
-                    // N-5A-4（specs/06 §3.5）：完成标记——sawElement 且 balance≤0（闭合）；流式中/未闭合=false
-                    val (balance, sawElement) = jsxBlockBalance(tokens)
-                    val complete = sawElement && balance <= 0
+                    val structHash = (jsx as? JsxBlock.Parsed)?.structureHash ?: "literal"
                     out += Segment(id, Kind.JSX, "组件", text, lineCount, false, emptyList(),
-                        blockSeed = "$anchor:$structHash", complete = complete)
+                        blockSeed = "$anchor:$structHash", jsx = jsx)
                 }
                 else -> out += Segment(id, Kind.TEXT, "", text, lineCount, false, emptyList(), anchor)
             }

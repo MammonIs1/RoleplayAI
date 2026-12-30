@@ -16,7 +16,13 @@ package ai.roleplay.domain.rendering
  */
 object ComponentTreeBuilder {
 
-    fun build(source: String, tokens: List<JsxToken>, registry: ComponentRegistry = ComponentRegistry): BuildResult {
+    fun build(
+        source: String,
+        tokens: List<JsxToken>,
+        registry: ComponentRegistry = ComponentRegistry,
+        maxNodes: Int = Int.MAX_VALUE,
+        depthLimit: Int = Int.MAX_VALUE,
+    ): BuildResult {
         class Frame(
             val tag: String,
             val spec: ComponentSpec,
@@ -30,9 +36,13 @@ object ComponentTreeBuilder {
         val issues = mutableListOf<JsxIssue>()
         val roots = mutableListOf<ContentNode>()
         val stack = ArrayDeque<Frame>()
-        // AR-15 渲染负载预算：建树期测量（节点计数+深度峰值）——供 NativeJsxBlock 预算检查
+        // 未闭合的帧也是节点。入栈前限深度，孤立闭合的反查成本也随之有界。
         var nodeCount = 0
         var maxDepth = 0
+
+        fun checkRoom() {
+            if (nodeCount + stack.size >= maxNodes) throw JsxLimit("组件节点超过 $maxNodes 个可用额度")
+        }
 
         fun currentChildren(): MutableList<ContentNode> = stack.lastOrNull()?.children ?: roots
 
@@ -43,6 +53,7 @@ object ComponentTreeBuilder {
             if (last is ContentNode.Text && last.end == start) {
                 cur[cur.lastIndex] = ContentNode.Text(last.raw + raw, last.start, end) // 相邻文本合并（不计新节点）
             } else {
+                checkRoom()
                 cur += ContentNode.Text(raw, start, end)
                 nodeCount++
             }
@@ -63,7 +74,11 @@ object ComponentTreeBuilder {
         for (t in tokens) when (t) {
             is JsxToken.Text -> appendText(t.raw, t.start, t.end)
 
-            is JsxToken.Expression -> if (!t.isComment) { currentChildren() += ContentNode.Expr(t.raw, t.start, t.end); nodeCount++ }
+            is JsxToken.Expression -> if (!t.isComment) {
+                checkRoom()
+                currentChildren() += ContentNode.Expr(t.raw, t.start, t.end)
+                nodeCount++
+            }
 
             is JsxToken.ElementClose -> {
                 val idx = stack.indexOfLast { it.tag == t.tag }
@@ -86,6 +101,9 @@ object ComponentTreeBuilder {
                     appendText(source.substring(t.start, t.end), t.start, t.end)
                     continue
                 }
+                checkRoom()
+                if (stack.size >= depthLimit) throw JsxLimit("组件嵌套超过 $depthLimit 层")
+                maxDepth = maxOf(maxDepth, stack.size + 1)
 
                 // 属性校验（白名单 + 必填 + 枚举）
                 val valid = LinkedHashMap<String, JsxAttrValue>()
@@ -136,7 +154,6 @@ object ComponentTreeBuilder {
                     nodeCount++
                 } else {
                     stack.addLast(Frame(t.tag, spec, t.start, t.selfClosing, valid, nodeIssues, mutableListOf()))
-                    if (stack.size > maxDepth) maxDepth = stack.size // AR-15：深度峰值（根=1）
                 }
             }
         }
