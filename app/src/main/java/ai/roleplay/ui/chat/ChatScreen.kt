@@ -189,6 +189,18 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         formInsertSeq++
         _formDraftInsert.value = formInsertSeq to formatFormSummary(values)
     }
+
+    // AR-27b：会话级 Agent 绑定（specs/07 §3.2，settingsJson.agentId 零迁移）——null=未绑定（普通生成）。
+    private val _agentBinding = MutableStateFlow<String?>(null)
+    val agentBinding = _agentBinding.asStateFlow()
+    private val _allAgents = MutableStateFlow<List<ai.roleplay.data.db.entity.AgentEntity>>(emptyList())
+    val allAgents = _allAgents.asStateFlow()
+    fun setAgentBinding(agentId: String?) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { container.messageStore.setConversationAgentId(conversationId, agentId) }
+            _agentBinding.value = agentId
+        }
+    }
     private val _messages = MutableStateFlow<List<ChatUiMessage>>(emptyList())
     val messages = _messages.asStateFlow()
     private val _title = MutableStateFlow("会话"); val title = _title.asStateFlow()
@@ -295,6 +307,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             _characterNames.value = container.characterDao.all().associate { it.id to it.name }
             _searchServices.value = container.toolDao.byKind("search").filter { it.enabled }
             _characterAvatars.value = container.characterDao.all().filter { !it.avatarUri.isNullOrBlank() }.associate { it.id to it.avatarUri!! }
+            _agentBinding.value = container.messageStore.getConversationAgentId(conversationId) // AR-27b：会话级 Agent 绑定加载
+            _allAgents.value = container.agentDao.all()
             // 批次1：单 JOIN 查询替代逐消息 3 查询 + 版本计数（N+1 修复）。孤儿行保留占位不丢弃。
             // T-PERF：只加载最近一页（UI 渲染窗口）；更早历史点「加载更早」按需载入（模型上下文不受影响）。
             refreshCitationCache() // AR-2+加固：先于 _messages 发布预载（首次组合即读全量；refresh() 每 agent 轮后调用→活登记即见）
@@ -1350,6 +1364,8 @@ fun ChatScreen(
     var viewSearchContext by remember { mutableStateOf(false) }
     val characterAvatars by vm.characterAvatars.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
+    val allAgents by vm.allAgents.collectAsStateWithLifecycle() // AR-27b
+    val agentBinding by vm.agentBinding.collectAsStateWithLifecycle()
     // A1-P0-4：草稿按会话保留（缓存初始化+键入即存）；rememberSaveable 兜底进程死亡
     var input by rememberSaveable { mutableStateOf(vm.getDraft()) }
     // 表单批：form submit → 摘要回填输入框（用户明确发送——不自动发送；应用一次即清防重复回填）。
@@ -1919,6 +1935,10 @@ fun ChatScreen(
         statsLine = lastStatsLine,
         onOpenModelEdit = { id -> showSettings = false; onOpenModelEdit(id) },
         onOpenPersona = { showSettings = false; onOpenPersona() },
+        // AR-27b：会话级 Agent 绑定选择器（specs/07 §3.2）
+        agentOptions = allAgents.map { it.id to it.name },
+        currentAgentId = agentBinding,
+        onSetAgent = { vm.setAgentBinding(it) },
     )
 
     // P1-8：分支面板可滚动 + 重命名/删除入口。

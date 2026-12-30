@@ -64,6 +64,10 @@ fun ConversationSettingsPanel(
     statsLine: String?,
     onOpenModelEdit: (String) -> Unit,
     onOpenPersona: () -> Unit,
+    // AR-27b：会话级 Agent 绑定（specs/07 §3.2；默认值=向后兼容既有调用方）
+    agentOptions: List<Pair<String, String>> = emptyList(),
+    currentAgentId: String? = null,
+    onSetAgent: (String?) -> Unit = {},
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -126,6 +130,46 @@ fun ConversationSettingsPanel(
                                     onClick = { onSetMode(m) },
                                     label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                                 )
+                            }
+                        }
+                        Spacer(Modifier.height(RSpacing.x3))
+
+                        // ---- Agent（AR-27b：会话级绑定，零迁移；未绑定=普通生成；specs/07 §3.2）----
+                        SectionLabel("Agent")
+                        if (agentOptions.isEmpty()) {
+                            Text(
+                                "尚无智能体。到 设置→智能体 添加（可开启联网搜索等工具）。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable { onSetAgent(null) }
+                                    .padding(vertical = RSpacing.x2),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    if (currentAgentId == null) "●" else "○",
+                                    color = if (currentAgentId == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.width(RSpacing.x2))
+                                Text("无（普通生成）", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            agentOptions.forEach { (id, name) ->
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .clickable { onSetAgent(id) }
+                                        .padding(vertical = RSpacing.x2),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        if (currentAgentId == id) "●" else "○",
+                                        color = if (currentAgentId == id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.width(RSpacing.x2))
+                                    Text(name, style = MaterialTheme.typography.bodyMedium)
+                                }
                             }
                         }
                         Spacer(Modifier.height(RSpacing.x3))

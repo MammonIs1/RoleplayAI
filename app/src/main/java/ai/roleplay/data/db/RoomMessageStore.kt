@@ -109,6 +109,22 @@ class RoomMessageStore(
         dao.updateSettingsJson(conversationId, obj.toString(), clock())
     }
 
+    // ---- AR-27b：会话级 Agent 绑定（settingsJson 合并写，零迁移；specs/07 §3.2）----
+    override fun getConversationAgentId(conversationId: String): String? {
+        val c = dao.getConversation(conversationId) ?: return null
+        return runCatching {
+            val v = org.json.JSONObject(c.settingsJson).opt("agentId")
+            if (v == null || v == org.json.JSONObject.NULL || (v is String && v.isEmpty())) null else v.toString()
+        }.getOrNull()
+    }
+
+    override fun setConversationAgentId(conversationId: String, agentId: String?) {
+        val c = dao.getConversation(conversationId) ?: return
+        val obj = runCatching { org.json.JSONObject(c.settingsJson) }.getOrDefault(org.json.JSONObject())
+        if (agentId == null) obj.remove("agentId") else obj.put("agentId", agentId)
+        dao.updateSettingsJson(conversationId, obj.toString(), clock())
+    }
+
     override fun setCharacterIds(conversationId: String, characterIds: List<String>) {
         dao.setCharacterIdsJson(conversationId, org.json.JSONArray(characterIds).toString())
     }

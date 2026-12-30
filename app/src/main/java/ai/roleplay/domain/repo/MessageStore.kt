@@ -46,6 +46,11 @@ interface MessageStore {
 
     fun setConversationFlag(conversationId: String, key: String, value: Boolean)
 
+    /** AR-27b：会话级 Agent 绑定（settingsJson.agentId，零迁移；specs/07 §3.2）——null=未绑定（普通生成）。 */
+    fun getConversationAgentId(conversationId: String): String?
+
+    fun setConversationAgentId(conversationId: String, agentId: String?)
+
     /** A1-P1-5：会话绑定角色（覆盖 characterIdsJson；空列表=解绑）。 */
     fun setCharacterIds(conversationId: String, characterIds: List<String>)
     /**

@@ -76,6 +76,22 @@ class InMemoryMessageStore : MessageStore {
         conversations[conversationId] = c.copy(settingsJson = obj.toString())
     }
 
+    // ---- AR-27b：会话级 Agent 绑定（镜像 Room 语义；specs/07 §3.2）----
+    override fun getConversationAgentId(conversationId: String): String? {
+        val c = conversations[conversationId] ?: return null
+        return runCatching {
+            val v = org.json.JSONObject(c.settingsJson).opt("agentId")
+            if (v == null || v == org.json.JSONObject.NULL || (v is String && v.isEmpty())) null else v.toString()
+        }.getOrNull()
+    }
+
+    override fun setConversationAgentId(conversationId: String, agentId: String?) {
+        val c = conversations[conversationId] ?: return
+        val obj = runCatching { org.json.JSONObject(c.settingsJson) }.getOrDefault(org.json.JSONObject())
+        if (agentId == null) obj.remove("agentId") else obj.put("agentId", agentId)
+        conversations[conversationId] = c.copy(settingsJson = obj.toString())
+    }
+
     override fun setCharacterIds(conversationId: String, characterIds: List<String>) {
         val c = conversations[conversationId] ?: return
         conversations[conversationId] = c.copy(characterIdsJson = org.json.JSONArray(characterIds).toString())
