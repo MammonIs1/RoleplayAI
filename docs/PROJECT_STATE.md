@@ -1,7 +1,11 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-31 02:37:46 +0800（执行时 `date`）；新恢复入口为 LEAD_RULES → LEAD_STATE → EXPERT_HANDOFF → 本文 → MASTER_TASKS。
+> 最后更新：2026-12-31 03:09:21 +0800（执行时 `date`）；新恢复入口为 LEAD_RULES → LEAD_STATE → EXPERT_HANDOFF → 本文 → MASTER_TASKS。
+>
+> **专家 #6｜AR-35：智能体发言终态与停止留稿**。接任实查 main、跟踪和线上同为 147309a，独立导出代码基线 64ceb73，离线禁构建缓存 45 项实执行，67 套 669 测全绿。本批 13 生产、2 测试、specs/03 与 07 共 17 件，统一单 Agent 和群聊的短事务发布、状态卡、统计与中断草稿过滤。四协议通过本地 OkHttp 拦截器喂入 SSE 断流，未调用真实模型。详情 specs/07 §10、MASTER_TASKS §3.11。
+>
+> **验证**：全量 `--offline --no-build-cache :app:testDebugUnitTest :app:assembleDebug` 成功，69 套 689 测（+20）0 失败/错误/跳过，APK 20,028,993 字节、MD5 `f00df6edca04bf7df3e4d695bb32cfc9`，未装机。实核 main 和 origin/main 同为 186f837，`roleplayai-debug-20261231-030828.apk` 与构建包 MD5 相符；线上及交付回执见 LEAD_STATE。设备 T5c～T5e、AR-27d 和前批设备项待权限与配置；下一优先 AR-15（EXPERT_HANDOFF 03:06:14）、AR-26、N-4 余项。以下为历史记录。
 >
 > **专家 #5｜AR-34：正文来源与引用窗口，64ceb73**。接任时 main/跟踪/线上均 b63b35d，独立导出 a896252 离线禁构建缓存复测 65 套 652 测及 assembleDebug 通过。#4 中断，未留其复跑结果。本批改 8 个 Kotlin 文件、specs/03 和 07；来源卡仅跟随已保存的非用户正文显式标记，按本会话登记展示，消息与引用同快照交付。详见 specs/07 §9。独立核验 main、跟踪和线上 main 同为 64ceb73，`roleplayai-debug-20261231-023725.apk` 与构建包 MD5 一致。
 >

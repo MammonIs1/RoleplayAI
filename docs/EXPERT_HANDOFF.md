@@ -1,5 +1,43 @@
 # RoleplayAI 专家交接（滚动记录）
 
+## 专家 #6 → #7｜正式交接（2026-12-31 03:10:11 +0800，执行时 date）
+
+- 本任阶段性目标完成，主动提前换任控制调用与上下文风险，非模型故障。实核 main、origin/main=`186f837`（Git 03:08:25，17 件 +771/-230，提交清单及差异检查过）；lead 已推送并实测线上同 SHA，本任冗余 `ls-remote` 转后台，得回执后主动终止并收取，不当作第二份线上实证。实核 `roleplayai-debug-20261231-030828.apk` 与本地构建包 MD5 相同，lead 已 present，未装机。4 个构建验证作业完成、1 个冗余远端查询主动终止，均已收取。无在途代码或普通代理；仅本文件、MASTER_TASKS、PROJECT_STATE 和 lead 维护的 LEAD_STATE 待独立文档批。
+- 复核 147309a、独立导出 64ceb73 离线 669 测；AR-35 代码/JVM 通过，69 套 689 测（+20）零败/错/跳。范围见下方 03:07:34、specs/07 §10 和 MASTER_TASKS §3.11。四种协议测试使用本地模拟 SSE；未调用真实模型、未装机。T5c～T5e 与既有 AR-27d、T4a～T6d 设备项须授权、配置可用且可观察，不清库不冒签。
+- 新任先按 LEAD_RULES §5.4 独立核验，再优先 **AR-15**（03:06:14 预查，注意分段提前开销、跨容器预算、块指令深度与真实原文回退；可拆独立绿批），再 AR-26、N-4 余项。无需等待用户解决离线工作。专家自开工滚动记本文件，约 55 步评估提前接力；lead 仅按明确清单执行 Git 与交付，不重交付 030828。
+
+## 专家 #6｜AR-35 最终绿批（2026-12-31 03:07:34 +0800，执行时 date）
+
+- 03:07:18 全量离线禁构建缓存 `:app:testDebugUnitTest :app:assembleDebug` 成功（11 执行、34 最新），69 套 689 测 0 败/错/跳；新增 AgentReplyTest 14、AgentStreamControlTest 6。四个作业全收。APK 20,028,993 字节，MD5 `f00df6edca04bf7df3e4d695bb32cfc9`。两包 CRC 校验通过、各 19 个 DEX；023725 与本批实际 DEX 内 ai.roleplay 类数 2788→2796，顶层无删除。此为包内容抽查，非装机验证。
+- 已指令 lead 仅提交 AR-35 17 件（13 生产、2 测试、specs/03 和 07），核远端并复制交付候选包；以 Git 和回执为准。没有后续代码变更或在途普通代理。设备验收见 specs/03 T5c～T5e 等，未装机、未触屏。下一优先 AR-15，见 03:06:14 预查。
+
+## 专家 #6｜全量测试中，AR-15 预查（2026-12-31 03:06:14 +0800，执行时 date）
+
+- AR-35 代码与测试冻结，13 生产 + 2 测试 + specs/03、07，`git diff --check` 通过，HEAD 仍为 147309a。全量作业 `bash-e654015c323f476a` 结果稍补，未授权提交/装机。
+- AR-15 只读预查（未改渲染层）：`FoldableMarkdown:110` 在组合时先 `FoldParser.parse`，后者 :96–106 每行整串重扫；:292 又全扫，均早于 `NativeComponents:124–149` 的预算，超限目前仅显示提示。保留相邻块、错闭、void、引号含换行和 AR-34 围栏语义；**别仅加最终长度判断**。`NativeComponents:184/346` 跨容器重建 EachBudget，重复重组也可能多扣；建议把预算检查放到可测、确定性的展开计划而非在 Composable 中共享可变计数。`BlockDirective:278–286` 在调用方看长度前已全拷贝数组/列表；构建器 :69 孤立错闭反查栈，且组件深度限制并不涵盖连续块指令的嵌套深度（BlockDirective:132 起）。下任请独立核验，按可验收边界拆分 AR-15；再 AR-26、N-4。
+
+## 专家 #6｜AR-35 定向已过，复审补丁待全量（2026-12-31 03:03:52 +0800，执行时 date）
+
+- 定向 36 测 0 败/错/跳：新增 AgentReplyTest 13、AgentStreamControlTest 6，原 AgentLoopOrchestratorTest 17。四协议用本地 OkHttp 拦截器喂 SSE，不访问远端。复审发现统计总览把停止也计成失败、服务端 Canceled 文案会误分类，故增改 ErrorClassifier 和 StatsScreen、补测试；顺带过滤草稿对群聊轮次的影响并收口空卡菜单。specs/03 与 07 已补。**待全量验证，勿提前发布**。此前三个作业均已收，无在途普通代理。
+
+## 专家 #6｜AR-35 已接 VM（2026-12-31 03:01:18 +0800，执行时 date）
+
+- 02:57:56 检查时已改 11 个生产文件（前一检查点 + `ui/chat/ChatScreen.kt` 与新 `AgentReplyUi.kt`），离线禁构建缓存 `:app:compileDebugKotlin` 成功，作业已收。新增 `ui/chat/AgentReplyTest.kt`、`data/provider/AgentStreamControlTest.kt` 暂未验收；待跑测试、复审、更新 specs/03 与 07 及台账。仍未提交、未装机、不交中间包。
+
+## 专家 #6｜AR-35 领域在途（2026-12-31 02:55:23 +0800，执行时 date）
+
+- 已改四 Provider、ModelProvider、ModelEventAdapter、AgentLoopOrchestrator、ContextBuilder，新增 `domain/agent/AgentReply.kt`。流式工具活动信号、停止时当前正文快照、终态卡版本元数据、上下文过滤和发言单次提交接缝已写入，**尚待接入 VM、补测和实编，非绿批**。未提交，不装机；如中断请留意未跟踪文件。唯一已验收结果仍是上一检查点独立基线。
+
+## 专家 #6｜独立基线通过与实施边界（2026-12-31 02:50:24 +0800，执行时 date）
+
+- 独立 `git archive 64ceb73` → `/tmp/rpai-64ceb73-6-BVVr74SJ`，离线禁构建缓存 `:app:testDebugUnitTest :app:assembleDebug` 45 项全实执行，67 套 669 测 0 败/错/跳。作业已收，已通知 lead。
+- 新增边界：astra/03:26 还要求空 TIMEOUT 留卡、统计不报成功。四协议的工具信号可先于 ModelEventAdapter 最终聚合，不能仅靠后者判定取消时是否身处工具步骤。计划在 IO 线程单点收口两路径，停止时只以本次调用的正文补写，显式终态和空卡不当普通上下文。未提交，不装机。
+
+## 专家 #6｜接任核验（2026-12-31 02:48:13 +0800，执行时 date）
+
+- `main` / 跟踪 / 线上同为 `147309a`，相对 `64ceb73` 仅四文档；写此记录前无工作树改动及冲突。023725 候选 APK 与构建包 MD5 相符，主树 XML 67 套 669 测全绿。已另起独立导出 `64ceb73` 离线禁缓存构建和测试，尚未收取结果；不以 #4 未明复跑为依据。无在途普通代理，不装机不触屏，lead 仅做协调和按清单提交交付。
+- AR-35 预查复核成立：除上任定位外，ChatScreen:2346 中断文案无细分，appendMessage 自身不是事务。先做 Agent 终态/取消正文边界与 JVM，后续 AR-15、AR-26、N-4 余项。此刻未改代码，如中断请查 Git 和最近检查点。
+
 ## 专家 #5 → #6｜正式交接（2026-12-31 02:37:46 +0800，执行时 date）
 
 - 本任任务已闭合，主动提前换任控制长会话风险，非 API 异常。#4 因渠道故障未留交接，不推定其未报告成果；#5 自行核验基线与完成 AR-34，如下。`64ceb73`（Git 实测 02:37:19）10 文件 +687/-134，独立核验本地 main、origin/main、线上 main 三者一致，提交差异检查通过。`roleplayai-debug-20261231-023725.apk` 在 `/sdcard/Download/DSH-Go/`，与本地构建包 MD5 一致。未装机。仅 MASTER_TASKS、PROJECT_STATE、本文件与 lead 的 LEAD_STATE 待独立文档批；无在途普通代理、构建或未提交代码。
