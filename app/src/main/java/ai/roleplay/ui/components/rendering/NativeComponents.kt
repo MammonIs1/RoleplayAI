@@ -125,6 +125,9 @@ fun NativeJsxBlock(
     // N-4-1c：块指令静态配对（remember 级——结构确定性）；条件/迭代解析每组合成（scope 依赖）
     val structure = remember(tree) { BlockDirective.process(tree.roots) }
     val scope = exprScope ?: messageScope ?: EmptyExprScope
+    // AR-26：控件 id 别名注册（specs/06 §3.2 修订版；GPT-6.3 Astra④）——渲染前遍历注册（先于子级表达式读取，
+    // 同期组合一致）；幂等；组合期副作用如实登记。#each 内 id 控件=歧义禁用。
+    messageScope?.let { ms -> registerControlAliases(source, blockSeed, ms, structure) }
     CompositionLocalProvider(
         LocalCitationLookup provides citationLookup,
         LocalExprScope provides scope,
@@ -240,6 +243,54 @@ val LocalFormContext = compositionLocalOf<FormContext?> { null }
 /** 表单批 · 控件标签集（值收集范围——与 PART 9 注册控件一致）。 */
 private val formControlTags = setOf("input", "textarea", "checkbox", "segmented-control", "slider")
 
+/** AR-26 · 控件声明初值派生（collectFormValues 与别名注册共用——防两处派生分歧）。 */
+private fun controlInitial(node: ComponentNode): Any? = when (node.tag) {
+    "checkbox" -> isTrueAttr(node.attrs["defaultChecked"]) || isTrueAttr(node.attrs["checked"])
+    "slider" -> (staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"]))?.toDoubleOrNull()
+        ?: (staticText(node.attrs["min"])?.toDoubleOrNull() ?: 0.0)
+    else -> staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"]) ?: ""
+}
+
+/** AR-26 · 别名注册遍历（specs/06 §3.2 修订版；GPT-6.3 Astra④）。
+ *  #each 外控件 id → canonicalKey（instance=-1，与控件渲染一致）+初值；
+ *  #each 内 id 控件 → 歧义（重复 id 模式——禁用；实例级别名隔离待身份层迭代穿透，如实登记）。
+ *  幂等（每组合期执行安全）；组合期副作用如实登记（注册先于 renderParts——同期表达式读取一致）。 */
+private fun registerControlAliases(
+    source: String,
+    blockSeed: String,
+    scope: MessageScope,
+    parts: List<RenderPart>,
+) {
+    fun walkNodes(nodes: List<ContentNode>, inEach: Boolean) {
+        for (n in nodes) when (n) {
+            is ContentNode.Component -> {
+                val node = n.node
+                if (node.tag in formControlTags) {
+                    val idAttr = staticText(node.attrs["id"])
+                    if (idAttr != null) {
+                        if (inEach) {
+                            scope.registerAlias(idAttr, null, null) // 歧义（重复 id 模式）
+                        } else {
+                            scope.registerAlias(idAttr, controlKey(source, blockSeed, -1, node), controlInitial(node))
+                        }
+                    }
+                }
+                walkNodes(node.children, inEach)
+            }
+            is ContentNode.Text, is ContentNode.Expr -> {} // 无控件
+        }
+    }
+    fun walkParts(parts: List<RenderPart>, inEach: Boolean) {
+        for (p in parts) when (p) {
+            is RenderPart.Nodes -> walkNodes(p.nodes, inEach)
+            is RenderPart.Degraded -> walkParts(p.children, inEach)
+            is RenderPart.IfBlock -> p.branches.forEach { walkParts(it.parts, inEach) }
+            is RenderPart.EachBlock -> walkParts(p.body, true) // body 恒按 #each 内处理
+        }
+    }
+    walkParts(parts, false)
+}
+
 /** 表单批 · 表单值收集（纯函数——生产胶水可测）：遍历子树读控件交互值（MessageScope），初值兜底。
  *  键名：id → name → label → tag#序号 兜底（与控件状态键派生同源 controlKey）。 */
 internal fun collectFormValues(
@@ -258,12 +309,7 @@ internal fun collectFormValues(
                 val node = n.node
                 if (node.tag in formControlTags) {
                     val key = controlKey(source, blockSeed, eachInstance, node)
-                    val initial: Any? = when (node.tag) {
-                        "checkbox" -> isTrueAttr(node.attrs["defaultChecked"]) || isTrueAttr(node.attrs["checked"])
-                        "slider" -> (staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"]))?.toDoubleOrNull()
-                            ?: (staticText(node.attrs["min"])?.toDoubleOrNull() ?: 0.0)
-                        else -> staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"]) ?: ""
-                    }
+                    val initial = controlInitial(node) // AR-26：与别名注册共用派生（防分歧）
                     val name = staticText(node.attrs["id"]) ?: staticText(node.attrs["name"])
                         ?: staticText(node.attrs["label"]) ?: "${node.tag}#${auto}"
                     out[name] = scope.current(key, initial)
@@ -907,7 +953,9 @@ private fun renderCheckbox(source: String, c: ComponentNode) {
     val label = staticText(c.attrs["label"])
     val initial = isTrueAttr(c.attrs["defaultChecked"]) || isTrueAttr(c.attrs["checked"])
     val checked = (scope?.current(key, initial) as? Boolean) ?: initial
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current
+    // AR-26：id 别名歧义 → 禁用（Astra：查到重复即禁用——不静默取第一个/不假装可操作）
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current ||
+        (staticText(c.attrs["id"])?.let { idA -> scope?.isAliasAmbiguous(idA) } == true)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = checked, onCheckedChange = { scope?.set(key, it) }, enabled = !disabled)
         if (label != null) {
@@ -929,7 +977,9 @@ private fun renderInput(source: String, c: ComponentNode) {
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
     val value = (scope?.current(key, initial) as? String) ?: initial
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current
+    // AR-26：id 别名歧义 → 禁用（Astra：查到重复即禁用——不静默取第一个/不假装可操作）
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current ||
+        (staticText(c.attrs["id"])?.let { idA -> scope?.isAliasAmbiguous(idA) } == true)
     val keyboard = when (staticText(c.attrs["inputType"])?.lowercase()) {
         "number", "numeric", "decimal" -> KeyboardType.Number
         "email" -> KeyboardType.Email
@@ -958,7 +1008,9 @@ private fun renderTextarea(source: String, c: ComponentNode) {
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]) ?: ""
     val value = (scope?.current(key, initial) as? String) ?: initial
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current
+    // AR-26：id 别名歧义 → 禁用（Astra：查到重复即禁用——不静默取第一个/不假装可操作）
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current ||
+        (staticText(c.attrs["id"])?.let { idA -> scope?.isAliasAmbiguous(idA) } == true)
     Box(
         Modifier
             .fillMaxWidth()
@@ -1015,7 +1067,9 @@ private fun renderSegmented(source: String, c: ComponentNode) {
     val initial = staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"])
     val currentVal = scope?.current(key, initial)
     val selectedIdx = entries.indexOfFirst { it.second?.toString() == currentVal?.toString() }
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current
+    // AR-26：id 别名歧义 → 禁用（Astra：查到重复即禁用——不静默取第一个/不假装可操作）
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current ||
+        (staticText(c.attrs["id"])?.let { idA -> scope?.isAliasAmbiguous(idA) } == true)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         entries.forEachIndexed { i, (label, value) ->
             val selected = i == selectedIdx
@@ -1056,7 +1110,9 @@ private fun renderSlider(source: String, c: ComponentNode) {
     val step = staticText(c.attrs["step"])?.toDoubleOrNull()
     val initial = (staticText(c.attrs["value"]) ?: staticText(c.attrs["defaultValue"]))?.toDoubleOrNull() ?: min
     val value = ((scope?.current(key, initial) as? Number)?.toDouble()) ?: initial
-    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current
+    // AR-26：id 别名歧义 → 禁用（Astra：查到重复即禁用——不静默取第一个/不假装可操作）
+    val disabled = isTrueAttr(c.attrs["disabled"]) || scope == null || !LocalJsxComplete.current ||
+        (staticText(c.attrs["id"])?.let { idA -> scope?.isAliasAmbiguous(idA) } == true)
     val lo = minOf(min, max).toFloat()
     val hi = maxOf(min, max).toFloat()
     val clamped = value.toFloat().coerceIn(lo, hi)

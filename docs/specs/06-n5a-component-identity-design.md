@@ -130,3 +130,22 @@ eachInstanceKey = #each 实例索引（无 #each 时 = ""）
 - **D-N5A-4**：折叠状态独立（块 seed 派生，跨消息不共享）——UX 决策 v1 独立，真机验收后调整。
 - **D-N5A-5**：流式门控——**未完成块控件禁用态**（状态无身份可挂，诚实不假装）。
 - **D-N5A-6**：N-5 拆分 A 身份→B 清理→C 持久化（Astra §6⑥）——**身份先于持久化**（持久化固化错误身份）。
+
+## 7. AR-26 修订（2026-12-30，N-5A 重开——GPT-6.3 Astra 03④）
+
+> Astra 03 报告④：「N-5A 应重开：id 表达式断链、嵌套实例及折叠键不稳」。本节为 §3.2 控件身份元组的修订落地。
+
+**问题**（N-5A-2 实现回归）：控件状态键移除 id 路径后，`{temp}` 表达式（MessageScope.get 精确匹配）与 `<input id="temp">`（键=blockSeed:tag@start）读写断链——9.12 #4「控件改变→相关展示同步更新」对 id 控件失效。
+
+**Astra 建议**（采纳）：「不建议双写全局裸 id，先建作用域内唯一 alias→canonicalKey 映射，查到重复即禁用」。
+
+**落地**（AR-26，MessageScope + NativeComponents）：
+1. **别名映射**（MessageScope.registerAlias）：id → canonicalKey（控件位置键）+ 声明初值；**幂等**（同条目重复注册=无操作，每组合期执行安全）；同 alias 不同 canonicalKey/初值 = **歧义**（诚实：不静默取第一个）。
+2. **注册时机**（NativeJsxBlock 渲染前遍历）：块级遍历 RenderPart 结构——#each 外控件 id → canonicalKey（instance=-1，与控件渲染一致）+初值；**#each 内 id 控件 → 歧义禁用**（重复 id 模式；实例级别名隔离待身份层迭代穿透——如实登记）。组合期副作用如实登记（注册先于 renderParts，同期表达式读取一致）。
+3. **表达式读取**（get/has 解析）：直接键优先；别名 → canonical 交互值，无交互值时**初值兜底**（9.12 #4 完整闭环：未交互 {temp} 显示 defaultValue）；歧义 → has=false/get=null → Err → 字面量降级。
+4. **控件禁用**（isAliasAmbiguous）：歧义 id 控件一律禁用态（不假装可操作——诚实纪律）。
+5. **初值派生统一**（controlInitial）：collectFormValues 与别名注册共用（防两处分歧）。
+
+**已知局限**（登记）：①#each 内 id 控件=歧义禁用（实例级别名隔离=N-5 后续）②别名非 state（注册不触发重组——读取在同一组合期，一致性由「注册先于渲染」保证）③嵌套 NativeJsxBlock 的表达式作用域=各自 messageScope（跨块 id 引用不解析——如实）。
+
+**测试**：MessageScopeTest ×5 新增（初值兜底/交互优先/歧义/幂等/直接键兼容）。

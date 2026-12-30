@@ -60,4 +60,66 @@ class MessageScopeTest {
         assertEquals("x", s.peek("b"))
         assertEquals(setOf("a", "b"), s.writtenKeys())
     }
+
+    // ---- AR-26（specs/06 §3.2 修订版；GPT-6.3 Astra④）：id 别名→canonicalKey 映射 ----
+
+    @Test
+    fun aliasResolvesWithInitialFallback() {
+        val s = MessageScope()
+        // 注册别名（canonical=控件位置键，initial=声明初值）——未交互时 {temp} 显示 defaultValue（9.12 #4 完整闭环）
+        s.registerAlias("temp", "bs:input@5", "hello")
+        assertTrue(s.has("temp"))
+        assertEquals("hello", s.get("temp"))
+        // 表达式集成：{temp} → Ok("hello")
+        val node = parseExpression("temp")!!
+        val outcome = evaluateExpression(node, s)
+        assertTrue(outcome is EvalOutcome.Ok)
+        assertEquals("hello", (outcome as EvalOutcome.Ok).value)
+    }
+
+    @Test
+    fun aliasInteractionValueWinsOverInitial() {
+        val s = MessageScope()
+        s.registerAlias("temp", "bs:input@5", "hello")
+        // 控件交互写 canonical 键 → 别名解析交互值优先
+        s.set("bs:input@5", "world")
+        assertEquals("world", s.get("temp"))
+        val node = parseExpression("temp + \"!\"")!!
+        assertEquals("world!", (evaluateExpression(node, s) as EvalOutcome.Ok).value)
+    }
+
+    @Test
+    fun duplicateAliasBecomesAmbiguous() {
+        val s = MessageScope()
+        s.registerAlias("temp", "bs:input@5", "a")
+        assertFalse("首次注册非歧义", s.isAliasAmbiguous("temp"))
+        // 同 id 不同 canonical（重复 id 模式/#each）→ 歧义
+        s.registerAlias("temp", "bs:input@9", "b")
+        assertTrue(s.isAliasAmbiguous("temp"))
+        assertFalse("歧义别名 has=false（表达式 Err→字面量降级）", s.has("temp"))
+        assertNull(s.get("temp"))
+        // 显式歧义注册（canonicalKey=null，#each 内 id 控件）
+        val s2 = MessageScope()
+        s2.registerAlias("loop-id", null, null)
+        assertTrue(s2.isAliasAmbiguous("loop-id"))
+        assertFalse(s2.has("loop-id"))
+    }
+
+    @Test
+    fun aliasRegistrationIdempotent() {
+        val s = MessageScope()
+        s.registerAlias("temp", "bs:input@5", "hello")
+        s.registerAlias("temp", "bs:input@5", "hello") // 同条目重复注册（每组合期执行）
+        assertFalse("幂等注册不得误判歧义", s.isAliasAmbiguous("temp"))
+        assertEquals("hello", s.get("temp"))
+    }
+
+    @Test
+    fun directKeyWriteBackwardCompatible() {
+        // 既有语义不回归：直接 set 字面键（无别名）→ 表达式可读（MessageScopeTest 既有范式）
+        val s = MessageScope()
+        s.set("temp", 42.0)
+        val node = parseExpression("temp + 1")!!
+        assertEquals(43.0, (evaluateExpression(node, s) as EvalOutcome.Ok).value)
+    }
 }

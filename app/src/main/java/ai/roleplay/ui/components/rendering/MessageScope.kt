@@ -18,8 +18,55 @@ import ai.roleplay.domain.rendering.ExprEvalScope
 class MessageScope : ExprEvalScope {
     private val map = mutableStateMapOf<String, Any?>()
 
-    override fun has(name: String): Boolean = map.containsKey(name)
-    override fun get(name: String): Any? = map[name]
+    /** AR-26（specs/06 §3.2 修订版/D-N5A-2；GPT-6.3 Astra④「N-5A 重开」）：作用域内别名映射。
+     *
+     *  背景：N-5A-2 移除控件 id 键路径后，`{temp}` 表达式与 `<input id="temp">` 读写断链
+     *  （9.12 #4 控件改变→展示同步 闭环回归）。Astra 建议：作用域内唯一 alias→canonicalKey 映射，
+     *  查到重复即禁用（**非全局裸 id 双写**）。
+     *
+     *  语义：
+     *  - [registerAlias]：id → canonicalKey（控件位置键）+声明初值；**幂等**（同条目重复注册=无操作）；
+     *    同 alias 不同 canonicalKey/初值 = **歧义**（诚实：不静默取第一个——控件侧 [isAliasAmbiguous] 禁用，
+     *    表达式侧 get/has 解析失败 → Err → 字面量降级）。
+     *  - [get]/[has]：直接键优先；别名解析 → canonical 交互值，无交互值时**初值兜底**
+     *    （9.12 #4：未交互时 {temp} 显示 defaultValue——完整闭环）。
+     *  - 非 state（plain map）：注册为组合期幂等副作用（NativeJsxBlock 渲染前遍历注册，先于子级表达式读取）；
+     *    别名变化不触发重组（读取发生在同一组合期）。
+     *
+     *  已知局限（如实登记）：#each 内同 id 控件=歧义禁用（重复 id 模式；实例级别名隔离待身份层迭代穿透——N-5 后续）。
+     */
+    private data class AliasEntry(val canonicalKey: String?, val initial: Any?)
+    private val aliases = mutableMapOf<String, AliasEntry>()
+
+    /** 别名注册（幂等）：canonicalKey=null 或条目冲突 → 歧义态。 */
+    fun registerAlias(alias: String, canonicalKey: String?, initial: Any?) {
+        val existing = aliases[alias]
+        when {
+            existing == null -> aliases[alias] = AliasEntry(canonicalKey, initial)
+            existing.canonicalKey == canonicalKey && existing.initial == initial -> {} // 幂等：同条目重复注册
+            else -> aliases[alias] = AliasEntry(null, null) // 冲突=歧义（不静默取第一个）
+        }
+    }
+
+    /** 别名歧义判定（控件禁用决策；Astra：查到重复即禁用）。 */
+    fun isAliasAmbiguous(alias: String): Boolean {
+        val entry = aliases[alias] ?: return false
+        return entry.canonicalKey == null
+    }
+
+    override fun has(name: String): Boolean {
+        if (map.containsKey(name)) return true
+        val entry = aliases[name] ?: return false
+        val canonical = entry.canonicalKey ?: return false // 歧义别名 → has=false（表达式 Err→字面量降级）
+        return map.containsKey(canonical) || entry.initial != null
+    }
+
+    override fun get(name: String): Any? {
+        if (map.containsKey(name)) return map[name]
+        val entry = aliases[name] ?: return null
+        val canonical = entry.canonicalKey ?: return null // 歧义 → null（Err）
+        return if (map.containsKey(canonical)) map[canonical] else entry.initial // 交互值优先，初值兜底
+    }
 
     /** 控件写侧（onChange 事件 → scope → 重组 → 展示同步）。 */
     fun set(key: String, value: Any?) {
