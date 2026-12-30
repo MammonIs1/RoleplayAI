@@ -20,11 +20,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
 /** 只把当前页交给 Text；不再走 Markdown、组件、链接或表单。既限长也限行数。 */
-internal class SourcePages(private val source: String) {
+internal class SourcePages(private val source: String, checkpoint: () -> Unit = {}) {
     private val starts = buildList {
         add(0)
         var lines = 0
         for (i in 1 until source.length) {
+            if (i % 512 == 0) checkpoint()
             val previous = source[i - 1]
             if (previous == '\n') lines++
             if (lines < 12 && i - last() < 512) continue
@@ -43,8 +44,13 @@ internal class SourcePages(private val source: String) {
 @Composable
 internal fun ComponentSource(source: String, reason: String) {
     val pages = remember(source) { SourcePages(source) }
-    var page by remember(source) { mutableStateOf(0) }
-    var feedback by remember(source, page) { mutableStateOf("") }
+    ComponentSource(pages, "未渲染组件：$reason")
+}
+
+@Composable
+internal fun ComponentSource(pages: SourcePages, notice: String) {
+    var page by remember(pages) { mutableStateOf(0) }
+    var feedback by remember(pages, page) { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
     fun copy(text: String, success: String) {
         feedback = try {
@@ -56,7 +62,7 @@ internal fun ComponentSource(source: String, reason: String) {
     }
     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Text("未渲染组件：$reason", style = MaterialTheme.typography.bodySmall)
+            Text(notice, style = MaterialTheme.typography.bodySmall)
             Text(pages[page], style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
             if (pages.count > 1) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -119,6 +120,41 @@ internal fun guardDraft(
 }
 
 /**
+ * 一份已显示的块计划持有一次交互权限。组合提交后才启用；计划替换或气泡离开时旧回调失效。
+ * 输入允许同帧连续的 IME 事件，不在每个字符到达时强制重算整条消息；提交另由 guardDraft 复核。
+ */
+internal class BlockEvents(
+    val scope: MessageScope?,
+    private val block: JsxBlock.Parsed,
+    private val plans: State<Map<JsxBlock.Parsed, JsxPlan>>,
+    private val displayed: JsxPlan.Ready,
+    submit: ((Map<String, Any?>) -> Unit)?,
+) {
+    private var active = false
+    private val sendToDraft = submit?.let { guardDraft(plans, block, displayed, it) }
+    val editable = scope != null && block.complete
+    val offersDraft = editable && sendToDraft != null
+
+    fun attach() { active = true }
+    fun dispose() { active = false }
+
+    fun edit(key: String, value: Any?) {
+        if (active && editable) scope?.set(key, value)
+    }
+
+    /** 离散点击与连续键入不同：若条件/选项已变化，即使尚未重组，也不要写回旧选择。 */
+    fun choose(key: String, value: Any?) {
+        if (active && editable && plans.value[block] === displayed) scope?.set(key, value)
+    }
+
+    fun fillDraft(project: () -> FormProjection) {
+        if (!active || !offersDraft) return
+        val form = project() as? FormProjection.Ready ?: return
+        sendToDraft?.invoke(form.values)
+    }
+}
+
+/**
  * T-FOLDSYS F1：可折叠消息渲染。
  *
  * - 按 [FoldParser] 规则表切块：超长代码/结构化数据/表格/列表/章节自动折叠；
@@ -136,8 +172,25 @@ fun FoldableMarkdown(
     messageScope: MessageScope? = null, // N-4-2：消息作用域状态（控件受控接线；null=控件禁用态）
     onFormSubmit: ((Map<String, Any?>) -> Unit)? = null, // 表单批：提交处理器（null=submit 按钮禁用态）
 ) {
-    val segments = remember(content, seed) { FoldParser.parse(content, seed) }
-    val plans = remember(segments, messageScope) { componentPlans(segments, messageScope) }
+    when (val page = rememberFoldPage(content, seed)) {
+        is FoldPage.Loading -> Text(page.text, modifier, style = MaterialTheme.typography.bodyLarge)
+        is FoldPage.Failed -> Column(modifier) { ComponentSource(page.pages, "未能排版，以下为消息原文。") }
+        is FoldPage.Ready -> key(page) {
+            FoldContent(page, modifier, citationLookup, messageScope, onFormSubmit)
+        }
+    }
+}
+
+@Composable
+private fun FoldContent(
+    page: FoldPage.Ready,
+    modifier: Modifier,
+    citationLookup: ((String) -> CitationOutcome)?,
+    messageScope: MessageScope?,
+    onFormSubmit: ((Map<String, Any?>) -> Unit)?,
+) {
+    val segments = page.segments
+    val plans = remember(page, messageScope) { componentPlans(segments, messageScope) }
     // 用户显式展开/折叠覆盖（null=跟随自动规则）
     // blockSeed 已含消息和版本，独立区分自动折叠卡与卡内代码块。
     fun foldKey(seg: FoldParser.Segment) = "fold:${seg.blockSeed}"
@@ -203,7 +256,7 @@ fun FoldableMarkdown(
             if (jsx != null) {
                 flushTextRun()
                 if (jsx is JsxBlock.Literal) {
-                    key(seg.blockSeed, seg.rawText) { ComponentSource(seg.rawText, jsx.reason) }
+                    ComponentSource(page.literals.getValue(jsx), "未渲染组件：${jsx.reason}")
                     return@forEach
                 }
                 val plan = plans.value.getValue(jsx as JsxBlock.Parsed)
@@ -214,15 +267,21 @@ fun FoldableMarkdown(
                 if (messageScope == null && onFormSubmit != null) {
                     Text("交互缓存已满。为保留已填写的内容，本块暂为只读。", style = MaterialTheme.typography.bodySmall)
                 }
+                val ready = plan as JsxPlan.Ready
+                val events = remember(plans, ready, messageScope, onFormSubmit) {
+                    BlockEvents(messageScope, jsx, plans, ready, onFormSubmit)
+                }
+                DisposableEffect(events) {
+                    events.attach()
+                    onDispose { events.dispose() }
+                }
                 NativeJsxBlock(
                     seg.rawText,
-                    plan as JsxPlan.Ready,
-                    jsx.complete,
+                    ready,
+                    events,
                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     citationLookup = citationLookup,
-                    messageScope = messageScope,
                     blockSeed = seg.blockSeed, // N-5A-1：结构派生块身份（流式追加稳定，specs/06 §3.1）
-                    onFormSubmit = onFormSubmit?.let { guardDraft(plans, jsx, plan, it) },
                 )
                 return@forEach
             }
@@ -244,8 +303,8 @@ fun FoldableMarkdown(
             )
         }
         flushTextRun()
-        if (citationLookup != null && "[ref:" in content) key(seed, content) {
-            // 键变化时移除整个旧投影，不能在异步解析新版本时短暂展示旧版本来源。
+        if (citationLookup != null && page.mayHaveRefs) {
+            // 外层 key(page) 整体替换来源投影，不向新版本发布旧来源。
             val refs by produceState<BodyRefs?>(null) {
                 value = withContext(Dispatchers.Default) { bodyReferences(segments) }
             }

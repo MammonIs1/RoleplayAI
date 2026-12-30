@@ -3,6 +3,9 @@ package ai.roleplay.ui.components.rendering
 import ai.roleplay.domain.rendering.ComponentRegistry
 import ai.roleplay.domain.rendering.JsxBlock
 import ai.roleplay.domain.rendering.JsxMessageBudget
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 
 /**
  * T-FOLDSYS F1：消息内容折叠解析器（纯 Kotlin，可单测）。
@@ -33,8 +36,8 @@ object FoldParser {
     /** 规则表（docs/research/06-folding.md §5）：超出阈值才自动折叠。 */
     const val CODE_MAX_LINES = 40
 
-    /** 自动折叠阈值（行数）——设置页可改（AppSettings.foldCodeLines，启动时同步）。 */
-    var codeMaxLines: Int = CODE_MAX_LINES
+    /** 设置变更驱动可见消息换代；工作线程只读发起时传入的 Int，不在每个代码块重读。 */
+    var codeMaxLines by mutableIntStateOf(CODE_MAX_LINES)
     const val JSON_MAX_LINES = 40
     const val JSON_MAX_FIELDS = 20
     const val TABLE_MAX_ROWS = 15
@@ -58,7 +61,8 @@ object FoldParser {
     // 表格分隔行：每格为「可选冒号 + 至少一个 - + 可选冒号」，格间以 | 分隔，首尾 | 可选。
     // 独立 URL 行 → 链接预览卡（行内链接仍走 mikepenz autolink）
     private val linkRegex = Regex("^https?://\\S+$")
-    private val tableSeparatorRegex = Regex("^\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?$")
+    private val separatorCell = Regex("\\s*:?-+:?\\s*")
+    private val jsonField = Regex("\"[^\"]+\"\\s*:")
     private val jsonLikeLangs = setOf("json", "json5", "jsonc", "xml", "yaml", "yml")
 
     // AR-17：仅行首已知的开标签触发；孤立闭合标签不能吞掉余文。
@@ -69,14 +73,36 @@ object FoldParser {
         return ComponentRegistry.known(m.groupValues[1])
     }
 
-    fun parse(content: String, seed: String): List<Segment> {
-        val lines = content.replace("\r\n", "\n").split("\n")
+    // 不让正则引擎为每一列递归一层；只去掉可选的首尾竖线，内部空列仍不合法。
+    private fun isSeparator(line: String, checkpoint: () -> Unit): Boolean =
+        line.trim().removePrefix("|").removeSuffix("|").splitToSequence('|').all {
+            checkpoint()
+            separatorCell.matches(it)
+        }
+
+    fun parse(
+        content: String,
+        seed: String,
+        maxCodeLines: Int = codeMaxLines,
+        checkpoint: () -> Unit = {},
+    ): List<Segment> {
+        checkpoint()
+        // 按 LF 分段（不把孤立 CR 当换行）。流式替换/移出组合时允许中途取消。
+        val lines = content.splitToSequence('\n').map { line ->
+            checkpoint()
+            line
+        }.toMutableList()
         val blocks = mutableListOf<List<String>>()
         val blockKinds = mutableListOf<Char>() // F/T/L/X(普通)
         val blockMeta = mutableListOf<Pair<String, Int>>() // lang / headingText
         // JSX 偏移指向输入原串，避免原文回退时丢失 CRLF。其他 Markdown 沿用归一化行。
         val starts = IntArray(lines.size)
-        for (line in 1 until lines.size) starts[line] = content.indexOf('\n', starts[line - 1]) + 1
+        for (line in 1 until lines.size) {
+            checkpoint()
+            val previous = lines[line - 1]
+            starts[line] = starts[line - 1] + previous.length + 1
+            if (previous.endsWith('\r')) lines[line - 1] = previous.dropLast(1)
+        }
         val jsxBudget = JsxMessageBudget()
         val jsxBlocks = mutableMapOf<Int, JsxBlock>()
 
@@ -88,6 +114,7 @@ object FoldParser {
             }
         }
         while (i < lines.size) {
+            checkpoint()
             val line = lines[i]
             val fence = fenceStart(line)
             when {
@@ -97,7 +124,7 @@ object FoldParser {
                     val block = jsxBudget.take(content, starts[first], line.length)
                     jsxBlocks[blocks.size] = block
                     val end = starts[first] + block.length
-                    do { i++ } while (i < lines.size && (starts[i] < end || end == content.length))
+                    do { checkpoint(); i++ } while (i < lines.size && (starts[i] < end || end == content.length))
                     blocks.add(lines.subList(first, i)); blockKinds.add('J'); blockMeta.add("0" to 0)
                 }
                 fence != null -> {
@@ -108,6 +135,7 @@ object FoldParser {
                     val buf = mutableListOf(line)
                     i++
                     while (i < lines.size) {
+                        checkpoint()
                         val next = lines[i++]
                         buf.add(next)
                         if (fenceCloses(next, opening)) break
@@ -123,6 +151,7 @@ object FoldParser {
                     val level = m.groupValues[1].length
                     var end = i + 1
                     while (end < lines.size) {
+                        checkpoint()
                         val next = headingRegex.find(lines[end])
                         if (next != null && next.groupValues[1].length <= level) break
                         end++
@@ -133,6 +162,7 @@ object FoldParser {
                     // AR-29①（GPT-6.3 Astra 实测）：JSX 组件块同为结构化内容——原漏检致含 JSX 长章节
                     // （>60 行、无围栏/列表/表格）整体变 SECTION，内嵌 JSX 降级为文本渲染。
                     val bodyHasStructured = body.any { l ->
+                        checkpoint()
                         fenceStart(l) != null || listItemRegex.containsMatchIn(l) ||
                             l.trimStart().startsWith("|") || jsxBlockStarts(l)
                     }
@@ -148,10 +178,10 @@ object FoldParser {
                 }
                 // 09-render-bugs P1 修复：放宽表格起始（前导 | 可选，GFM 合法）；
                 // 分隔行正则收紧（每格必须是 - 加可选冒号，拒绝纯空白/纯竖线误判）。
-                line.contains("|") && i + 1 < lines.size && tableSeparatorRegex.containsMatchIn(lines[i + 1].trim()) -> {
+                line.contains("|") && i + 1 < lines.size && isSeparator(lines[i + 1], checkpoint) -> {
                     flushTextBuf()
                     val buf = mutableListOf<String>()
-                    while (i < lines.size && lines[i].contains("|")) { buf.add(lines[i]); i++ }
+                    while (i < lines.size && lines[i].contains("|")) { checkpoint(); buf.add(lines[i]); i++ }
                     blocks.add(buf); blockKinds.add('T'); blockMeta.add("0" to 0)
                 }
                 linkRegex.matches(line.trim()) -> {
@@ -163,6 +193,7 @@ object FoldParser {
                     flushTextBuf()
                     val buf = mutableListOf<String>()
                     while (i < lines.size && (listItemRegex.containsMatchIn(lines[i]) || (buf.isNotEmpty() && lines[i].isBlank() == false && lines[i].startsWith("    ")))) {
+                        checkpoint()
                         buf.add(lines[i]); i++
                     }
                     blocks.add(buf); blockKinds.add('L'); blockMeta.add("0" to 0)
@@ -176,6 +207,7 @@ object FoldParser {
         val out = mutableListOf<Segment>()
         var lineStart = 0
         blocks.forEachIndexed { idx, buf ->
+            checkpoint()
             val kindChar = blockKinds[idx]
             val (metaA, metaB) = blockMeta[idx]
             val jsx = jsxBlocks[idx]
@@ -190,10 +222,10 @@ object FoldParser {
                 'F' -> {
                     val lang = metaA.ifBlank { "text" }
                     val bodyLines = lineCount - 2 // 去围栏行（近似）
-                    val fields = if (lang in jsonLikeLangs) buf.count { Regex("\"[^\"]+\"\\s*:").containsMatchIn(it) } else 0
+                    val fields = if (lang in jsonLikeLangs) buf.count { checkpoint(); jsonField.containsMatchIn(it) } else 0
                     val collapse = when {
                         lang in jsonLikeLangs -> bodyLines > JSON_MAX_LINES || fields > JSON_MAX_FIELDS
-                        else -> bodyLines > codeMaxLines
+                        else -> bodyLines > maxCodeLines
                     }
                     // N-5A-4（specs/06 §3.4）：代码块折叠身份=blockSeed 派生（跨消息不共享+流式稳定）
                     val blockSeed = "$anchor:$lang"
@@ -210,7 +242,7 @@ object FoldParser {
                     out += Segment(id, Kind.TABLE, "表格 · $rows 行", text, lineCount, rows > TABLE_MAX_ROWS, previewOf(buf), anchor)
                 }
                 'L' -> {
-                    val items = buf.count { listItemRegex.containsMatchIn(it) }
+                    val items = buf.count { checkpoint(); listItemRegex.containsMatchIn(it) }
                     out += Segment(id, Kind.LIST, "列表 · $items 项", text, lineCount, items > LIST_MAX_ITEMS, previewOf(buf), anchor)
                 }
                 'S' -> {
