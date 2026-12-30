@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.positionInWindow
 import kotlin.math.roundToInt
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.room.withTransaction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -62,16 +63,17 @@ import ai.roleplay.domain.tools.startToolRun
 import ai.roleplay.domain.tools.SearchOutcome
 import ai.roleplay.domain.provider.ChatMessage
 import ai.roleplay.domain.provider.ChatRequest
-import ai.roleplay.domain.provider.ModelProvider
 import ai.roleplay.domain.repo.BranchMessageRow
 import ai.roleplay.ui.theme.RColors
 import ai.roleplay.ui.theme.RRadii
 import ai.roleplay.ui.theme.RSpacing
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -218,9 +220,23 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     val agentBinding = _agentBinding.asStateFlow()
     private val _allAgents = MutableStateFlow<List<ai.roleplay.data.db.entity.AgentEntity>>(emptyList())
     val allAgents = _allAgents.asStateFlow()
+    private val turns = ChatTurnGate()
+    private val _savingAgent = MutableStateFlow(false)
+    val savingAgent = _savingAgent.asStateFlow()
+    private var bindingRevision = 0L
+
     fun setAgentBinding(agentId: String?) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { container.messageStore.setConversationAgentId(conversationId, agentId) }
+        turns.tryLaunch(viewModelScope,
+            onFailure = { _loadError.value = "未能更新智能体绑定，请重新选择" },
+            onFinish = { bindingRevision++; _savingAgent.value = false },
+        ) {
+            _savingAgent.value = true
+            bindingRevision++
+            container.database.withTransaction {
+                container.messageStore.setConversationAgentId(conversationId, agentId)
+                val saved = checkNotNull(container.messageStore.getConversation(conversationId))
+                check(boundAgentId(saved.settingsJson) == agentId)
+            }
             _agentBinding.value = agentId
         }
     }
@@ -234,6 +250,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     val reasoningDurationMs = _reasoningDurationMs.asStateFlow()
     private val _isGenerating = MutableStateFlow(false); val isGenerating = _isGenerating.asStateFlow()
     private val _error = MutableStateFlow<String?>(null); val error = _error.asStateFlow()
+    var canRetryGeneration by mutableStateOf(true)
+        private set
     private val _modelOptions = MutableStateFlow<List<ModelOption>>(emptyList()); val modelOptions = _modelOptions.asStateFlow()
     private val _currentModelId = MutableStateFlow<String?>(null); val currentModelId = _currentModelId.asStateFlow()
     private val _convLocked = MutableStateFlow(false); val convLocked = _convLocked.asStateFlow() // P1-6：会话锁定（只读保护）
@@ -264,7 +282,6 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     private val _streamingSpeaker = MutableStateFlow<String?>(null); val streamingSpeaker = _streamingSpeaker.asStateFlow()
     private val _streamingSpeakerId = MutableStateFlow<String?>(null); val streamingSpeakerId = _streamingSpeakerId.asStateFlow()
     private val _characterAvatars = MutableStateFlow<Map<String, String>>(emptyMap()); val characterAvatars = _characterAvatars.asStateFlow()
-    private var currentProvider: ModelProvider? = null
     // 就地重新生成：原消息气泡显示「正在重新生成中……」+流式（不再另起气泡）
     private val _regeneratingId = MutableStateFlow<String?>(null)
     val regeneratingId = _regeneratingId.asStateFlow()
@@ -306,6 +323,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     init { refresh() }
 
     fun refresh() { viewModelScope.launch {
+        val readRevision = bindingRevision
         _loadError.value = null
         runCatching {
         withContext(Dispatchers.IO) {
@@ -330,9 +348,13 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             _characterNames.value = container.characterDao.all().associate { it.id to it.name }
             _searchServices.value = container.toolDao.byKind("search").filter { it.enabled }
             _characterAvatars.value = container.characterDao.all().filter { !it.avatarUri.isNullOrBlank() }.associate { it.id to it.avatarUri!! }
-            _agentBinding.value = container.messageStore.getConversationAgentId(conversationId) // AR-27b：会话级 Agent 绑定加载
+            val savedAgent = boundAgentId(conv.settingsJson)
             val agentsAll = container.agentDao.all()
-            _allAgents.value = agentsAll
+            withContext(Dispatchers.Main.immediate) {
+                // 旧 refresh 即使在本次选择完成后才返回，也不能覆盖新的绑定标识。
+                _allAgents.value = agentsAll
+                if (!_savingAgent.value && readRevision == bindingRevision) _agentBinding.value = savedAgent
+            }
             // AR-27c：Agent 名称并入说话人名映射（Agent 发言显示名称；与角色名同表查询）
             _characterNames.value = _characterNames.value + agentsAll.associate { it.id to it.name }
             // 批次1：单 JOIN 查询替代逐消息 3 查询 + 版本计数（N+1 修复）。孤儿行保留占位不丢弃。
@@ -396,24 +418,59 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         _contextStatsLine.value = if (rows.isEmpty()) null else "本会话 ${rows.size} 轮 · $tokens tok"
     }
 
-    fun sendUserMessage(text: String) { if (text.isBlank()) return; container.draftCache.remove(conversationId) // A1-P0-4：发送即清草稿
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { container.insertDelete.appendMessage(conversationId, text, SpeakerType.USER) }
+    private fun launchGeneration(block: suspend CoroutineScope.() -> Unit): Boolean = turns.tryLaunch(
+        viewModelScope,
+        onFailure = {
+            // 写入失败时重试“生成”会向模型发送上一条消息，而不是尚未入库的草稿。
+            canRetryGeneration = it !is LocalSendFailure
+            _error.value = it.message ?: it.javaClass.simpleName
+        },
+        onFinish = {
+            streamFlushJob?.cancel(); streamFlushJob = null
+            _regeneratingId.value = null
+            _streamingContent.value = null; _streamingReasoning.value = null
+            _streamingSpeaker.value = null; _streamingSpeakerId.value = null
+            _isGenerating.value = false
             refresh()
-            autoGenerate()
-            maybeAutoTitle(text)
+        },
+    ) {
+        _isGenerating.value = true
+        _error.value = null
+        canRetryGeneration = true
+        block()
+    }
+
+    private fun captureGeneration(): GenerationContext {
+        val ctx = GenerationContext.capture(container.messageStore, conversationId) ?: error("会话不存在")
+        checkNotNull(ctx.branchId) { "会话没有可用分支" }
+        return ctx
+    }
+
+    fun sendUserMessage(text: String, onStored: () -> Unit) {
+        if (text.isBlank()) return
+        launchGeneration {
+            // 停止生成不撤销已点击的用户发送。仅本地入库和回执不可中断；拒绝/失败均保留草稿。
+            val ctx = acceptLocalSend(onStored) {
+                container.database.withTransaction {
+                    captureGeneration().also {
+                        container.insertDelete.appendMessage(conversationId, text, SpeakerType.USER, branchId = it.branchId)
+                    }
+                }
+            }
+            refresh()
+            autoGenerate(ctx, titleText = text)
         }
     }
 
     /** 自动标题：仅当标题仍为「新对话」且未自动生成过；用户重命名后永不更新。 */
-    private fun maybeAutoTitle(firstText: String) {
+    private fun maybeAutoTitle(firstText: String, ctx: GenerationContext) {
         viewModelScope.launch {
-            val conv = withContext(Dispatchers.IO) { container.messageStore.getConversation(conversationId) } ?: return@launch
+            val conv = ctx.conversation
             if (conv.title != "新对话" || conv.titleAuto) return@launch
             // P2-24：会话未配模型时跳过自动标题，不再静默用兜底模型发请求。
             val configId = conv.modelConfigId ?: return@launch
-            val resolved = withContext(Dispatchers.IO) { container.providerRouter.resolve(configId) } ?: return@launch
             runCatching {
+                val resolved = withContext(Dispatchers.IO) { container.providerRouter.resolve(configId) } ?: return@launch
                 val provider = container.providerRouter.newProvider(resolved)
                 val out = withContext(Dispatchers.IO) {
                     provider.generate(
@@ -440,28 +497,21 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         }
     }
 
-    private fun autoGenerate() { viewModelScope.launch {
-        // A-4：生成上下文快照（W0-01 类型化统一）——本任务全部落库走 ctx.branchId，生成中切换分支/配置不漂移
-        val ctx = withContext(Dispatchers.IO) { GenerationContext.capture(container.messageStore, conversationId) } ?: return@launch
+    private suspend fun CoroutineScope.autoGenerate(ctx: GenerationContext, titleText: String? = null) {
         val conv = ctx.conversation
         val genBranchId = ctx.branchId
-        if (ctx.isGroupRound) {
-            runAgentRound(conv); refresh(); return@launch
-        }
-        // AR-27c：单 Agent 轮（CHAT+绑定，specs/07 §3.3）——v1 CHAT 模式；绑定不存在（已删）→ 回落普通生成（不打断用户消息）
-        val boundAgentId = withContext(Dispatchers.IO) { container.messageStore.getConversationAgentId(conversationId) }
-        if (boundAgentId != null && conv.mode == ConversationMode.CHAT) {
-            val boundAgent = withContext(Dispatchers.IO) { container.agentDao.get(boundAgentId) }
-            if (boundAgent != null) {
-                runSingleAgentRound(conv, boundAgent, ctx); refresh(); return@launch
-            }
+        val route = withContext(Dispatchers.IO) { routeGeneration(ctx, container.agentDao::get) }
+        if (titleText != null && route.allowsTitle(ctx)) maybeAutoTitle(titleText, ctx)
+        when (route) {
+            GenerationRoute.Group -> return runAgentRound(conv)
+            is GenerationRoute.Bound -> return runSingleAgentRound(conv, route.agent, ctx)
+            GenerationRoute.Plain -> Unit
         }
         val primaryConfigId = ctx.modelConfigId
-        if (primaryConfigId == null) { _error.value = "未配置模型：点右上角芯片选择模型后再发送"; return@launch }
+        if (primaryConfigId == null) { _error.value = "未配置模型：点右上角芯片选择模型后再发送"; return }
         val targets = withContext(Dispatchers.IO) { container.providerRouter.resolveChain(primaryConfigId, maxHops = 4) }
-        if (targets.isEmpty()) { _error.value = "模型配置不可用（供应商已停用或密钥缺失）"; return@launch }
+        if (targets.isEmpty()) { _error.value = "模型配置不可用（供应商已停用或密钥缺失）"; return }
 
-        _isGenerating.value = true; _error.value = null
         _streamingContent.value = ""; _streamingReasoning.value = ""; streamSup.start(); _reasoningDurationMs.value = null // A1-P1-3+A-4
         var history: List<ChatMessage> = emptyList()
         try {
@@ -528,12 +578,13 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     )
                 )
                 _streamingContent.value = ""; _streamingReasoning.value = ""; streamSup.start(); _reasoningDurationMs.value = null // A1-P1-3+A-4
-                val provider = container.providerRouter.newProvider(resolved); currentProvider = provider
+                val provider = container.providerRouter.newProvider(resolved); turns.cancelCall = provider::cancel
                 startStreamFlush() // T-PERF
                 val t0 = System.nanoTime() // A-4：firstDelta/TTFT 移入 StreamSupervisor
                 // P0-8 流式增量持久化：每 800ms 把部分内容落库（首次创建 partial 消息，之后原地更新版本）。
                 // 停止/出错/返回（VM 被清）时已生成内容不丢；返回场景用 NonCancellable 兜底保存。
                 var draftMid: String? = null; var draftVid: String? = null
+                var persisted = false
                 var lastFlushAt = 0L
                 suspend fun flushPartial() {
                     val c = _streamingContent.value.orEmpty(); val r = _streamingReasoning.value.orEmpty()
@@ -585,12 +636,15 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                         }.toString()
                         val ids = withContext(Dispatchers.IO) {
                             val mid = draftMid
-                            if (mid != null) {
+                            val saved = if (mid != null) {
                                 container.messageStore.updateVersionContent(draftVid!!, content, meta)
                                 mid to draftVid!!
                             } else {
                                 container.insertDelete.appendMessage(conversationId, content, SpeakerType.AGENT, source = VersionSource.AI_GENERATION, metadataJson = meta, branchId = genBranchId, modelConfigId = resolved.model)
                             }
+                            // 即使 IO 返回主线程时才收到停止，也不能再追加/覆写一条 partial。
+                            persisted = true
+                            saved
                         }
                         withContext(Dispatchers.IO) {
                             container.statsDao.insert(GenerationStatsEntity(
@@ -638,7 +692,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     }
                     break
                 } catch (e: Exception) {
-                    val stopped = e is CancellationException ||
+                    if (persisted) throw e
+                    val stopped = !isActive || e is CancellationException ||
                         (e.message?.contains("Canceled") == true) ||
                         (e.javaClass.simpleName == "SocketException" && e.message?.contains("Socket closed") == true)
                     val pcSnap = streamSup.snapshot(); val pc = pcSnap.first.ifEmpty { _streamingContent.value.orEmpty() }; val pr = pcSnap.second.ifEmpty { _streamingReasoning.value.orEmpty() }
@@ -683,17 +738,12 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 _error.value = e.message ?: e.javaClass.simpleName
             }
         } catch (e: Exception) {
-            val stopped = e is CancellationException || (e.message?.contains("Canceled") == true)
+            val stopped = !isActive || e is CancellationException || (e.message?.contains("Canceled") == true)
             if (!stopped) _error.value = e.message ?: e.javaClass.simpleName
         }
-        stopStreamFlush(); _regeneratingId.value = null; _streamingContent.value = null; _streamingReasoning.value = null; _streamingSpeaker.value = null; _streamingSpeakerId.value = null; _isGenerating.value = false; currentProvider = null; refresh()
-    }}
-    private var agentRoundJob: kotlinx.coroutines.Job? = null
-
-    fun stopGeneration() {
-        agentRoundJob?.cancel()
-        currentProvider?.cancel()
     }
+
+    fun stopGeneration() = turns.stop()
 
     // W0-08 残留修复：VM 清除（离开页面/会话销毁）→ 显式取消在途 HTTP 调用。
     // 阻塞式 SSE 流无法被协程取消打断——无桥接时持续耗配额直至模型完成。
@@ -780,20 +830,26 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     fun editMessage(messageId: String, newContent: String) { viewModelScope.launch { withContext(Dispatchers.IO) { container.editMessage.saveEdit(conversationId, messageId, newContent) }; refresh() } }
     /** ChatGPT 式编辑并重发：保存新版本、作废其后全部回复、立即重新生成。
      *  P0 防御：仅用户消息有重发语义（autoGenerate 是追加而非替换）；AI 消息退化为仅保存。 */
-    fun editAndResend(messageId: String, newContent: String) { viewModelScope.launch {
-        val isUser = withContext(Dispatchers.IO) { container.messageStore.getMessage(messageId)?.speakerType == SpeakerType.USER }
-        withContext(Dispatchers.IO) {
-            container.editMessage.saveEdit(conversationId, messageId, newContent)
-            if (isUser) container.insertDelete.deleteAfter(conversationId, messageId)
+    fun editAndResend(messageId: String, newContent: String, onStored: () -> Unit) { launchGeneration {
+        val ctx = acceptLocalSend(onStored) {
+            container.database.withTransaction {
+                val captured = captureGeneration()
+                val branchId = checkNotNull(captured.branchId)
+                check(container.messageStore.branchMessages(branchId).any { it.messageId == messageId && !it.deleted })
+                val isUser = container.messageStore.getMessage(messageId)?.speakerType == SpeakerType.USER
+                container.editMessage.saveEdit(conversationId, messageId, newContent)
+                if (isUser) container.insertDelete.deleteAfter(conversationId, messageId)
+                captured.takeIf { isUser }
+            }
         }
         refresh()
-        if (isUser) {
+        if (ctx != null) {
             pruneMessageScopes()
-            autoGenerate()
+            autoGenerate(ctx)
         }
     } }
     /** 错误后重试：按当前库状态重新生成。 */
-    fun retryLastGeneration() { autoGenerate() }
+    fun retryLastGeneration() { launchGeneration { autoGenerate(withContext(Dispatchers.IO) { captureGeneration() }) } }
 
     /** 导出会话为 Markdown（含说话人与时间）。 */
     fun buildExportText(onReady: (String) -> Unit) { viewModelScope.launch {
@@ -816,16 +872,16 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         }
         onReady(text)
     } }
-    fun regenerateMessage(messageId: String) { viewModelScope.launch {
+    fun regenerateMessage(messageId: String) { launchGeneration {
         // A-4：生成上下文快照（W0-01 类型化统一）——本任务全部落库走 ctx.branchId
-        val ctx = withContext(Dispatchers.IO) { GenerationContext.capture(container.messageStore, conversationId) } ?: return@launch
+        val ctx = withContext(Dispatchers.IO) { captureGeneration() }
         val conv = ctx.conversation
         val genBranchId = ctx.branchId
         val configId = ctx.modelConfigId
-        if (configId == null) { _error.value = "未配置模型"; return@launch }
+        if (configId == null) { _error.value = "未配置模型"; return@launchGeneration }
         val cfg = withContext(Dispatchers.IO) { container.providerDao.getModelConfig(configId) }
         val resolved = withContext(Dispatchers.IO) { container.providerRouter.resolve(configId) }
-        if (resolved == null) { _error.value = "模型配置不可用"; return@launch }
+        if (resolved == null) { _error.value = "模型配置不可用"; return@launchGeneration }
         val spec = ReasoningSpecs.fromCapabilities(cfg?.capabilitiesJson ?: "{}", resolved.model)
         val level = conv.reasoningLevel ?: runCatching {
             JSONObject(cfg?.capabilitiesJson ?: "{}").optString("reasoning_level", "").ifEmpty { null }
@@ -845,7 +901,6 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 characterGenParams = charGenParams,
             )
         )
-        _isGenerating.value = true; _error.value = null
         _streamingContent.value = ""; _streamingReasoning.value = ""; streamSup.start(); _reasoningDurationMs.value = null // A1-P1-3+A-4
         _streamingSpeaker.value = characterId?.let { cid ->
             withContext(Dispatchers.IO) { _characterNames.value[cid] ?: container.characterDao.get(cid)?.name }
@@ -853,7 +908,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         _streamingSpeakerId.value = characterId
         _regeneratingId.value = messageId // 就地重生成标记
         val t0 = System.nanoTime() // A-4：firstDelta/TTFT 移入 StreamSupervisor
-        val provider = container.providerRouter.newProvider(resolved); currentProvider = provider
+        val provider = container.providerRouter.newProvider(resolved); turns.cancelCall = provider::cancel
+        var persisted = false
         startStreamFlush() // T-PERF
         try {
             // 批次1：重新生成流式化——与 autoGenerate 同款反馈/落库保证。
@@ -895,12 +951,14 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                         conversationId, messageId, content, metadataJson = meta, modelConfigId = resolved.model,
                         branchId = genBranchId,
                     )
+                    persisted = true
                 }
             } else {
                 _error.value = "模型未返回内容"
             }
         } catch (e: Exception) {
-            val stopped = e is CancellationException || (e.message?.contains("Canceled") == true) ||
+            if (persisted) throw e
+            val stopped = !isActive || e is CancellationException || (e.message?.contains("Canceled") == true) ||
                 (e.javaClass.simpleName == "SocketException" && e.message?.contains("Socket closed") == true)
             val pcSnap = streamSup.snapshot(); val pc = pcSnap.first.ifEmpty { _streamingContent.value.orEmpty() }; val pr = pcSnap.second.ifEmpty { _streamingReasoning.value.orEmpty() }
             if (pc.isNotEmpty() || pr.isNotEmpty()) {
@@ -920,23 +978,21 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             }
             if (!stopped) _error.value = e.message ?: e.javaClass.simpleName
         }
-        stopStreamFlush(); _streamingContent.value = null; _streamingReasoning.value = null; _streamingSpeaker.value = null; _streamingSpeakerId.value = null
-        _regeneratingId.value = null
-        _isGenerating.value = false; currentProvider = null; refresh() } }
+    } }
     /** 批次2「继续生成」：以目标 AI 消息为上下文尾部，流式生成续写并插入其后为新 AI 消息。 */
-    fun continueGeneration(messageId: String) { viewModelScope.launch {
+    fun continueGeneration(messageId: String) { launchGeneration {
         // A-4：生成上下文快照（W0-01 类型化统一）——本任务全部落库走 ctx.branchId
-        val ctx = withContext(Dispatchers.IO) { GenerationContext.capture(container.messageStore, conversationId) } ?: return@launch
+        val ctx = withContext(Dispatchers.IO) { captureGeneration() }
         val conv = ctx.conversation
         val genBranchId = ctx.branchId
         val configId = ctx.modelConfigId
-        if (configId == null) { _error.value = "未配置模型：点右上角芯片选择模型后再发送"; return@launch }
+        if (configId == null) { _error.value = "未配置模型：点右上角芯片选择模型后再发送"; return@launchGeneration }
         val resolved = withContext(Dispatchers.IO) { container.providerRouter.resolve(configId) }
-        if (resolved == null) { _error.value = "模型配置不可用"; return@launch }
-        val branchId = conv.activeBranchId ?: return@launch
+        if (resolved == null) { _error.value = "模型配置不可用"; return@launchGeneration }
+        val branchId = conv.activeBranchId ?: return@launchGeneration
         val rows = withContext(Dispatchers.IO) { container.messageStore.branchMessagesWithContent(branchId) }
         val idx = rows.indexOfFirst { it.messageId == messageId }
-        if (idx < 0) return@launch
+        if (idx < 0) return@launchGeneration
         val target = rows[idx]
         val cfg = withContext(Dispatchers.IO) { container.providerDao.getModelConfig(configId) }
         val spec = ReasoningSpecs.fromCapabilities(cfg?.capabilitiesJson ?: "{}", resolved.model)
@@ -976,14 +1032,14 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             } else null
         val prepared = (prepare?.invoke(baseHistory) ?: baseHistory) +
             ChatMessage("user", "（接着你上一条消息的末尾继续往下写。不要重复已有内容、不要总结、不要从头开始，直接从续写处输出正文。）")
-        _isGenerating.value = true; _error.value = null
         _streamingContent.value = ""; _streamingReasoning.value = ""; streamSup.start(); _reasoningDurationMs.value = null // A1-P1-3+A-4
         _streamingSpeakerId.value = target.speakerId
         _streamingSpeaker.value = target.speakerId?.let { sid ->
             withContext(Dispatchers.IO) { _characterNames.value[sid] ?: container.characterDao.get(sid)?.name }
         }
         val t0 = System.nanoTime() // A-4：firstDelta/TTFT 移入 StreamSupervisor
-        val provider = container.providerRouter.newProvider(resolved); currentProvider = provider
+        val provider = container.providerRouter.newProvider(resolved); turns.cancelCall = provider::cancel
+        var persisted = false
         startStreamFlush() // T-PERF
         try {
             val result = withContext(Dispatchers.IO) {
@@ -1014,12 +1070,14 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                         branchId = genBranchId,
                         modelConfigId = resolved.model,
                     )
+                    persisted = true
                 }
             } else {
                 _error.value = "模型未返回内容"
             }
         } catch (e: Exception) {
-            val stopped = e is CancellationException || (e.message?.contains("Canceled") == true) ||
+            if (persisted) throw e
+            val stopped = !isActive || e is CancellationException || (e.message?.contains("Canceled") == true) ||
                 (e.javaClass.simpleName == "SocketException" && e.message?.contains("Socket closed") == true)
             val pcSnap = streamSup.snapshot(); val pc = pcSnap.first.ifEmpty { _streamingContent.value.orEmpty() }; val pr = pcSnap.second.ifEmpty { _streamingReasoning.value.orEmpty() }
             if (pc.isNotEmpty() || pr.isNotEmpty()) {
@@ -1035,8 +1093,6 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             }
             if (!stopped) _error.value = e.message ?: e.javaClass.simpleName
         }
-        stopStreamFlush(); _streamingContent.value = null; _streamingReasoning.value = null; _streamingSpeaker.value = null; _streamingSpeakerId.value = null
-        _isGenerating.value = false; currentProvider = null; refresh()
     } }
     fun insertUserMessage(afterPosition: Int, text: String) { if (text.isBlank()) return; viewModelScope.launch { withContext(Dispatchers.IO) { container.insertDelete.insertUserMessage(conversationId, afterPosition + 1, text) }; refresh() } }
     fun forkFrom(messageId: String) { viewModelScope.launch { withContext(Dispatchers.IO) { val n = container.messageStore.branchesOf(conversationId).size; container.branches.forkFrom(conversationId, messageId, "分支 $n") }; refresh() } }
@@ -1129,14 +1185,13 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 val dets = runCatching { val a = o.optJSONArray("details"); (0 until (a?.length() ?: 0)).map { a!!.getString(it) } }.getOrDefault(emptyList())
                 ModuleUi(o.optString("title"), o.optInt("tokens"), o.optBoolean("truncated"), dets)
             } }, runCatching { val a = JSONArray(it.truncationsJson); (0 until a.length()).map { a.getString(it) } }.getOrDefault(emptyList()), (0 until finals.length()).mapNotNull { i -> finals.optJSONObject(i)?.let { o -> o.optString("role") to o.optString("content") } }) } } }
-    fun runAgentRoundPublic() { viewModelScope.launch { val conv = withContext(Dispatchers.IO) { container.messageStore.getConversation(conversationId) }; if (conv != null) runAgentRound(conv) } }
+    fun runAgentRoundPublic() { launchGeneration {
+        val ctx = withContext(Dispatchers.IO) { captureGeneration() }
+        if (ctx.isGroupRound) runAgentRound(ctx.conversation)
+    } }
     /** 群聊/对抗：编排器规划本轮发言者，逐角色独立上下文 + 专属模型生成。 */
     private suspend fun runAgentRound(conv: ai.roleplay.domain.repo.ConversationRow) {
-        if (_runningAgents.value) return
-        agentRoundJob = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
         _runningAgents.value = true
-        _isGenerating.value = true
-        _error.value = null
         try {
             val characterIds = runCatching {
                 JSONArray(conv.characterIdsJson).let { a -> (0 until a.length()).map { a.getString(it) } }
@@ -1231,7 +1286,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     b
                 }
                 val provider = container.providerRouter.newProvider(resolved)
-                currentProvider = provider
+                turns.cancelCall = provider::cancel
                 _speakingAgent.value = ch.name // P1-10：群聊回合进度「某某正在发言」
                 val turnT0 = System.nanoTime() // A-2：轮次耗时
                 // W2 ⑤：agent 配置 web_search → 编排循环（工具能力）；否则传统单次生成（未配置 agent 零行为变化）
@@ -1332,17 +1387,10 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 // AR-2 残余：每轮末刷新引用缓存（不限 text 非空轮——空正文工具轮也可能有登记；Astra：刷新频率）
                 refreshCitationCache()
             }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: Exception) {
-            _error.value = e.message ?: e.javaClass.simpleName
         } finally {
-            agentRoundJob = null
-            currentProvider = null
             _speakingAgent.value = null
             _toolStatus.value = null
             _runningAgents.value = false
-            _isGenerating.value = false
         }
     }
 
@@ -1355,7 +1403,6 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         agent: ai.roleplay.data.db.entity.AgentEntity,
         ctx: GenerationContext,
     ) {
-        if (_runningAgents.value) return
         val genBranchId = ctx.branchId
         val configId = agent.modelConfigId ?: conv.modelConfigId
             ?: withContext(Dispatchers.IO) { container.providerDao.allModelConfigs().firstOrNull { p ->
@@ -1364,16 +1411,13 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         if (configId == null) { _error.value = "未配置模型：点右上角芯片选择模型后再发送"; return }
         val resolved = withContext(Dispatchers.IO) { container.providerRouter.resolve(configId) }
         if (resolved == null) { _error.value = "模型配置不可用（供应商已停用或密钥缺失）"; return }
-        // 前置检查全过 → 置状态（避免半启动态）
-        agentRoundJob = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+        // 本轮在 launchGeneration 已占位；下面仅管理 Agent 进度展示。
         _runningAgents.value = true
-        _isGenerating.value = true
-        _error.value = null
         _speakingAgent.value = agent.name // P1-10 同范式：「某某正在发言」
-        val provider = withContext(Dispatchers.IO) { container.providerRouter.newProvider(resolved) }
-        currentProvider = provider // 停止桥（W0-12）
-        val turnT0 = System.nanoTime()
         try {
+            val provider = withContext(Dispatchers.IO) { container.providerRouter.newProvider(resolved) }
+            turns.cancelCall = provider::cancel
+            val turnT0 = System.nanoTime()
             val cfg = withContext(Dispatchers.IO) { container.providerDao.getModelConfig(configId) }
             val spec = ReasoningSpecs.fromCapabilities(cfg?.capabilitiesJson ?: "{}", resolved.model)
             val level = conv.reasoningLevel ?: runCatching {
@@ -1441,7 +1485,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     }
                 }
             } catch (e: Exception) {
-                if (e is CancellationException || e.message?.contains("Canceled") == true) throw e
+                if (e is CancellationException) throw e
+                kotlin.coroutines.coroutineContext.ensureActive()
                 val category = ai.roleplay.core.error.ErrorClassifier.classify(e.message, e.javaClass.simpleName)
                 withContext(Dispatchers.IO) {
                     container.statsDao.insert(GenerationStatsEntity(
@@ -1488,17 +1533,10 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 refresh()
             }
             refreshCitationCache() // AR-2：轮末刷新引用缓存（空正文轮也可能有登记）
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: Exception) {
-            _error.value = e.message ?: e.javaClass.simpleName
         } finally {
-            agentRoundJob = null
-            currentProvider = null
             _speakingAgent.value = null
             _toolStatus.value = null
             _runningAgents.value = false
-            _isGenerating.value = false
         }
     }
 
@@ -1590,8 +1628,20 @@ fun ChatScreen(
     val loading by vm.loading.collectAsStateWithLifecycle()
     val allAgents by vm.allAgents.collectAsStateWithLifecycle() // AR-27b
     val agentBinding by vm.agentBinding.collectAsStateWithLifecycle()
+    val savingAgent by vm.savingAgent.collectAsStateWithLifecycle()
+    val activeAgent = if (mode == ConversationMode.CHAT) allAgents.firstOrNull { it.id == agentBinding } else null
     // A1-P0-4：草稿按会话保留（缓存初始化+键入即存）；rememberSaveable 兜底进程死亡
     var input by rememberSaveable { mutableStateOf(vm.getDraft()) }
+    fun sendInput() {
+        val text = input
+        vm.sendUserMessage(text) {
+            // 只有本次发送确已入库且草稿未改变才清除，不能删掉等待 IO 期间的新输入。
+            if (input == text) {
+                input = ""
+                vm.saveDraft("")
+            }
+        }
+    }
     // 表单批：form submit → 摘要回填输入框（用户明确发送——不自动发送；应用一次即清防重复回填）。
     // GPT-6.3 Astra④：非空草稿**追加不覆盖**（无撤销保护缺口关闭——用户发送前可改可删）。
     val formInsert by vm.formDraftInsert.collectAsStateWithLifecycle()
@@ -1709,7 +1759,7 @@ fun ChatScreen(
                     TextButton(onClick = { showSettings = true }, modifier = Modifier.widthIn(max = 110.dp)) { Text(currentModelLabel, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (currentModelId == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary) }
                 }
                 Spacer(Modifier.width(2.dp))
-                if (mode == ConversationMode.GROUP || mode == ConversationMode.ARENA) { IconButton(onClick = { vm.runAgentRoundPublic() }, enabled = !runningAgents) { Icon(Icons.Filled.Groups, contentDescription = "让角色们发言") } }
+                if (mode == ConversationMode.GROUP || mode == ConversationMode.ARENA) { IconButton(onClick = { vm.runAgentRoundPublic() }, enabled = !isGenerating && !savingAgent) { Icon(Icons.Filled.Groups, contentDescription = "让角色们发言") } }
                 IconButton(onClick = { showSettings = true }) { Icon(Icons.Filled.Settings, contentDescription = "对话设置") }
                 // P1-3：开发者功能收进溢出菜单。
                 var showMore by remember { mutableStateOf(false) }
@@ -1918,9 +1968,24 @@ fun ChatScreen(
                 ai.roleplay.ui.components.CopyableErrorRow("数据加载失败：$msg", Modifier.padding(horizontal = RSpacing.screenH), onDismiss = { vm.clearLoadError() }, onRetry = { vm.refresh() })
             }
             // P1-14：错误行可关闭；Gemini 模式：错误可一键重试。
-            error?.let { msg -> ai.roleplay.ui.components.CopyableErrorRow("生成错误：$msg", Modifier.padding(horizontal = RSpacing.screenH), onDismiss = { vm.clearError() }, onRetry = { vm.retryLastGeneration() }) }
+            error?.let { msg -> ai.roleplay.ui.components.CopyableErrorRow(
+                if (vm.canRetryGeneration) "生成错误：$msg" else msg,
+                Modifier.padding(horizontal = RSpacing.screenH), onDismiss = { vm.clearError() },
+                onRetry = if (vm.canRetryGeneration) vm::retryLastGeneration else null,
+            ) }
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp, shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp), shadowElevation = 8.dp) { Column {
-                Text(when { currentModelId == null -> "未配置模型 · 右上角选择后发送即真实生成"; else -> "$currentModelLabel · 思考 ${levelLabel(reasoningLevel)}" + (lastStatsLine?.let { " · $it" } ?: "") }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(start = RSpacing.screenH, end = RSpacing.screenH, top = RSpacing.x2))
+                val sendLabel = when {
+                    savingAgent -> "正在保存智能体设置…"
+                    activeAgent != null -> {
+                        val id = activeAgent.modelConfigId ?: currentModelId
+                        val model = if (id == null) "自动选择模型" else modelOptions.firstOrNull { it.id == id }?.title ?: "模型不可用"
+                        "新消息 · ${activeAgent.name} · $model"
+                    }
+                    mode == ConversationMode.CHAT && agentBinding != null -> "绑定的智能体已不可用 · 普通生成"
+                    currentModelId == null -> "未配置模型 · 右上角选择后发送即真实生成"
+                    else -> "$currentModelLabel · 思考 ${levelLabel(reasoningLevel)}" + (lastStatsLine?.let { " · $it" } ?: "")
+                }
+                Text(sendLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(start = RSpacing.screenH, end = RSpacing.screenH, top = RSpacing.x2))
                 // T-TOOLS：搜索注入 chip（有注入内容时显示）。
                 searchContext?.let { ctx ->
                     Row(
@@ -1941,10 +2006,10 @@ fun ChatScreen(
                     // A1-P0-4【主代理裁决，依据 A1 报告 K-C/D】：Enter=换行（RP 长文创作；误发送耗配额代价高，发送键显著）。原 P1-13 Enter=发送决策被取代，理由记录在案。
                     OutlinedTextField(value = input, onValueChange = { input = it; vm.saveDraft(it) }, modifier = Modifier.weight(1f), placeholder = { Text("输入消息…", color = MaterialTheme.colorScheme.onSurfaceVariant) }, maxLines = 4,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.None),
-                        keyboardActions = KeyboardActions(onSend = { if (input.isNotBlank() && !isGenerating) { vm.sendUserMessage(input); input = "" } }),
+                        keyboardActions = KeyboardActions(onSend = { if (!isGenerating && !savingAgent) sendInput() }),
                         shape = RoundedCornerShape(RRadii.input), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outline, focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), unfocusedContainerColor = MaterialTheme.colorScheme.background, focusedContainerColor = MaterialTheme.colorScheme.background))
                     if (isGenerating) { FilledIconButton(onClick = { vm.stopGeneration() }, modifier = Modifier.size(44.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = Color.White)) { Icon(Icons.Filled.Stop, contentDescription = "停止") } }
-                    else { FilledIconButton(onClick = { vm.sendUserMessage(input); input = "" }, enabled = input.isNotBlank(), modifier = Modifier.size(44.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) { Icon(Icons.Filled.Send, contentDescription = "发送") } }
+                    else { FilledIconButton(onClick = { sendInput() }, enabled = input.isNotBlank() && !savingAgent, modifier = Modifier.size(44.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) { Icon(Icons.Filled.Send, contentDescription = "发送") } }
                 }
             } }
         }
@@ -2093,7 +2158,7 @@ fun ChatScreen(
             },
             confirmButton = {
                 if (msg.isUser) {
-                    TextButton(onClick = { vm.editAndResend(msg.messageId, et); editFor = null }, enabled = et.isNotBlank()) { Text("保存并重发") }
+                    TextButton(onClick = { vm.editAndResend(msg.messageId, et) { if (editFor == msg) editFor = null } }, enabled = et.isNotBlank() && !isGenerating && !savingAgent) { Text("保存并重发") }
                 } else {
                     TextButton(onClick = { vm.editMessage(msg.messageId, et); editFor = null }, enabled = et.isNotBlank()) { Text("保存") }
                 }
@@ -2166,6 +2231,7 @@ fun ChatScreen(
         agentOptions = allAgents.map { it.id to it.name },
         currentAgentId = agentBinding,
         onSetAgent = { vm.setAgentBinding(it) },
+        agentChangeEnabled = !isGenerating && !savingAgent,
     )
 
     // P1-8：分支面板可滚动 + 重命名/删除入口。

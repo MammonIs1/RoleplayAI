@@ -68,6 +68,7 @@ fun ConversationSettingsPanel(
     agentOptions: List<Pair<String, String>> = emptyList(),
     currentAgentId: String? = null,
     onSetAgent: (String?) -> Unit = {},
+    agentChangeEnabled: Boolean = true,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -135,8 +136,10 @@ fun ConversationSettingsPanel(
                         Spacer(Modifier.height(RSpacing.x3))
 
                         // ---- Agent（AR-27b：会话级绑定，零迁移；未绑定=普通生成；specs/07 §3.2）----
-                        SectionLabel("Agent")
-                        if (agentOptions.isEmpty()) {
+                        SectionLabel("智能体")
+                        if (mode != ConversationMode.CHAT) {
+                            Text("会话绑定仅在普通聊天模式生效。", style = MaterialTheme.typography.bodySmall)
+                        } else if (agentOptions.isEmpty() && currentAgentId == null) {
                             Text(
                                 "尚无智能体。到 设置→智能体 添加（可开启联网搜索等工具）。",
                                 style = MaterialTheme.typography.bodySmall,
@@ -145,7 +148,7 @@ fun ConversationSettingsPanel(
                         } else {
                             Row(
                                 Modifier.fillMaxWidth()
-                                    .clickable { onSetAgent(null) }
+                                    .clickable(enabled = agentChangeEnabled) { onSetAgent(null) }
                                     .padding(vertical = RSpacing.x2),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -159,7 +162,7 @@ fun ConversationSettingsPanel(
                             agentOptions.forEach { (id, name) ->
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .clickable { onSetAgent(id) }
+                                        .clickable(enabled = agentChangeEnabled) { onSetAgent(id) }
                                         .padding(vertical = RSpacing.x2),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
