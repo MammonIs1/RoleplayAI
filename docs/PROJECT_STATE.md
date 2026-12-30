@@ -3,6 +3,8 @@
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
 > 最后更新：2026-12-29 19:44（新主代理接管轮：N-4-2 入档 6d85190+556 测基线；新目标 goal-b00c2944 Round 1）
 >
+> **🔄 AR-29 渲染边角轮（2026-12-30 09:12-09:28，goal-b00c2944 Round 11 续）**：AR-29①②修复（**49c0064，602 测全绿**）——①bodyHasStructured 补 jsxBlockStarts（含 JSX 长章节不吞 SECTION，JSX 保留原生渲染）②jsxBlockBalance 栈式标签匹配（错闭→incomplete→控件禁用）；③重生成 scope 分析后登记不投机修（流式门控+版本隔离已缓解，残余归 AR-21/N-5B）。候选包 roleplayai-debug-20261230-092732.apk（md5 a2326c2b…4a2）。**设备仍离线——设备线持续阻塞**。下一步=AR-11b 递归块指令（容器内 {#if}/{#each}）或 AR-15 渲染负载预算。
+>
 > **🔄 AR-28 审计闭环轮（2026-12-30 08:53-09:12，goal-b00c2944 Round 11 续）**：tool_runs 线程安全化+会话归属（**104b9ba，600 测全绿**）——根因=ToolRunRecorder 同步 DAO+runCatching 在主线程被吞（与 AR-2 同族静默缺口）；修复=全 suspend+内部 IO（类型级线程安全）+cancelled NonCancellable+对话框补 conversationId。**设备仍离线——设备线（AR-27d 等）持续阻塞待用户装机**。候选包 roleplayai-debug-20261230-091114.apk（md5 41dfab14…e3e）。**下一步=AR-29 渲染边角**（SECTION 60 行 JSX 降级/form complete 误判/重生成 scope 复用）或设备线解锁。
 >
 > **🔄 AR-26 控件身份修订轮（2026-12-30 08:45-08:53，goal-b00c2944 Round 11 续）**：N-5A 重开落地（GPT-6.3 Astra 03④，Astra 建议采纳）——**AR-26 ✅**（bba4425，**600 测全绿**）：MessageScope alias→canonicalKey 映射（幂等注册+初值兜底+歧义禁用+表达式解析，`{temp}` 与 `<input id="temp">` 读写闭环恢复，9.12 #4）+controlInitial 统一派生+NativeJsxBlock 渲染前遍历注册（#each 内 id 控件=歧义禁用 interim）+specs/06 §7 修订+测试 ×5。**残余**：嵌套 #each 层级路径（AR-26②，待身份层）。候选包 roleplayai-debug-20261230-085250.apk（md5 afd23555…3d70a）。**设备离线——设备线（AR-27d 等）阻塞待用户**。下一步=AR-28（tool_runs IO 审计闭环）/AR-29（渲染边角）。
