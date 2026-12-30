@@ -61,6 +61,44 @@ class BranchRaceTest {
         assertFalse(s.branchMessages("brB").any { it.messageId == mid })
     }
 
+    // ---- W0-01 读侧（GPT-6.3 Astra 03 报告②实测证据）：读写分支统一 ----
+
+    @Test
+    fun buildRequestMessagesWithSnapshotBranchReadsSnapshotNotActive() {
+        val s = store()
+        val uc = InsertDeleteUseCase(s)
+        uc.appendMessage("conv1", "A支消息", SpeakerType.USER, source = VersionSource.USER_INPUT, branchId = "brA")
+        uc.appendMessage("conv1", "B支消息", SpeakerType.USER, source = VersionSource.USER_INPUT, branchId = "brB")
+        val cb = ai.roleplay.domain.context.ContextBuilder(s)
+        // 模拟生成期间切换活跃分支到 B
+        s.setActiveBranch("conv1", "brB")
+        // 读侧修复：传冻结快照 branchId=brA → 读 A 内容（与写侧同源，杜绝「读 B 写 A」）
+        val readA = cb.buildRequestMessages("conv1", branchId = "brA")
+        assertTrue(readA.any { it.content == "A支消息" })
+        assertFalse("快照分支读取不得混入活跃分支内容", readA.any { it.content == "B支消息" })
+        // 旧语义兼容：不传 branchId → 读当前活跃分支
+        val readActive = cb.buildRequestMessages("conv1")
+        assertTrue(readActive.any { it.content == "B支消息" })
+    }
+
+    @Test
+    fun generationContextCaptureAlignsReadAndWriteBranch() {
+        // 全链路：capture(A) → 切 B → 读用 ctx.branchId + 写用 ctx.branchId → 全部在 A
+        val s = store()
+        val uc = InsertDeleteUseCase(s)
+        uc.appendMessage("conv1", "前置消息", SpeakerType.USER, source = VersionSource.USER_INPUT, branchId = "brA")
+        val ctx = ai.roleplay.domain.generation.GenerationContext.capture(s, "conv1")!!
+        org.junit.Assert.assertEquals("brA", ctx.branchId)
+        s.setActiveBranch("conv1", "brB") // 生成中切换
+        val cb = ai.roleplay.domain.context.ContextBuilder(s)
+        val history = cb.buildRequestMessages("conv1", branchId = ctx.branchId)
+        assertTrue(history.any { it.content == "前置消息" })
+        // 写侧（既有 W0-01）+ 读侧同源
+        val (mid, _) = uc.appendMessage("conv1", "AI 回复", SpeakerType.AGENT, source = VersionSource.AI_GENERATION, branchId = ctx.branchId)
+        assertTrue(s.branchMessages("brA").any { it.messageId == mid })
+        assertFalse(s.branchMessages("brB").any { it.messageId == mid })
+    }
+
     @Test
     fun withoutBranchIdStillUsesActiveBranch() {
         val s = store()

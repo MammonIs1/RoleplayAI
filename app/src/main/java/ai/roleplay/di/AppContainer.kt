@@ -95,21 +95,6 @@ class AppContainer(val context: Context) {
     /** A1-P0-4：按会话草稿缓存（跨导航/切会话保留；进程内有效——进程级持久由 UI 层 rememberSaveable 兜底）。 */
     val draftCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    init {
-        // T-FOLDSYS：折叠阈值设置落地（手动折叠见代码卡「折叠」按钮/折叠卡）
-        runCatching { ai.roleplay.ui.components.rendering.FoldParser.codeMaxLines = appSettings.foldCodeLines }
-        // 表格默认模板加载（设置页可调）
-        runCatching { ai.roleplay.ui.components.rendering.TableStyleController.load(context) }
-        // W0-10：启动清扫遗留 tool_runs（pending/running → failed，不伪装完成）
-        // AR-3 修复：Room 禁主线程查询——原实现 init（主线程）同步执行且 runCatching 吞异常=清扫从未生效；
-        // 移入后台守护线程（DB lazy 初始化随之移出主线程，升级迁移亦避开主线程）
-        kotlin.concurrent.thread(name = "rp-fail-stale-runs", isDaemon = true) {
-            // AR-3 加固：时间边界——仅清扫进程启动前遗留的 run（before=processStartedAt）
-            runCatching { database.toolDao().failStaleRuns(processStartedAt) }
-            runCatching { database.agentRunDao().failStaleRuns(before = processStartedAt) } // A-3：Agent 运行启动清扫（D-R1 中断标记）
-        }
-    }
-
     val appSettings: ai.roleplay.data.settings.AppSettings by lazy {
         ai.roleplay.data.settings.AppSettings(context)
     }
@@ -135,6 +120,23 @@ class AppContainer(val context: Context) {
     val insertDelete: InsertDeleteUseCase by lazy { InsertDeleteUseCase(messageStore) }
 
     val branches: BranchUseCase by lazy { BranchUseCase(messageStore) }
+
+    // init 块置于类尾（GPT-6.3 Astra javap 确证修复）：Kotlin 按声明顺序初始化——原 init 块先于
+    // appSettings lazy 委托初始化执行，appSettings 读取抛 NPE 被 runCatching 吞=冷启折叠阈值丢失。
+    init {
+        // T-FOLDSYS：折叠阈值设置落地（手动折叠见代码卡「折叠」按钮/折叠卡）
+        runCatching { ai.roleplay.ui.components.rendering.FoldParser.codeMaxLines = appSettings.foldCodeLines }
+        // 表格默认模板加载（设置页可调）
+        runCatching { ai.roleplay.ui.components.rendering.TableStyleController.load(context) }
+        // W0-10：启动清扫遗留 tool_runs（pending/running → failed，不伪装完成）
+        // AR-3 修复：Room 禁主线程查询——原实现 init（主线程）同步执行且 runCatching 吞异常=清扫从未生效；
+        // 移入后台守护线程（DB lazy 初始化随之移出主线程，升级迁移亦避开主线程）
+        kotlin.concurrent.thread(name = "rp-fail-stale-runs", isDaemon = true) {
+            // AR-3 加固：时间边界——仅清扫进程启动前遗留的 run（before=processStartedAt）
+            runCatching { database.toolDao().failStaleRuns(processStartedAt) }
+            runCatching { database.agentRunDao().failStaleRuns(before = processStartedAt) } // A-3：Agent 运行启动清扫（D-R1 中断标记）
+        }
+    }
 
     /** 重新生成需要模型供应商，P0-3 接入后由路由层注入。 */
     fun regenerateUseCase(provider: ModelProvider): RegenerateUseCase =

@@ -25,9 +25,9 @@ interface RegistryDao {
     @Query("SELECT * FROM citations WHERE conversationId = :cid ORDER BY createdAt DESC LIMIT :limit")
     fun citationsOfConversation(cid: String, limit: Int = 50): List<CitationEntity>
 
-    // AR-2 残余：分页补齐——按 id 集合定点补拉（旧页 [ref:…] 不在缓存时）
-    @Query("SELECT * FROM citations WHERE id IN (:ids)")
-    fun citationsByIds(ids: List<String>): List<CitationEntity>
+    // AR-2 残余：分页/首页补齐——按 id 集合定点补拉；GPT-6.3 Astra③：会话限定（与预载口径一致）
+    @Query("SELECT * FROM citations WHERE id IN (:ids) AND conversationId = :cid")
+    fun citationsByIds(ids: List<String>, cid: String): List<CitationEntity>
 
     @Query("SELECT * FROM citations WHERE runId = :runId ORDER BY createdAt ASC")
     fun citationsOfRun(runId: String): List<CitationEntity>

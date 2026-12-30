@@ -25,13 +25,18 @@ class ContextBuilder(private val store: MessageStore) {
      * 构建模型请求历史。
      * @param upToMessageId 非空时只取该消息**之前**的有效消息（重新生成场景：
      *                      目标消息本身及其后内容不进入请求）。
+     * @param branchId W0-01 读侧（GPT-6.3 Astra 实测证据）：生成路径传启动时冻结的分支快照
+     *                 （与写侧 ctx.branchId 同源——读写统一，杜绝「读 B 写 A」漂移）；
+     *                 null=读当前活跃分支（旧语义，非生成场景/向后兼容）。
      */
-    fun buildRequestMessages(conversationId: String, upToMessageId: String? = null): List<ChatMessage> {
+    fun buildRequestMessages(conversationId: String, upToMessageId: String? = null, branchId: String? = null): List<ChatMessage> {
         // 批次1：单 JOIN 查询替代逐消息 getVersion+getMessage（N+1 修复）。
-        val conv = store.getConversation(conversationId) ?: error("conversation not found: $conversationId")
-        val branchId = conv.activeBranchId ?: error("conversation has no active branch: $conversationId")
+        val bid = branchId ?: run {
+            val conv = store.getConversation(conversationId) ?: error("conversation not found: $conversationId")
+            conv.activeBranchId ?: error("conversation has no active branch: $conversationId")
+        }
         val out = mutableListOf<ChatMessage>()
-        for (row in store.branchMessagesWithContent(branchId)) {
+        for (row in store.branchMessagesWithContent(bid)) {
             if (upToMessageId != null && row.messageId == upToMessageId) break
             val content = row.content ?: continue // 防御：孤儿行（版本/消息缺失）跳过，不再直接 error
             val speakerType = row.speakerType?.let { runCatching { SpeakerType.valueOf(it) }.getOrNull() } ?: SpeakerType.USER

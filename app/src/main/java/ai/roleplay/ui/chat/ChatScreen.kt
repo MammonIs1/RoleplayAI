@@ -156,30 +156,38 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             citationUiState = ai.roleplay.ui.components.rendering.CitationUiState.LoadFailed(e.message ?: e.javaClass.simpleName)
         }
     }
-    /** 分页补齐：旧页内容 [ref:…] 不在缓存 → 定点补拉合并（Astra：loadOlderHistory 未补齐）。 */
+    /** 分页/首页补齐：内容 ref="…"/[ref:…] 不在缓存 → 定点补拉合并。
+     *  GPT-6.3 Astra 03③：①会话限定补拉（与预载口径一致）②补拉失败 per-id Failed（不误报 Missing）
+     *  ③查询成功但无登记=诚实 Missing（编造 ref）。 */
     private suspend fun loadMissingCitationRefs(contents: List<String>) {
-        val current = (citationUiState as? ai.roleplay.ui.components.rendering.CitationUiState.Loaded)?.citations ?: return
-        val missing = ai.roleplay.ui.components.rendering.CitationRefs.extract(contents).filter { it !in current }
+        val current = citationUiState as? ai.roleplay.ui.components.rendering.CitationUiState.Loaded ?: return
+        val missing = ai.roleplay.ui.components.rendering.CitationRefs.extract(contents).filter { it !in current.citations }
         if (missing.isEmpty()) return
         try {
-            val fetched = withContext(Dispatchers.IO) { container.registryDao.citationsByIds(missing) }
+            val fetched = withContext(Dispatchers.IO) { container.registryDao.citationsByIds(missing, conversationId) }
             if (fetched.isNotEmpty()) {
-                citationUiState = ai.roleplay.ui.components.rendering.CitationUiState.Loaded(current + fetched.associateBy { it.id })
+                citationUiState = current.copy(citations = current.citations + fetched.associateBy { it.id })
             }
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Exception) { /* 补齐失败不阻塞主流程——旧 ref 保持缺失态（诚实边界登记） */ }
+        } catch (e: Exception) {
+            // 补拉失败 → per-id Failed（不阻塞主流程、不误报缺失——Astra 裁决）
+            citationUiState = current.copy(failedIds = current.failedIds + missing)
+        }
     }
     /** 组合期纯读查询（AR-2：无主线程 DB 访问；快照状态读=Compose 订阅；三态结果）。 */
     fun citationLookup(id: String): ai.roleplay.ui.components.rendering.CitationOutcome =
         ai.roleplay.ui.components.rendering.resolveCitation(citationUiState, id)
 
     // 表单批：提交回路——form submit → 结构化摘要 → 回填输入框 → 用户明确发送（不自动发送，Astra 裁决）。
-    private val _formDraftInsert = MutableStateFlow<String?>(null)
+    // seq 包装：连续提交相同值时 StateFlow 同值 confla 不发射 → 序号单调递增保证每次提交都触发回填桥。
+    private val _formDraftInsert = MutableStateFlow<Pair<Long, String>?>(null)
     val formDraftInsert = _formDraftInsert.asStateFlow()
+    private var formInsertSeq = 0L
     fun consumeFormInsert() { _formDraftInsert.value = null } // 应用一次即清（防重组重复回填）
     fun submitFormValues(values: Map<String, Any?>) {
-        _formDraftInsert.value = formatFormSummary(values)
+        formInsertSeq++
+        _formDraftInsert.value = formInsertSeq to formatFormSummary(values)
     }
     private val _messages = MutableStateFlow<List<ChatUiMessage>>(emptyList())
     val messages = _messages.asStateFlow()
@@ -303,6 +311,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     row.messageId, row.position, row.versionId, row.versionCount, row.createdAt ?: 0, speakerId = row.speakerId, locked = row.locked)
             }
             loadStatsLine()
+            // AR-2 修复（GPT-6.3 Astra③）：首次可见页也补齐（不只旧页）——消息内容 ref 定点补拉
+            loadMissingCitationRefs(_messages.value.map { it.content })
             val active = conv?.activeBranchId
             _branches.value = container.messageStore.branchesOf(conversationId).map { b -> BranchUi(b.id, b.name.ifBlank { if (b.isMain) "主线" else "分支" }, b.isMain, b.id == active) }
         }
@@ -407,7 +417,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         _streamingContent.value = ""; _streamingReasoning.value = ""; streamSup.start(); _reasoningDurationMs.value = null // A1-P1-3+A-4
         var history: List<ChatMessage> = emptyList()
         try {
-            history = withContext(Dispatchers.IO) { container.contextBuilder.buildRequestMessages(conversationId) }
+            history = withContext(Dispatchers.IO) { container.contextBuilder.buildRequestMessages(conversationId, branchId = genBranchId) } // W0-01 读侧：冻结分支快照（读写统一）
             if (conv.mode == ConversationMode.ROLEPLAY || conv.mode == ConversationMode.CUSTOM) {
                 val characterId = runCatching {
                     JSONArray(conv.characterIdsJson).let { a -> if (a.length() > 0) a.getString(0) else null }
@@ -803,7 +813,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     }
                 } else null
             val history = withContext(Dispatchers.IO) {
-                val h = container.contextBuilder.buildRequestMessages(conversationId, upToMessageId = messageId)
+                val h = container.contextBuilder.buildRequestMessages(conversationId, upToMessageId = messageId, branchId = genBranchId) // W0-01 读侧：冻结分支快照
                 prepare?.invoke(h) ?: h
             }
             val result = withContext(Dispatchers.IO) {
@@ -1063,7 +1073,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     )
             }
             val historyText = withContext(Dispatchers.IO) {
-                container.contextBuilder.buildRequestMessages(conversationId)
+                container.contextBuilder.buildRequestMessages(conversationId, branchId = conv.activeBranchId) // W0-01 读侧：conv 冻结快照分支（与写侧同源）
             }.joinToString("\n") { it.content }
             val branchSize = withContext(Dispatchers.IO) {
                 conv.activeBranchId?.let { container.messageStore.branchMessages(it).size } ?: 0
@@ -1120,7 +1130,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                         characterGenParams = ai.roleplay.domain.settings.ParamResolver.fromJson(ch.genParamsJson),
                     )
                 )
-                val history = withContext(Dispatchers.IO) { container.contextBuilder.buildRequestMessages(conversationId) }
+                val history = withContext(Dispatchers.IO) { container.contextBuilder.buildRequestMessages(conversationId, branchId = conv.activeBranchId) } // W0-01 读侧：conv 冻结快照分支
                 val visible = ai.roleplay.domain.orchestrator.Orchestrator.visibleHistory(turn.agent, history)
                 val base = "群聊场景中，你只以「${ch.name}」的身份发言，不代言其他角色。回复保持简短自然。" +
                     (if (turn.agent.prompt.isNotBlank()) "\n\n${turn.agent.prompt}" else "")
@@ -1338,12 +1348,13 @@ fun ChatScreen(
     val loading by vm.loading.collectAsStateWithLifecycle()
     // A1-P0-4：草稿按会话保留（缓存初始化+键入即存）；rememberSaveable 兜底进程死亡
     var input by rememberSaveable { mutableStateOf(vm.getDraft()) }
-    // 表单批：form submit → 摘要回填输入框（用户明确发送——不自动发送；应用一次即清防重复回填）
+    // 表单批：form submit → 摘要回填输入框（用户明确发送——不自动发送；应用一次即清防重复回填）。
+    // GPT-6.3 Astra④：非空草稿**追加不覆盖**（无撤销保护缺口关闭——用户发送前可改可删）。
     val formInsert by vm.formDraftInsert.collectAsStateWithLifecycle()
     LaunchedEffect(formInsert) {
-        formInsert?.let {
-            input = it
-            vm.saveDraft(it)
+        formInsert?.let { (_, text) ->
+            input = if (input.isBlank()) text else input + "\n\n" + text
+            vm.saveDraft(input)
             vm.consumeFormInsert()
         }
     }

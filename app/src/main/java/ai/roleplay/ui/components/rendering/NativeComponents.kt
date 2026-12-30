@@ -870,10 +870,17 @@ private fun renderButton(c: ComponentNode) {
     // AR-1 修复：v1 回调执行基础设施未就绪 → 一律禁用态呈现（诚实纪律 9.12 #5/#7）。
     // 表单批唯一例外（Astra 裁决「白名单本地动作」）：form 内 submit 按钮且有本地提交处理器 →
     // 收集控件值→回填输入框→用户明确发送（不自动发送、不执行模型任意回调——9.12 #8 边界不变）。
-    val submitMode = c.attrs.containsKey("submit") && staticText(c.attrs["submit"])?.lowercase() != "false"
+    // GPT-6.3 Astra④ 门控强化：complete（流式门控）+非空 scope+submit 已知形态（Bare/Static≠false）；
+    // 未知表达式（Expr）→ 不启用（不假装可操作）；disabled=Expr → 保守禁用（诚实纪律，如实登记）。
+    val submitMode = when (val sa = c.attrs["submit"]) {
+        is JsxAttrValue.Bare -> true
+        is JsxAttrValue.Static -> sa.text.lowercase() != "false"
+        else -> false // null/Expr=未知形态 → 不启用
+    }
     val formCtx = LocalFormContext.current
-    val attrDisabled = isTrueAttr(c.attrs["disabled"])
-    val enabled = submitMode && formCtx != null && !attrDisabled
+    val attrDisabled = isTrueAttr(c.attrs["disabled"]) || c.attrs["disabled"] is JsxAttrValue.Expr
+    val enabled = submitMode && formCtx != null && !attrDisabled &&
+        LocalJsxComplete.current && LocalMessageScope.current != null
     val onClick: () -> Unit = if (enabled && formCtx != null) {{ formCtx.submit(formCtx.collect()) }} else {{}}
     val variant = staticText(c.attrs["variant"])?.lowercase()
     // pill 默认胶囊（percent 50）；pill="false" → 8dp 方角（Dp/percent 类型分立，if 分支）

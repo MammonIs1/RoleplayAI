@@ -55,18 +55,43 @@ class CitationLookupTest {
     }
 
     @Test
+    fun refExtractionCoversJsxAttrFormat() {
+        // GPT-6.3 Astra 03③实测：渲染器消费 JSX ref="…" 属性形态——消息内容实际形态（原仅 bracket=提取恒空）
+        val contents = listOf(
+            """<cite ref="url-run1-step1-0">来源</cite> 与 <filecite ref="doc-abc"/>""",
+            """<link ref="url-x" title="t"/> 普通文本""",
+        )
+        assertEquals(setOf("url-run1-step1-0", "doc-abc", "url-x"), CitationRefs.extract(contents))
+        // 双形态混合去重
+        val mixed = listOf("""<cite ref="same-id">a</cite> [ref:same-id] 与 [ref:other]""")
+        assertEquals(setOf("same-id", "other"), CitationRefs.extract(mixed))
+    }
+
+    @Test
     fun refExtractionEmptyForNoRefs() {
         assertTrue(CitationRefs.extract(listOf("普通文本", "```chart\n{}")) .isEmpty())
     }
 
     @Test
     fun fakeDaoCitationsByIdsMirrorsSql() {
-        // Fake 镜像语义：IN 查询命中/未命中/空集合
+        // Fake 镜像语义：IN 查询命中/未命中/空集合 + 会话限定（GPT-6.3 Astra③：与预载口径一致）
         val dao = FakeRegistryDao()
-        dao.upsertCitation(cit("x"))
-        dao.upsertCitation(cit("y"))
-        assertEquals(setOf("x", "y"), dao.citationsByIds(listOf("x", "y", "z")).map { it.id }.toSet())
-        assertTrue(dao.citationsByIds(listOf("nope")).isEmpty())
-        assertTrue(dao.citationsByIds(emptyList()).isEmpty())
+        dao.upsertCitation(cit("x").copy(conversationId = "c1"))
+        dao.upsertCitation(cit("y").copy(conversationId = "c1"))
+        dao.upsertCitation(cit("z-other-conv").copy(conversationId = "c2"))
+        assertEquals(setOf("x", "y"), dao.citationsByIds(listOf("x", "y", "z-other-conv"), "c1").map { it.id }.toSet())
+        assertTrue("他会话登记不得补入（口径一致）", dao.citationsByIds(listOf("z-other-conv"), "c1").isEmpty())
+        assertEquals(listOf("z-other-conv"), dao.citationsByIds(listOf("z-other-conv"), "c2").map { it.id })
+        assertTrue(dao.citationsByIds(listOf("nope"), "c1").isEmpty())
+        assertTrue(dao.citationsByIds(emptyList(), "c1").isEmpty())
+    }
+
+    @Test
+    fun failedIdsResolveFailedNotMissing() {
+        // GPT-6.3 Astra③：补拉失败 id → Failed（不得误报 Missing）；查询成功无登记 → Missing（编造 ref 诚实态）
+        val state = CitationUiState.Loaded(mapOf("a" to cit("a")), failedIds = setOf("b"))
+        assertEquals(CitationOutcome.Missing, resolveCitation(state, "no-such-id")) // 查询成功无登记=Missing
+        val failed = resolveCitation(state, "b")
+        assertTrue(failed is CitationOutcome.Failed) // 补拉失败=Failed
     }
 }

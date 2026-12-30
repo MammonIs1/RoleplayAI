@@ -13,8 +13,12 @@ sealed class CitationUiState {
     /** 未加载/加载中（渲染侧=加载进行态，非缺失）。 */
     object NotLoaded : CitationUiState()
 
-    /** 加载成功（id → 登记实体；整表不可变快照交换——Compose 订阅触发重组）。 */
-    data class Loaded(val citations: Map<String, CitationEntity>) : CitationUiState()
+    /** 加载成功（id → 登记实体；整表不可变快照交换——Compose 订阅触发重组）。
+     *  failedIds：补拉失败的 id（GPT-6.3 Astra 裁决：补拉失败须 per-id Failed，不得误报 Missing）。 */
+    data class Loaded(
+        val citations: Map<String, CitationEntity>,
+        val failedIds: Set<String> = emptySet(),
+    ) : CitationUiState()
 
     /** 查询失败（诚实失败态——不与缺失混同；reason 用户可见）。 */
     data class LoadFailed(val reason: String) : CitationUiState()
@@ -35,17 +39,25 @@ sealed class CitationOutcome {
     data class Failed(val reason: String) : CitationOutcome()
 }
 
-/** 纯解析：状态 + id → 结果（单测接缝——Astra §⑤ 生产适配纯测试）。 */
+/** 纯解析：状态 + id → 结果（单测接缝——Astra §⑤ 生产适配纯测试）。
+ *  补拉失败 id（failedIds）→ Failed（不与 Missing 混同——GPT-6.3 Astra 03 报告③）。 */
 fun resolveCitation(state: CitationUiState, id: String): CitationOutcome = when (state) {
     is CitationUiState.NotLoaded -> CitationOutcome.Loading
     is CitationUiState.LoadFailed -> CitationOutcome.Failed(state.reason)
-    is CitationUiState.Loaded -> state.citations[id]?.let { CitationOutcome.Found(it) } ?: CitationOutcome.Missing
+    is CitationUiState.Loaded -> state.citations[id]?.let { CitationOutcome.Found(it) }
+        ?: if (id in state.failedIds) CitationOutcome.Failed("引用补拉失败") else CitationOutcome.Missing
 }
 
-/** [ref:xxx] 字面提取（N-3b-2 搜索结果内嵌格式）——分页补齐用（loadOlderHistory 旧页登记补拉）。 */
+/** ref 字面提取——分页/首页补齐用。
+ *  GPT-6.3 Astra 03 报告③实测证据：渲染器消费 JSX `ref="…"` **属性形态**（消息内容实际形态），
+ *  工具结果内嵌为 `[ref:…]` 形态——双形态均提取（原仅 bracket 形态=消息内提取恒空，补齐失效）。 */
 object CitationRefs {
-    private val refRegex = Regex("\\[ref:([^\\]\\s]+)\\]")
+    private val attrRefRegex = Regex("ref=\"([^\"]+)\"")
+    private val bracketRefRegex = Regex("\\[ref:([^\\]\\s]+)\\]")
 
     fun extract(contents: Iterable<String>): Set<String> =
-        contents.flatMap { c -> refRegex.findAll(c).map { m -> m.groupValues[1] } }.toSet()
+        contents.flatMap { c ->
+            attrRefRegex.findAll(c).map { m -> m.groupValues[1] } +
+                bracketRefRegex.findAll(c).map { m -> m.groupValues[1] }
+        }.toSet()
 }

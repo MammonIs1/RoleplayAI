@@ -29,16 +29,19 @@ class RegenerateUseCase(
         targetMessageId: String,
         modelConfigId: String? = null,
         params: Map<String, Any?> = emptyMap(),
+        branchId: String? = null, // W0-01 读侧：调用方传冻结分支快照（读写统一）；null=读活跃分支（旧语义）
         prepareRequest: ((List<ChatMessage>) -> List<ChatMessage>)? = null,
     ): MessageVersionRow {
-        val history = contextBuilder.buildRequestMessages(conversationId, upToMessageId = targetMessageId)
+        val history = contextBuilder.buildRequestMessages(conversationId, upToMessageId = targetMessageId, branchId = branchId)
         val messages = prepareRequest?.invoke(history) ?: history
         val text = provider.generate(ChatRequest(messages, modelConfigId = modelConfigId, params = params))
 
-        val conv = store.getConversation(conversationId) ?: error("conversation not found: $conversationId")
-        val branchId = conv.activeBranchId ?: error("conversation has no active branch")
+        val bid = branchId ?: run {
+            val conv = store.getConversation(conversationId) ?: error("conversation not found: $conversationId")
+            conv.activeBranchId ?: error("conversation has no active branch")
+        }
 
-        val current = store.branchMessages(branchId)
+        val current = store.branchMessages(bid)
             .firstOrNull { it.messageId == targetMessageId && !it.deleted }
             ?.let { store.getVersion(it.versionId) }
 
@@ -51,7 +54,7 @@ class RegenerateUseCase(
             modelConfigId = modelConfigId,
         )
         store.createVersion(newVersion)
-        store.pinVersion(branchId, targetMessageId, newVersion.id)
+        store.pinVersion(bid, targetMessageId, newVersion.id)
         return newVersion
     }
 

@@ -89,7 +89,8 @@ class DataViewModel(private val container: AppContainer) : ViewModel() {
         val importPreview: ImportPreview? = null,
     )
 
-    /** 导入前预览：只读解析备份头部信息，供确认对话框展示（P0-5）。 */
+    /** 导入前预览：只读解析备份头部信息，供确认对话框展示（P0-5）。
+     *  AR-9 修复（GPT-6.3 Astra⑤）：五表计数入预览（原仅在导入后汇总——用户确认前不可见）。 */
     data class ImportPreview(
         val uri: Uri,
         val exportedAt: Long,
@@ -98,6 +99,8 @@ class DataViewModel(private val container: AppContainer) : ViewModel() {
         val characters: Int, val worlds: Int, val memories: Int,
         val agents: Int, val knowledge: Int,
         val providers: Int, val modelConfigs: Int,
+        val citations: Int = 0, val bindings: Int = 0,
+        val agentRuns: Int = 0, val runSteps: Int = 0, val toolRuns: Int = 0,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -187,6 +190,9 @@ class DataViewModel(private val container: AppContainer) : ViewModel() {
                         characters = n("characters"), worlds = n("worlds"), memories = n("memories"),
                         agents = n("agents"), knowledge = n("knowledgeFiles"),
                         providers = n("providers"), modelConfigs = n("modelConfigs"),
+                        // AR-9 修复：五表计数入预览
+                        citations = n("citations"), bindings = n("bindings"),
+                        agentRuns = n("agentRuns"), runSteps = n("runSteps"), toolRuns = n("toolRuns"),
                     )
                 }
             }
@@ -482,7 +488,7 @@ class DataViewModel(private val container: AppContainer) : ViewModel() {
         root.put("citations", arr(container.registryDao.allCitations()) { e ->
             JSONObject().put("id", e.id)
                 .put("conversationId", e.conversationId ?: JSONObject.NULL)
-                .put("runId", e.runId).put("stepId", e.stepId)
+                .put("runId", e.runId ?: JSONObject.NULL).put("stepId", e.stepId ?: JSONObject.NULL) // AR-9 修复（GPT-6.3 Astra⑤）：可空关联 NULL 保留键（裸 put null=移除键→导入 getString 必取→整单回滚）
                 .put("kind", e.kind).put("name", e.name)
                 .put("uri", e.uri ?: JSONObject.NULL).put("mimeType", e.mimeType ?: JSONObject.NULL)
                 .put("sizeBytes", e.sizeBytes ?: JSONObject.NULL)
@@ -492,7 +498,7 @@ class DataViewModel(private val container: AppContainer) : ViewModel() {
         root.put("bindings", arr(container.registryDao.allBindings()) { e ->
             JSONObject().put("id", e.id)
                 .put("conversationId", e.conversationId ?: JSONObject.NULL)
-                .put("runId", e.runId).put("stepId", e.stepId)
+                .put("runId", e.runId ?: JSONObject.NULL).put("stepId", e.stepId ?: JSONObject.NULL) // AR-9 修复：同上
                 .put("refName", e.refName).put("toolKind", e.toolKind)
                 .put("payloadJson", e.payloadJson).put("createdAt", e.createdAt)
         })
@@ -866,7 +872,7 @@ class DataViewModel(private val container: AppContainer) : ViewModel() {
             texts("citations").forEach {
                 container.registryDao.upsertCitation(CitationEntity(
                     id = it.getString("id"), conversationId = s(it, "conversationId"),
-                    runId = it.getString("runId"), stepId = it.getString("stepId"),
+                    runId = s(it, "runId"), stepId = s(it, "stepId"), // AR-9 修复：空安全（导出侧已 NULL 保留键）
                     kind = it.optString("kind", "url"), name = it.getString("name"),
                     uri = s(it, "uri"), mimeType = s(it, "mimeType"),
                     sizeBytes = l(it, "sizeBytes"), metadataJson = s(it, "metadataJson"),
@@ -876,7 +882,7 @@ class DataViewModel(private val container: AppContainer) : ViewModel() {
             texts("bindings").forEach {
                 container.registryDao.upsertBinding(BindingEntity(
                     id = it.getString("id"), conversationId = s(it, "conversationId"),
-                    runId = it.getString("runId"), stepId = it.getString("stepId"),
+                    runId = s(it, "runId"), stepId = s(it, "stepId"), // AR-9 修复：同上
                     refName = it.getString("refName"), toolKind = it.optString("toolKind", "tool"),
                     payloadJson = it.optString("payloadJson", "[]"),
                     createdAt = it.optLong("createdAt", 0L),
@@ -1130,6 +1136,19 @@ fun DataManageScreen(container: AppContainer, onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    // AR-9 修复：五表计数预览可见
+                    val regPreview = p.citations + p.bindings
+                    val runPreview = p.agentRuns + p.runSteps + p.toolRuns
+                    if (regPreview > 0 || runPreview > 0) {
+                        Text(
+                            buildString {
+                                if (regPreview > 0) append("引用/绑定登记 $regPreview 条")
+                                if (runPreview > 0) { if (regPreview > 0) append(" · "); append("运行/步骤/工具记录 $runPreview 条") }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Text(
                         "导入为合并写入：同 id 的数据将被备份覆盖，本机独有数据保留；API Key 不覆盖（保留本机已存密钥）。此操作不可撤销。",
                         style = MaterialTheme.typography.labelSmall,

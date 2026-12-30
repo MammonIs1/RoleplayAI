@@ -315,6 +315,24 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 | AR-21 | P2 | FoldCollapseCache 无限增长+messageScopes 消息删除不清理（长会话内存卫生） | FoldCollapseCache / ChatViewModel | ⏳ 待修（render-reviewer） |
 | AR-22 | P2 | 流式中 FoldParser 段 idx 漂移（尾块重分类→后续段 id 变→折叠状态丢失/键不稳） | FoldParser 段 id 派生 | 🔍 待评估（render-reviewer） |
 
+### 3.11 GPT-6.3 Astra 03 报告缺陷台账（2026-12-30 08:20 登记；来源=docs/research/astra/03-gpt63-review-and-recalibration.md，冻结基线 20b0dd0；主代理逐项核实后登记）
+
+> 模型身份：本节发现来自 **Pirten gpt-6.3-astra**（首个真实 Astra 会话，见 docs/MODEL_IDENTITY.md）。修复批提交号在构建验证后回填。
+
+| ID | 严重度 | 缺陷 | 证据锚点 | 状态 |
+|---|---|---|---|---|
+| AR-23 | P0 | **W0-01 读侧**：生成快照 A→切 B→buildRequestMessages 读活跃分支 B、写侧走快照 A——读写不统一（Astra 现成 JVM 类实测复现） | ContextBuilder:29-35 活读 activeBranchId vs ctx.branchId 写侧 | ✅ 已修（本批）：buildRequestMessages 增 branchId 参数，四生成调用点传冻结快照（autoGenerate/regenerate/runAgentRound×2）+RegenerateUseCase.regenerate 同修+回归测试 ×2（BranchRaceTest 读侧+全链路） |
+| AR-24 | P1 | **表单门控漏+草稿覆盖**：submit={false} Expr 形态不识别仍启用/disabled={true} 不识别/无 complete+scope 门；form 回填覆盖非空草稿无撤销 | NativeComponents renderButton/ChatScreen 输入桥 | ✅ 已修（本批）：submit 仅 Bare/Static≠false 启用（Expr→不启用）+disabled=Expr 保守禁用+complete+scope 门；草稿**追加不覆盖**；formDraftInsert seq 包装（连续相同提交也触发） |
+| AR-25 | P2 | **AppContainer 初始化顺序**：init 块先于 appSettings lazy 委托初始化→读取 NPE 被 runCatching 吞→冷启折叠阈值丢失（Astra javap 确证） | AppContainer init/appSettings 声明顺序 | ✅ 已修（本批）：init 块移类尾（全委托初始化后） |
+| AR-26 | P1 | **N-5A-2b 控件身份残余**（N-5A 重开，Astra④）：①id 表达式断链——控件键移除 id 路径后 `{temp}` 与 input id=temp 读写断链（9.12 #4 回归）②嵌套 #each 实例单层索引碰撞③重复 id 无歧义诊断（specs/06 §3.2/D-N5A-2 要求） | NativeComponents controlKey/MessageScope | ⏳ 待修（设计批）：Astra 建议**作用域内 alias→canonicalKey 映射**（非全局裸 id 双写），查到重复即禁用；嵌套实例=层级路径 |
+| AR-27 | P0 | **W2 入口空库不可达**（Astra①，推翻 Sol 排序前移 P0）：新建 Agent 无角色绑定（characterId 恒 null）+群聊只按 characterId 查找→空库普通会话无法使用 web_search Agent；T1 装机清单不自动解锁 | AgentsScreen save/ChatScreen runAgentRound 查找 | ⏳ 待修（下一大项）：先打通空库普通会话 Agent 选择→实际使用→fake 工具往返→可见引用；**随解绑定义工具包/单项可用契约**（Astra：契约先行） |
+| AR-28 | P2 | **tool_runs UI scope 主线程写+cid=null**：手动搜索 startToolRun/running/success/failure/cancel 全在 UI 线程且 conversationId=null→常规五表删除不覆盖（审计闭环缺口）；ToolServicesScreen 同病 | ChatScreen 手动搜索写口/ToolServicesScreen:124-148 | ⏳ 待修：写口全移 IO+补 conversationId |
+| AR-29 | P2 | **渲染边角**（Astra 实测）：①章节体 60→61 行由 TEXT/JSX/TEXT 整体变 SECTION（内嵌 JSX 降级）②错闭 form complete=true 误判③重生成复用旧版本 scope（待核实） | FoldParser SECTION 阈值/jsxBlockBalance/runAgentRound scope | ⏳ 待修/核实：①SECTION 内 JSX 块识别②complete 判定收紧③scope 生命周期核实 |
+| — | P2 | **导出非一致性快照**（Astra⑤附带）：buildBackupJson 无事务，并发写入可致快照不一致 | DataManageScreen buildBackupJson | 📝 登记（低风险——导出时用户通常不写入；如需修=只读事务包裹） |
+
+**AR-2 状态更新**（Astra③ 部分通过→本批二轮修复）：①extract 双形态（JSX `ref="…"` 属性形态实测恒空已修）②citationsByIds 会话限定③补拉失败 per-id Failed（failedIds）④首次可见页也补齐（不只旧页）——测试 ×2 新增（双形态提取/failedIds）+cid 镜像更新。
+**AR-9 状态更新**（Astra⑤ 可空关联回滚已修）：①citations/bindings 导出 runId/stepId `?: JSONObject.NULL`+导入 `s()` 空安全②五表计数入导入预览（原仅导入后汇总）。
+
 **路线图注记（AR-8 引出）**：N-5（组件身份/状态持久化）由「后置」调整为**控件回路/任何状态持久化之前的前置项**——Astra 独立审查建议+主代理 J8 判断一致；#each 实例身份需要迭代索引穿透渲染路径，属身份层设计，不在本批补丁内假装解决。
 
 **审查方法论注记（Astra §6 共同模式）**：「将错误容错成不存在、将接口当接线、将测数当验收」——缺陷集中在胶水层（Room 异常吞没/Ok 未解包/Expr 重串化）。后续验收按用户动作跨层追踪，不按目录审完即认闭环。
