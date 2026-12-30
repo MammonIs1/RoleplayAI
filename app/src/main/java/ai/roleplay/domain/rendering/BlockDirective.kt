@@ -65,11 +65,17 @@ class ChildScope(
 
 object BlockDirective {
 
-    /** 指令识别：Expr raw（trim 后）→ 指令种类关键字；null=普通内容（含内联表达式）。 */
+    /** 指令识别：Expr raw（trim 后）→ 指令种类关键字；null=普通内容（含内联表达式）。
+     *
+     *  **关键修复**（AR-11b 调查中发现，GPT-6.3 Astra P1-C 线索）：ComponentTreeBuilder 的 Expr raw
+     *  **不含花括号**（JsxScanner 剥离外层 {}），原实现要求 startsWith("{") → **块指令在真实渲染管线
+     *  从未触发**（N-4-1c {#if}/{#each} 生产死代码——单测用带花括号合成 raw 故通过，真实树永不匹配；
+     *  设备验证阻塞使缺口未暴露。Astra 方法论注记「接口当接线、测数当验收」活例）。
+     *  现兼容带/无花括号双形态：普通内联表达式（2+3 / temp / cond?a:b / 对象字面量）不以指令关键字开头
+     *  → 仍 null，安全；带花括号旧形态（既有单测）行为不变。 */
     private fun directiveKind(raw: String): String? {
         val t = raw.trim()
-        if (!t.startsWith("{")) return null
-        val body = t.removePrefix("{").trimStart()
+        val body = t.removePrefix("{").removeSuffix("}").trimStart()
         return when {
             body.startsWith("#if") -> "#if"
             body.startsWith(":else if") -> ":else if"

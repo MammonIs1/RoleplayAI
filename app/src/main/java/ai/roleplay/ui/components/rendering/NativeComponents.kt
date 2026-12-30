@@ -336,6 +336,15 @@ private fun controlKey(source: String, blockSeed: String, eachInstance: Int, c: 
     }
 }
 
+/** AR-11b（GPT-6.3 Astra P1-C）：容器子级带块指令渲染——原容器直接 forEach renderContentNode，
+ *  内部 {#if}/{#each} 被当普通表达式解析失败→字面泄漏。现走 BlockDirective.process + renderParts
+ *  （与顶层 NativeJsxBlock 同一处理器）；无指令内容行为不变（process 归并单 Nodes 部分）。
+ *  局限登记：renderList 的 list-item 编号迭代特殊处理未接入（指令×编号交互待后续）；表格单元格同。 */
+@Composable
+private fun renderChildrenWithDirectives(source: String, children: List<ContentNode>) {
+    renderParts(source, BlockDirective.process(children), LocalExprScope.current)
+}
+
 @Composable
 private fun renderContentNode(source: String, node: ContentNode) {
     when (node) {
@@ -447,7 +456,7 @@ private fun renderStyledText(
             textAlign = align ?: TextAlign.Start,
         )
     } else {
-        Row(Modifier.fillMaxWidth()) { c.children.forEach { renderContentNode(source, it) } }
+        Row(Modifier.fillMaxWidth()) { renderChildrenWithDirectives(source, c.children) } // AR-11b
     }
 }
 
@@ -466,7 +475,7 @@ private fun renderRow(c: ComponentNode, source: String) {
         verticalAlignment = vAlign,
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
-        c.children.forEach { renderContentNode(source, it) }
+        renderChildrenWithDirectives(source, c.children) // AR-11b：容器内块指令处理
     }
 }
 
@@ -477,7 +486,7 @@ private fun renderCol(c: ComponentNode, source: String) {
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
-        c.children.forEach { renderContentNode(source, it) }
+        renderChildrenWithDirectives(source, c.children) // AR-11b：容器内块指令处理
     }
 }
 
@@ -495,7 +504,7 @@ private fun renderCard(c: ComponentNode, source: String) {
             Modifier.padding(pad),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            c.children.forEach { renderContentNode(source, it) }
+            renderChildrenWithDirectives(source, c.children) // AR-11b：容器内块指令处理
         }
     }
 }
@@ -1368,7 +1377,7 @@ private fun renderFileNavList(c: ComponentNode) {
 private fun renderFallbackComponent(c: ComponentNode, source: String) {
     if (c.children.isNotEmpty()) {
         // 容器类降级：子级递归渲染（内容保留，布局语义丢失——如实降级）
-        Column(Modifier.fillMaxWidth()) { c.children.forEach { renderContentNode(source, it) } }
+        Column(Modifier.fillMaxWidth()) { renderChildrenWithDirectives(source, c.children) } // AR-11b
     } else {
         Text(
             source.substring(c.start, c.end),

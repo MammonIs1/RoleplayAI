@@ -25,6 +25,39 @@ class BlockDirectiveTest {
     }
 
     @Test
+    fun ar11bContainerChildrenDirectivesProcessable() {
+        // AR-11b（GPT-6.3 Astra P1-C）：容器子级走同一指令处理器——验证修复前提：
+        // card 子级含 {#if} 指令节点（真实树 raw 无花括号），BlockDirective.process 能配对成 IfBlock。
+        val source = "<card>{#if show}yes{/if}</card>"
+        val result = ComponentTreeBuilder.build(source, JsxScanner.scan(source, ComponentRegistry.classifier()))
+        val card = result.roots.filterIsInstance<ContentNode.Component>().first { it.node.tag == "card" }.node
+        val parts = BlockDirective.process(card.children)
+        assertTrue("card 子级应含 IfBlock（AR-11b 容器指令处理前提）", parts.any { it is RenderPart.IfBlock })
+        // 对照：无指令内容 → 单 Nodes 部分（renderChildrenWithDirectives 行为不变）
+        val plain = "<card>hello</card>"
+        val plainResult = ComponentTreeBuilder.build(plain, JsxScanner.scan(plain, ComponentRegistry.classifier()))
+        val plainCard = plainResult.roots.filterIsInstance<ContentNode.Component>().first { it.node.tag == "card" }.node
+        val plainParts = BlockDirective.process(plainCard.children)
+        assertEquals(1, plainParts.size)
+        assertTrue(plainParts[0] is RenderPart.Nodes)
+    }
+
+    @Test
+    fun ar11bTopLevelNoBraceDirectivesProcessable() {
+        // **关键修复验证**（N-4-1c 生产死代码）：顶层 roots 的 {#if} 直接量（真实树 raw 无花括号）
+        // → directiveKind 旧实现要求 startsWith("{") 永不匹配 → 块指令生产从未生效；修复后双形态可处理。
+        val topLevel = "{#if show}yes{/if}"
+        val tlResult = ComponentTreeBuilder.build(topLevel, JsxScanner.scan(topLevel, ComponentRegistry.classifier()))
+        val tlParts = BlockDirective.process(tlResult.roots)
+        assertTrue("顶层无花括号指令应可处理（N-4-1c 生产死代码修复）", tlParts.any { it is RenderPart.IfBlock })
+        // #each 同验（无花括号生产形态）
+        val eachTop = "{#each items as item}x{/each}"
+        val eachResult = ComponentTreeBuilder.build(eachTop, JsxScanner.scan(eachTop, ComponentRegistry.classifier()))
+        val eachParts = BlockDirective.process(eachResult.roots)
+        assertTrue("顶层 #each 无花括号应可处理", eachParts.any { it is RenderPart.EachBlock })
+    }
+
+    @Test
     fun ifElsePairing() {
         val parts = BlockDirective.process(
             listOf(expr("{#if x}"), text("A"), expr("{:else}"), text("B"), expr("{/if}")),
