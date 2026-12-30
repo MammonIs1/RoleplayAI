@@ -284,6 +284,7 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 
 > 纪律：专家核实后登记、验收，lead 协调。按代码接线、自动化验证、设备验收分别记录。严重度：P0=数据/安全/核心功能失效，P1=功能缺陷，P2=卫生/边界。01/02 报告的历史作者为 GPT-6.1 Sol，03 才是 GPT-6.3 Astra。
 > **恢复批 23ca612**：AR-16/20/21/22/29③，63 套 621 测和 debug 构建通过，设备验证见 specs/03。AR-15、AR-26 重开，新增 AR-31。
+> **复核 044b5f0（专家 #2）**：独立离线重建 63 套 629 测通过。§3.11 末 AR-31～35 为后续核验项，不归于历史报告作者。W2 的设备验证并非唯一剩余工作，AR-27b/c 尚有生产缺口。历史 §3.8 中的完成表述以此处及逐项复核为准。
 > **修复批次 1171cd1（559 测全绿）**：AR-1/2/3/4/5/6/7 + AR-8 部分 + AR-11a + AR-12 已修；真机验证待装机。
 > **修复批次 33e70db（561 测全绿）**：AR-16/17/18/19 已修（render-reviewer 恢复发现）；真机验证待装机。APK：roleplayai-debug-20261229-203952.apk（md5 27f94ed0…2580c）。
 > **加固批 abef805（561 测全绿，Astra 交叉审计驱动）**：AR-18 token 上限 1024+unary 自递归深度 64+回归测试（unary 链/扁平链）；AR-2 StateFlow 可观察缓存+预载先于 _messages 发布+上限 2000。
@@ -326,11 +327,15 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 | AR-23 | P0 | **W0-01 读侧**：生成快照 A→切 B→buildRequestMessages 读活跃分支 B、写侧走快照 A——读写不统一（Astra 现成 JVM 类实测复现） | ContextBuilder:29-35 活读 activeBranchId vs ctx.branchId 写侧 | ✅ 已修（本批）：buildRequestMessages 增 branchId 参数，四生成调用点传冻结快照（autoGenerate/regenerate/runAgentRound×2）+RegenerateUseCase.regenerate 同修+回归测试 ×2（BranchRaceTest 读侧+全链路） |
 | AR-24 | P1 | **表单门控漏+草稿覆盖**：submit={false} Expr 形态不识别仍启用/disabled={true} 不识别/无 complete+scope 门；form 回填覆盖非空草稿无撤销 | NativeComponents renderButton/ChatScreen 输入桥 | ✅ 已修（本批）：submit 仅 Bare/Static≠false 启用（Expr→不启用）+disabled=Expr 保守禁用+complete+scope 门；草稿**追加不覆盖**；formDraftInsert seq 包装（连续相同提交也触发） |
 | AR-25 | P2 | **AppContainer 初始化顺序**：init 块先于 appSettings lazy 委托初始化→读取 NPE 被 runCatching 吞→冷启折叠阈值丢失（Astra javap 确证） | AppContainer init/appSettings 声明顺序 | ✅ 已修（本批）：init 块移类尾（全委托初始化后） |
-| AR-26 | P1 | 控件 id 表达式断链、嵌套实例单层索引碰撞、重复 id 歧义 | NativeComponents / MessageScope | 🔶 bba4425（600 测）静态别名映射、初值及歧义检测。**未验收**：容器子树别名注册未辨识内部 #each；嵌套迭代覆盖外层索引，跨块重复别名注册不驱动重组；按 specs/06 §7 继续。 |
-| AR-27 | P0 | **W2 入口空库不可达**（Astra①，推翻 Sol 排序前移 P0）：新建 Agent 无角色绑定（characterId 恒 null）+群聊只按 characterId 查找→空库普通会话无法使用 web_search Agent；T1 装机清单不自动解锁 | AgentsScreen save/ChatScreen runAgentRound 查找 | 🔶 **specs/07 四期推进**：27a 工具契约 ✅（326122a，ContractToolRegistry 声明集过滤+执行拒绝，×3 测试）→27b 会话级绑定 ✅（181bf2a，settingsJson.agentId 零迁移+面板选择器，×3 测试）→27c 单 Agent 轮 ✅ 代码完成（runSingleAgentRound 复用 runAgentRound 范式：契约工具+AGENT 发言+W0-01 同源分支+停止桥+统计；VM 胶合层=设备验证，同既有 VM 路径纪律）→**27d 空库通路真机验证 ⏳ 待用户装机**（specs/07 §3.4 清单：建 Agent→绑定→搜索→工具状态→引用可见） |
+| AR-26 | P1 | 控件 id 表达式断链、嵌套实例单层索引碰撞、重复 id 歧义 | NativeComponents / MessageScope | 🔶 bba4425 静态别名映射；044b5f0 补容器内 #each 别名辨识、敏感别名拒绝、实际展开循环内控件只读。**未验收**：完整嵌套路径、跨块重复别名驱动重组、动态作用域；form 直接子级尚按原始节点渲染，不代表所有未展开指令中的控件均只读。在此之前不恢复循环编辑、不做持久化。 |
+| AR-27 | P0 | W2 空库：独立 Agent 需可选、有标识、可使用声明工具、看得见来源 | specs/07 §3；w2-entry-check-20261231 | 27a 工具契约已接（326122a）；27b 绑定读写和选择器已接（181bf2a），**仍缺聊天标识及非 CHAT 诚实说明**；27c 单 Agent 轮可分发（eb8cb83），预检、搜索注入、引用与终态均须续修（AR-32～35），不是只剩真机。27d 空库设备验证待用户授权安装，另需可用模型；不把 Bing 兜底等同必有网络结果。 |
 | AR-28 | P2 | 手动搜索/测试连接：UI 主线程写 tool_runs 异常被吞，手动搜索缺会话归属 | ToolRunRecorder / SearchInjectDialog | 104b9ba（600 测）：suspend+内部 IO、取消路径 NonCancellable、会话归属；仍待设备 Room 实证。 |
 | AR-29 | P2 | ①长章节吞 JSX ②错闭误判 ③重生成借旧版本 scope | FoldParser / ChatScreen | 49c0064（602 测）修①②；恢复批补 void 元素与③：已闭合的流式块也可能误用旧状态，故重生成明确断开旧 scope 和提交器，不改生成状态机；真机待验。 |
-| AR-31 | P1 | 表单静态收集与实际显示不一致：条件/迭代、嵌套、同名覆盖、敏感输入、必填、滑块超界和占位选项 | NativeComponents renderForm / collectFormValues / renderSlider | 🔶 待修。优先阻断敏感输入、未显示字段与无上限滑块阶数；采用同源显示/收集模型。动态提交未能正确解析时禁用并说明，禁止自动发送。 |
+| AR-31 | P1 | 表单静态收集与实际显示不一致：条件/迭代、嵌套、同名覆盖、敏感输入、必填、滑块超界和占位选项 | FormProjection / NativeComponents / FormSubmitTest | 044b5f0 已落静态范围（specs/05 §8；629 测）：仅明确 submit → “填入草稿”，点击重验，Blocked 不携带部分值。禁用字段不收、内外表单隔离，拒绝协议内 inputType 密码/未知类型、mask、表单内条件与循环、冲突名称、无效值；滑块和选项同源校验。新增 8 测。**未验**：设备交互、超大表单重组开销；不承诺检测普通文本内容中的秘密。 |
+| AR-32 | P1 | 单 Agent 启动/停止竞态、绑定读写竞争；检查后挂起才占位，provider 创建不受 finally 保护 | 044b5f0 ChatScreen:221–226、399–405、443–457、1358–1376、1491–1502 | 静态核实。应在首个挂起点前占位，覆盖入库、预检、初始化与错误清理；绑定读与本轮快照同源，避免异步写被超车；用可控挂起 fake 验证双发、停止、失败后再发。报告所称群聊 1135–1138 相同窗口不成立（检查后至置位无挂起）；公共入口仍须统一互斥。 |
+| AR-33 | P1 | 手动搜索“一次注入”与群聊/绑定 Agent 提前返回冲突，可能滞留到解绑后下一条 | 044b5f0 ChatScreen:448–488、1391、1925–1934 | 已静态核实。发送时冻结，单 Agent 按本轮消费；群聊不默认散发给全部参与者，明确不支持并阻止误发；不可延迟泄露到无关轮次。 |
+| AR-34 | P1 | 工具结果 `[ref:…]` 只触发补拉，缺 Markdown 到引用展示的路径 | 044b5f0 ToolRegistry:143、211；CitationLookup:54–63；NativeComponents:1199；ChatScreen:185 | 采纳 W2 报告。原文保留、只对正文显式引用给出可辨来源和加载/缺失/失败态；不伪造模型引用、不把代码样例当来源。工具 → 已登记 id → 可见投影需 JVM 证据，真实点击与重开另验。 |
+| AR-35 | P1 | TIMEOUT 与普通正文重开后不可区分；取消时无可辨 partial | 044b5f0 ChatScreen:1420–1495；AgentLoopOrchestrator:111–135；AR-13、astra/03 | 当前只有瞬时提示，轮后版本未标注终态。编排器本身有流式增量，单 Agent VM 未接；非工具路径非流式。仅保留确已生成、面向用户的正文，不把工具结果或思考内容当答案。停止时 IOException 误报属条件风险，不称设备复现。 |
 | — | P2 | **导出非一致性快照**（Astra⑤附带）：buildBackupJson 无事务，并发写入可致快照不一致 | DataManageScreen buildBackupJson | 📝 登记（低风险——导出时用户通常不写入；如需修=只读事务包裹） |
 
 **AR-2 状态更新**（Astra③ 部分通过→本批二轮修复）：①extract 双形态（JSX `ref="…"` 属性形态实测恒空已修）②citationsByIds 会话限定③补拉失败 per-id Failed（failedIds）④首次可见页也补齐（不只旧页）——测试 ×2 新增（双形态提取/failedIds）+cid 镜像更新。
