@@ -7,9 +7,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,8 +32,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -98,7 +103,7 @@ fun FoldableMarkdown(
     content: String,
     seed: String,
     modifier: Modifier = Modifier,
-    citationLookup: ((String) -> CitationOutcome)? = null, // N-3b-2+AR-2 残余：JSX 块引用校验入口（null=未启用校验；三态结果）
+    citationLookup: ((String) -> CitationOutcome)? = null, // 已提交版本的正文与 JSX 共用同一会话快照
     messageScope: MessageScope? = null, // N-4-2：消息作用域状态（控件受控接线；null=控件禁用态）
     onFormSubmit: ((Map<String, Any?>) -> Unit)? = null, // 表单批：提交处理器（null=submit 按钮禁用态）
 ) {
@@ -198,6 +203,41 @@ fun FoldableMarkdown(
             )
         }
         flushTextRun()
+        if (citationLookup != null && "[ref:" in content) key(seed, content) {
+            // 键变化时移除整个旧投影，不能在异步解析新版本时短暂展示旧版本来源。
+            val refs by produceState<BodyRefs?>(null) {
+                value = withContext(Dispatchers.Default) { bodyReferences(segments) }
+            }
+            refs?.let { found ->
+                sourceCards(found, citationLookup).forEach { card -> key(card.id, card.url) { SourceRow(card) } }
+                found.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(card: SourceCard) {
+    val colors = MaterialTheme.colorScheme
+    val uriHandler = LocalUriHandler.current
+    var openFailed by remember { mutableStateOf(false) }
+    val url = card.url
+    val open = if (url == null) Modifier else Modifier.clickable(onClickLabel = "打开来源网页") {
+        openFailed = try { uriHandler.openUri(url); false } catch (_: Exception) { true }
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).then(open),
+        shape = MaterialTheme.shapes.small,
+        color = colors.surfaceVariant.copy(alpha = 0.45f),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text("来源 · [ref:${card.id}]", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            Text(card.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, color = if (card.error) colors.error else colors.onSurface)
+            if (url != null) Text(url, style = MaterialTheme.typography.bodySmall, color = colors.primary,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (openFailed) Text("无法打开此网页", style = MaterialTheme.typography.bodySmall, color = colors.error)
+        }
     }
 }
 

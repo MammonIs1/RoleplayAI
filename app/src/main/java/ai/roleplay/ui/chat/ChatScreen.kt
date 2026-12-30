@@ -159,50 +159,9 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         }
     }
 
-    // AR-2 残余（Astra 02 报告 §② 裁决）：CitationUiState 三态重设计——Loading/Found/Missing/Failed 区分。
-    // 原缺口（如实登记）：①加载中 lookup=null→渲染「引用不存在」=假缺失；②查询失败被 runCatching 吞=不可见；
-    // ③刷新仅 text 非空轮触发；④分页旧页 ref 不补齐。
-    // mutableStateOf 快照状态：组合期读=订阅，IO 整表快照交换写→自动重组（v2 已纠正 StateFlow.value 非快照读）。
-    // 上限 CITATION_CACHE_LIMIT=2000（边界如实登记）+ 分页补齐（loadOlderFloorStep 经 CitationRefs.extract 定点补拉）。
-    private var citationUiState by mutableStateOf<ai.roleplay.ui.components.rendering.CitationUiState>(
-        ai.roleplay.ui.components.rendering.CitationUiState.NotLoaded
-    )
-        private set
-    private suspend fun refreshCitationCache() {
-        try {
-            val list = withContext(Dispatchers.IO) {
-                container.registryDao.citationsOfConversation(conversationId, CITATION_CACHE_LIMIT)
-            }
-            citationUiState = ai.roleplay.ui.components.rendering.CitationUiState.Loaded(list.associateBy { it.id })
-        } catch (ce: CancellationException) {
-            throw ce // 取消显式传播（不当查询失败）
-        } catch (e: Exception) {
-            // 诚实失败态（不再吞没——渲染侧 Failed 分支用户可见）
-            citationUiState = ai.roleplay.ui.components.rendering.CitationUiState.LoadFailed(e.message ?: e.javaClass.simpleName)
-        }
-    }
-    /** 分页/首页补齐：内容 ref="…"/[ref:…] 不在缓存 → 定点补拉合并。
-     *  GPT-6.3 Astra 03③：①会话限定补拉（与预载口径一致）②补拉失败 per-id Failed（不误报 Missing）
-     *  ③查询成功但无登记=诚实 Missing（编造 ref）。 */
-    private suspend fun loadMissingCitationRefs(contents: List<String>) {
-        val current = citationUiState as? ai.roleplay.ui.components.rendering.CitationUiState.Loaded ?: return
-        val missing = ai.roleplay.ui.components.rendering.CitationRefs.extract(contents).filter { it !in current.citations }
-        if (missing.isEmpty()) return
-        try {
-            val fetched = withContext(Dispatchers.IO) { container.registryDao.citationsByIds(missing, conversationId) }
-            if (fetched.isNotEmpty()) {
-                citationUiState = current.copy(citations = current.citations + fetched.associateBy { it.id })
-            }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: Exception) {
-            // 补拉失败 → per-id Failed（不阻塞主流程、不误报缺失——Astra 裁决）
-            citationUiState = current.copy(failedIds = current.failedIds + missing)
-        }
-    }
-    /** 组合期纯读查询（AR-2：无主线程 DB 访问；快照状态读=Compose 订阅；三态结果）。 */
-    fun citationLookup(id: String): ai.roleplay.ui.components.rendering.CitationOutcome =
-        ai.roleplay.ui.components.rendering.resolveCitation(citationUiState, id)
+    // AR-34：消息和补齐后的引用快照同进同出，UI 不再另读一个易错位的 VM 缓存。
+    private val chatHistory = ChatHistory(conversationId, container.messageStore, container.registryDao, ::mapRow)
+    internal val window = chatHistory.window
 
     // 表单批：提交回路——form submit → 结构化摘要 → 回填输入框 → 用户明确发送（不自动发送，Astra 裁决）。
     // seq 包装：连续提交相同值时 StateFlow 同值 confla 不发射 → 序号单调递增保证每次提交都触发回填桥。
@@ -240,8 +199,6 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             _agentBinding.value = agentId
         }
     }
-    private val _messages = MutableStateFlow<List<ChatUiMessage>>(emptyList())
-    val messages = _messages.asStateFlow()
     private val _title = MutableStateFlow("会话"); val title = _title.asStateFlow()
     private val _streamingContent = MutableStateFlow<String?>(null); val streamingContent = _streamingContent.asStateFlow()
     private val _streamingReasoning = MutableStateFlow<String?>(null); val streamingReasoning = _streamingReasoning.asStateFlow()
@@ -312,10 +269,6 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         _streamingContent.value = c
         _streamingReasoning.value = r
     }
-    // T-PERF：历史分页状态
-    private var historyFloor = 0
-    private val _hasOlder = MutableStateFlow(false); val hasOlder = _hasOlder.asStateFlow()
-
     data class BranchUi(val id: String, val name: String, val isMain: Boolean, val active: Boolean)
     data class ContextRow(val position: Int, val role: String, val tokens: Int, val preview: String)
     data class VersionUi(val id: String, val label: String, val content: String, val current: Boolean, val time: Long = 0)
@@ -346,7 +299,10 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 val cl = runCatching { JSONObject(cfg.capabilitiesJson).optString("reasoning_level", "").ifEmpty { null } }.getOrNull()
                 ModelOption(cfg.id, "${ai.roleplay.core.model.ModelVendor.displayTitle(cfg.name.takeIf { it != cfg.model }, cfg.model)} · $provName", provName, spec, cl)
             }
-            val branchId = conv?.activeBranchId ?: return@withContext
+            if (conv?.activeBranchId == null) {
+                chatHistory.reload()
+                return@withContext
+            }
             _characterNames.value = container.characterDao.all().associate { it.id to it.name }
             _searchServices.value = container.toolDao.byKind("search").filter { it.enabled }
             _characterAvatars.value = container.characterDao.all().filter { !it.avatarUri.isNullOrBlank() }.associate { it.id to it.avatarUri!! }
@@ -359,48 +315,30 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
             }
             // AR-27c：Agent 名称并入说话人名映射（Agent 发言显示名称；与角色名同表查询）
             _characterNames.value = _characterNames.value + agentsAll.associate { it.id to it.name }
-            // 批次1：单 JOIN 查询替代逐消息 3 查询 + 版本计数（N+1 修复）。孤儿行保留占位不丢弃。
-            // T-PERF：只加载最近一页（UI 渲染窗口）；更早历史点「加载更早」按需载入（模型上下文不受影响）。
-            refreshCitationCache() // AR-2+加固：先于 _messages 发布预载（首次组合即读全量；refresh() 每 agent 轮后调用→活登记即见）
-            val maxPos = container.messageStore.maxPosition(branchId)
-            historyFloor = (maxPos - HISTORY_PAGE).coerceAtLeast(0)
-            _hasOlder.value = historyFloor > 0
-            _messages.value = container.messageStore.branchMessagesWithContent(branchId, historyFloor).map { row ->
-                val speakerType = row.speakerType?.let { runCatching { SpeakerType.valueOf(it) }.getOrNull() } ?: SpeakerType.USER
-                val meta = row.metadataJson?.let { mj -> runCatching { JSONObject(mj) }.getOrNull() }
-                val reasoning = meta?.optString("reasoning", "")?.ifEmpty { null }
-                val statsLine = meta?.optJSONObject("stats")?.let { s -> "${s.optLong("durationMs") / 1000.0}s · ${s.optInt("completionTokens", -1).takeIf { i -> i >= 0 } ?: "?"} tok" }
-                ChatUiMessage("${row.messageId}@${row.position}:${row.versionId}", row.content ?: "（原内容缺失）", speakerType == SpeakerType.USER, speakerType,
-                    row.speakerId?.let { _characterNames.value[it] }, meta?.optBoolean("partial", false) ?: false, reasoning, statsLine,
-                    row.messageId, row.position, row.versionId, row.versionCount, row.createdAt ?: 0, speakerId = row.speakerId, locked = row.locked)
-            }
+            chatHistory.reload()
             loadStatsLine()
-            // AR-2 修复（GPT-6.3 Astra③）：首次可见页也补齐（不只旧页）——消息内容 ref 定点补拉
-            loadMissingCitationRefs(_messages.value.map { it.content })
-            val active = conv?.activeBranchId
+            val active = chatHistory.window.value.branchId
             _branches.value = container.messageStore.branchesOf(conversationId).map { b -> BranchUi(b.id, b.name.ifBlank { if (b.isMain) "主线" else "分支" }, b.isMain, b.id == active) }
         }
-        }.onFailure { e -> android.util.Log.e("ChatVM", "刷新失败", e); _loadError.value = "加载失败：${e.message}" }
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            android.util.Log.e("ChatVM", "刷新失败", e)
+            _loadError.value = "加载失败：${e.message}"
+        }
         _loading.value = false
     }}
 
-    /** T-PERF：加载更早一页历史（prepend 到列表头部）。 */
-    fun loadOlderHistory() { viewModelScope.launch { withContext(Dispatchers.IO) { loadOlderFloorStep() } } }
+    fun loadOlderHistory() = loadHistoryPage(null)
 
-    /** A1-P1-1：载入一页旧历史（手动加载与搜索命中 reveal 共用）；须在 IO 上下文调用。 */
-    private suspend fun loadOlderFloorStep() {
-        val conv = container.messageStore.getConversation(conversationId) ?: return
-        val branchId = conv.activeBranchId ?: return
-        val newFloor = (historyFloor - HISTORY_PAGE).coerceAtLeast(0)
-        val older = container.messageStore.branchMessagesWithContent(branchId, newFloor)
-            .filter { it.position <= historyFloor }
-            .map { row -> mapRow(row) }
-        historyFloor = newFloor
-        _hasOlder.value = historyFloor > 0
-        _messages.value = older + _messages.value
-        // AR-2 残余：分页补齐——旧页内容 [ref:…] 不在缓存的定点补拉（Astra：loadOlderHistory 未补齐）
-        loadMissingCitationRefs(older.map { it.content })
-    }
+    private fun loadHistoryPage(position: Int?) { viewModelScope.launch {
+        try {
+            chatHistory.older(position)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _loadError.value = "加载更早的消息失败，请重试"
+        }
+    } }
 
     private fun mapRow(row: ai.roleplay.domain.repo.BranchMessageFullRow): ChatUiMessage {
         val speakerType = row.speakerType?.let { runCatching { SpeakerType.valueOf(it) }.getOrNull() } ?: SpeakerType.USER
@@ -815,16 +753,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         return (if (start > 0) "…" else "") + content.substring(start, end).replace("\n", " ") + (if (end < content.length) "…" else "")
     }
 
-    /** A1-P1-1：命中未加载时逐页载入旧历史直至覆盖（最多 10 轮防死循环）；跳转由 UI pendingJumpId 机制驱动。 */
-    fun revealSearchHit(hit: SearchHit) { viewModelScope.launch {
-        withContext(Dispatchers.IO) {
-            var rounds = 0
-            while (hit.position <= historyFloor && historyFloor > 0 && rounds < 10) {
-                loadOlderFloorStep()
-                rounds++
-            }
-        }
-    } }
+    /** 命中未加载时一次扩展窗口（最多 10 页）；跳转由 UI pendingJumpId 机制驱动。 */
+    fun revealSearchHit(hit: SearchHit) = loadHistoryPage(hit.position)
     /** T-LOCK：切换消息锁定（裁剪最高保留）。 */
     fun toggleLock(messageId: String) { viewModelScope.launch { withContext(Dispatchers.IO) {
         val branchId = container.messageStore.getConversation(conversationId)?.activeBranchId ?: return@withContext
@@ -1394,9 +1324,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                         ))
                     }
                     refresh()
-                }
-                // AR-2 残余：每轮末刷新引用缓存（不限 text 非空轮——空正文工具轮也可能有登记；Astra：刷新频率）
-                refreshCitationCache()
+                } else chatHistory.refreshCitations()
             }
         } finally {
             _speakingAgent.value = null
@@ -1544,8 +1472,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                     ))
                 }
                 refresh()
-            }
-            refreshCitationCache() // AR-2：轮末刷新引用缓存（空正文轮也可能有登记）
+            } else chatHistory.refreshCitations()
         } finally {
             _speakingAgent.value = null
             _toolStatus.value = null
@@ -1553,10 +1480,7 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         }
     }
 
-    companion object { const val HISTORY_PAGE = 200
-
-        /** AR-2 残余：引用缓存上限（边界如实登记——超限会话旧引用经分页补齐定点补拉）。 */
-        const val CITATION_CACHE_LIMIT = 2000
+    companion object {
         internal fun levelLabel(level: String?): String = when (level) { null -> "模型默认"; "off" -> "关闭"; "on" -> "开启"; "low" -> "低"; "medium" -> "中"; "high" -> "高"; "xhigh" -> "超高"; "max" -> "最大"; "always" -> "恒开"; "default" -> "默认"; else -> level } }
 }
 
@@ -1586,7 +1510,8 @@ fun ChatScreen(
     onOpenCanvas: (String) -> Unit = {},
 ) {
     val vm: ChatViewModel = viewModel(factory = ChatViewModelFactory(container, conversationId))
-    val messages by vm.messages.collectAsStateWithLifecycle()
+    val window = vm.window.collectAsStateWithLifecycle().value
+    val messages = window.messages
     val regeneratingId by vm.regeneratingId.collectAsStateWithLifecycle()
     val title by vm.title.collectAsStateWithLifecycle()
     val streamingContent by vm.streamingContent.collectAsStateWithLifecycle()
@@ -1615,7 +1540,7 @@ fun ChatScreen(
     val streamingSpeaker by vm.streamingSpeaker.collectAsStateWithLifecycle()
     val streamingSpeakerId by vm.streamingSpeakerId.collectAsStateWithLifecycle()
     val loadError by vm.loadError.collectAsStateWithLifecycle()
-    val hasOlder by vm.hasOlder.collectAsStateWithLifecycle()
+    val hasOlder = window.floor > 0
     val searchContext by vm.searchContext.collectAsStateWithLifecycle()
     val searchBlocked = searchContext != null && (mode == ConversationMode.GROUP || mode == ConversationMode.ARENA)
     val searchServices by vm.searchServices.collectAsStateWithLifecycle()
@@ -1920,7 +1845,7 @@ fun ChatScreen(
                         onCopy = { clipboard.setText(AnnotatedString(msg.content)) },
                         onContinue = if (!msg.isUser) ({ vm.continueGeneration(msg.messageId) }) else null,
                         onOpenCanvas = if (!msg.isUser) ({ onOpenCanvas(msg.messageId) }) else null,
-                        citationLookup = vm::citationLookup, // AR-2 修复：VM 缓存纯读（原主线程 Room 查询+吞异常=引用全误判缺失）
+                        citationLookup = if (regen) null else window::lookup,
                         messageScope = vm.messageScopeFor(msg, regen),
                         onFormSubmit = if (regen) null else vm::submitFormValues,
                         avatarUri = msg.speakerId?.let { characterAvatars[it] },
@@ -1942,7 +1867,7 @@ fun ChatScreen(
                 // P1-2：TTFT 期间（内容为空字符串）也立即显示「生成中…」气泡。
                 if (streamingVisible) {
                     // 批次1：流式气泡带真实说话人身份（消除「智能体」→角色名跳变）。
-                    item(key = "streaming") { Bubble(ChatUiMessage("streaming", streamingContent ?: "", false, SpeakerType.AGENT, speakerName = streamingSpeaker, partial = true, reasoning = streamingReasoning?.ifEmpty { null }), reasoningDurationMs = reasoningDurMs, avatarUri = streamingSpeakerId?.let { characterAvatars[it] }, citationLookup = vm::citationLookup) {} }
+                    item(key = "streaming") { Bubble(ChatUiMessage("streaming", streamingContent ?: "", false, SpeakerType.AGENT, speakerName = streamingSpeaker, partial = true, reasoning = streamingReasoning?.ifEmpty { null }), reasoningDurationMs = reasoningDurMs, avatarUri = streamingSpeakerId?.let { characterAvatars[it] }) {} }
                 }
                 // P1-10：群聊/对抗回合进度占位。
                 if (runningAgents && speaking != null) {
@@ -2333,7 +2258,7 @@ private fun Bubble(
     regenerating: Boolean = false,
     onOpenCanvas: (() -> Unit)? = null,
     reasoningDurationMs: Long? = null, // A1-P1-3：推理耗时实测（仅本次生成）
-    citationLookup: ((String) -> ai.roleplay.ui.components.rendering.CitationOutcome)? = null, // N-3b-2+AR-2 残余：JSX 引用校验三态（主聊天界面注入）
+    citationLookup: ((String) -> ai.roleplay.ui.components.rendering.CitationOutcome)? = null, // 已提交版本的窗口快照；临时流和重生成不复用旧版来源
     messageScope: ai.roleplay.ui.components.rendering.MessageScope? = null, // N-4-2：消息作用域状态（控件受控接线）
     onFormSubmit: ((Map<String, Any?>) -> Unit)? = null, // 表单批：提交处理器（null=submit 禁用态）
     modifier: Modifier = Modifier,

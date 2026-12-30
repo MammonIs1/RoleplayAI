@@ -48,16 +48,18 @@ fun resolveCitation(state: CitationUiState, id: String): CitationOutcome = when 
         ?: if (id in state.failedIds) CitationOutcome.Failed("引用补拉失败") else CitationOutcome.Missing
 }
 
-/** ref 字面提取——分页/首页补齐用。
- *  GPT-6.3 Astra 03 报告③实测证据：渲染器消费 JSX `ref="…"` **属性形态**（消息内容实际形态），
- *  工具结果内嵌为 `[ref:…]` 形态——双形态均提取（原仅 bracket 形态=消息内提取恒空，补齐失效）。 */
+/** 仅用于批量预取，可多取（如代码示例），绝不能用这个集合替代正文引用判定。 */
 object CitationRefs {
-    private val attrRefRegex = Regex("ref=\"([^\"]+)\"")
-    private val bracketRefRegex = Regex("\\[ref:([^\\]\\s]+)\\]")
+    private val attr = Regex("""\sref\s*=\s*(?:"([^"]+)"|'([^']+)')""")
+    internal val bracket = Regex("""\[ref:([A-Za-z0-9][A-Za-z0-9_.-]{0,127})]""")
 
-    fun extract(contents: Iterable<String>): Set<String> =
-        contents.flatMap { c ->
-            attrRefRegex.findAll(c).map { m -> m.groupValues[1] } +
-                bracketRefRegex.findAll(c).map { m -> m.groupValues[1] }
-        }.toSet()
+    fun extract(contents: Iterable<String>): Set<String> = buildSet {
+        for (content in contents) {
+            for (m in attr.findAll(content)) {
+                val id = (m.groups[1] ?: m.groups[2])!!.value.trim()
+                if (id.isNotEmpty()) add(id)
+            }
+            for (m in bracket.findAll(content)) add(m.groupValues[1])
+        }
+    }
 }

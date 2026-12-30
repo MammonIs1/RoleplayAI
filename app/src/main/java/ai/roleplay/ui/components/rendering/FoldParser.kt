@@ -42,7 +42,16 @@ object FoldParser {
 
     // 允许前导缩进：列表项内缩进的代码围栏（LLM 高频输出）必须识别为围栏，
     // 否则整段代码以纯文本+反引号泄露（用户报告的「嵌套代码块问题」根因之一）。
-    private val fenceRegex = Regex("^\\s*(`{3,}|~{3,})\\s*(\\S*)\\s*$")
+    // info string 可以有多个词。只识别首词会把真正的闭栏误判为下一次开栏，吞掉后面的正文引用。
+    private val fenceRegex = Regex("^\\s*(`{3,}|~{3,})(.*)$")
+    private fun fenceStart(line: String): MatchResult? = fenceRegex.find(line)?.takeUnless {
+        it.groupValues[1][0] == '`' && '`' in it.groupValues[2]
+    }
+
+    private fun fenceCloses(line: String, opening: String): Boolean {
+        val marker = line.trim()
+        return marker.length >= opening.length && marker.all { it == opening[0] }
+    }
     private val headingRegex = Regex("^(#{1,6})\\s+(.*)$")
     private val listItemRegex = Regex("^\\s*([-*+]|\\d+[.)])\\s+")
     // 表格分隔行：每格为「可选冒号 + 至少一个 - + 可选冒号」，格间以 | 分隔，首尾 | 可选。
@@ -141,7 +150,7 @@ object FoldParser {
         }
         while (i < lines.size) {
             val line = lines[i]
-            val fence = fenceRegex.find(line)
+            val fence = fenceStart(line)
             when {
                 jsxBlockStarts(line) -> {
                     flushTextBuf()
@@ -151,18 +160,19 @@ object FoldParser {
                 }
                 fence != null -> {
                     flushTextBuf()
-                    val lang = fence.groupValues[2].lowercase()
+                    val opening = fence.groupValues[1]
+                    val info = fence.groupValues[2].trim().lowercase()
+                    val lang = info.takeWhile { !it.isWhitespace() }
                     val buf = mutableListOf(line)
                     i++
                     while (i < lines.size) {
-                        buf.add(lines[i])
-                        val close = fenceRegex.find(lines[i])
-                        if (close != null && close.groupValues[1].length >= fence.groupValues[1].length) { i++; break }
-                        i++
+                        val next = lines[i++]
+                        buf.add(next)
+                        if (fenceCloses(next, opening)) break
                     }
                     blocks.add(buf)
                     // chart/file 围栏按 lang 标记（JSON 合法性渲染侧验证，非法降级代码块）
-                    blockKinds.add(when (lang) { "chart" -> 'C'; "file" -> 'D'; else -> 'F' })
+                    blockKinds.add(when (info) { "chart" -> 'C'; "file" -> 'D'; else -> 'F' })
                     blockMeta.add(lang to 0)
                 }
                 headingRegex.matches(line) -> {
@@ -181,7 +191,7 @@ object FoldParser {
                     // AR-29①（GPT-6.3 Astra 实测）：JSX 组件块同为结构化内容——原漏检致含 JSX 长章节
                     // （>60 行、无围栏/列表/表格）整体变 SECTION，内嵌 JSX 降级为文本渲染。
                     val bodyHasStructured = body.any { l ->
-                        fenceRegex.containsMatchIn(l) || listItemRegex.containsMatchIn(l) ||
+                        fenceStart(l) != null || listItemRegex.containsMatchIn(l) ||
                             l.trimStart().startsWith("|") || jsxBlockStarts(l)
                     }
                     if (!bodyHasStructured && body.size > SECTION_MAX_LINES) {
@@ -243,7 +253,7 @@ object FoldParser {
                     }
                     // N-5A-4（specs/06 §3.4）：代码块折叠身份=blockSeed 派生（跨消息不共享+流式稳定）
                     val blockSeed = "$anchor:$lang"
-                    val closed = buf.size >= 2 && fenceRegex.containsMatchIn(buf.last())
+                    val closed = buf.size >= 2 && fenceCloses(buf.last(), fenceStart(buf.first())!!.groupValues[1])
                     val unclosedTag = if (closed) "" else " · 未闭合"
                     val title = if (lang in jsonLikeLangs)
                         "结构化数据 · $lang · ${if (fields > 0) "$fields 字段 · " else ""}$lineCount 行$unclosedTag"
