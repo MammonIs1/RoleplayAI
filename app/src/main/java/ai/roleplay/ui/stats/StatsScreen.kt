@@ -37,6 +37,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ai.roleplay.core.error.ErrorClassifier
 import ai.roleplay.data.db.entity.GenerationStatsEntity
 import ai.roleplay.di.AppContainer
 import ai.roleplay.core.model.ModelVendor
@@ -84,8 +85,8 @@ class StatsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** 错误行（errorCategory != null）。 */
-    fun errorRows(): List<GenerationStatsEntity> = _state.value.rows.filter { it.errorCategory != null }
+    /** 明确停止不计入服务错误。 */
+    fun errorRows(): List<GenerationStatsEntity> = _state.value.rows.filter { ErrorClassifier.isFailure(it.errorCategory) }
 
     /** 错误按维度聚合（keyOf 作用于错误行）。 */
     fun aggregateErrors(keyOf: (GenerationStatsEntity) -> String): List<StatAgg> =
@@ -280,7 +281,7 @@ fun StatsScreen(container: AppContainer, onBack: () -> Unit = {}) {
                         3 -> items(vm.aggregate(filtered) { ModelVendor.pretty(it.model) }) { AggRow(it) }
                         4 -> items(vm.aggregate(filtered) { levelLabel(it.reasoningLevel) }) { AggRow(it) }
                         5 -> {
-                            val errRows = filtered.filter { it.errorCategory != null }
+                            val errRows = filtered.filter { ErrorClassifier.isFailure(it.errorCategory) }
                             item { ErrorOverviewCard(errRows, filtered.size) }
                             item { DimHeader("按错误类别") }
                             items(vm.errorCategoryAggIn(errRows)) { (agg, latest) ->
@@ -315,10 +316,12 @@ private fun OverviewCard(rows: List<GenerationStatsEntity>) {
         Column(Modifier.padding(RSpacing.x4), verticalArrangement = Arrangement.spacedBy(RSpacing.x2)) {
             Text("总览", style = MaterialTheme.typography.titleMedium)
             StatLine("生成轮次", "${rows.size}")
-            val errors = rows.count { it.errorCategory != null }
-            StatLine("成功 / 失败", "${rows.size - errors} / $errors")
-            if (rows.isNotEmpty()) {
-                StatLine("失败率", "${"%.0f".format(errors * 100.0 / rows.size)}%")
+            val errors = rows.count { ErrorClassifier.isFailure(it.errorCategory) }
+            val stopped = rows.count { it.errorCategory == ErrorClassifier.STOPPED }
+            val finished = rows.size - stopped
+            StatLine("成功 / 失败 / 已停止", "${finished - errors} / $errors / $stopped")
+            if (finished > 0) {
+                StatLine("失败率（不含停止）", "${"%.0f".format(errors * 100.0 / finished)}%")
             }
             StatLine("总 Token", "$tokens")
             StatLine("总时长", "${duration / 1000.0}s")

@@ -2,6 +2,7 @@ package ai.roleplay.data.provider
 
 import ai.roleplay.domain.provider.ChatRequest
 import ai.roleplay.domain.provider.ModelProvider
+import ai.roleplay.domain.provider.StreamControl
 import ai.roleplay.domain.provider.StreamResult
 import ai.roleplay.domain.provider.ToolCall
 import ai.roleplay.domain.provider.Usage
@@ -234,7 +235,10 @@ class AnthropicProvider(
         }
     }
 
-    override fun stream(request: ChatRequest, onChunk: (content: String, reasoning: String) -> Unit): StreamResult {
+    override fun stream(request: ChatRequest, onChunk: (String, String) -> Unit) =
+        streamWithControl(request, StreamControl(), onChunk)
+
+    override fun streamWithControl(request: ChatRequest, control: StreamControl, onChunk: (String, String) -> Unit): StreamResult {
         val body = buildRequestBody(request, stream = true).toString()
         var attempt = 0
         while (true) {
@@ -247,12 +251,14 @@ class AnthropicProvider(
             val toolArgs = HashMap<Int, StringBuilder>()
             try {
                 val call = client.newCall(requestBuilder(body)); activeCall.set(call)
+                control.ensureRunning()
                 call.execute().use { resp ->
                     if (!resp.isSuccessful) error("HTTP ${resp.code}: ${resp.body?.string()?.take(200)}")
                     resp.body?.source()?.let { source ->
                         while (!source.exhausted()) {
                             val line = source.readUtf8Line() ?: break
                             parseSseData(line)?.let { ev ->
+                                if (ev.toolEvents.isNotEmpty()) control.toolStarted()
                                 if (ev.content.isNotEmpty() || ev.reasoning.isNotEmpty()) {
                                     content.append(ev.content); reasoning.append(ev.reasoning); onChunk(ev.content, ev.reasoning)
                                 }
@@ -293,7 +299,8 @@ class AnthropicProvider(
                     },
                 )
             } catch (e: Exception) {
-                val started = content.isNotEmpty() || reasoning.isNotEmpty()
+                control.ensureRunning()
+                val started = control.sawTool || content.isNotEmpty() || reasoning.isNotEmpty()
                 if (started || attempt >= maxRetries) throw e
                 attempt++
                 Thread.sleep(300L * attempt)

@@ -2,6 +2,7 @@ package ai.roleplay.domain.runtime
 
 import ai.roleplay.domain.provider.ChatRequest
 import ai.roleplay.domain.provider.ModelProvider
+import ai.roleplay.domain.provider.StreamControl
 import ai.roleplay.domain.provider.StreamResult
 
 /**
@@ -16,11 +17,13 @@ object ModelEventAdapter {
     fun streamAsEvents(
         provider: ModelProvider,
         request: ChatRequest,
+        control: StreamControl = StreamControl(),
         onEvent: (ModelEvent) -> Unit,
     ): StreamResult {
         val result: StreamResult
         try {
-            result = provider.stream(request) { c, r ->
+            control.ensureRunning()
+            result = provider.streamWithControl(request, control) { c, r ->
                 if (c.isNotEmpty() || r.isNotEmpty()) onEvent(ModelEvent.Delta(c, r))
             }
         } catch (e: Exception) {
@@ -29,6 +32,7 @@ object ModelEventAdapter {
         }
         // A-2：Provider 解析出的工具调用 → ToolCallRequested 事件（W2 工具循环消费）
         result.toolCalls.forEach { tc ->
+            control.toolStarted()
             onEvent(ModelEvent.ToolCallRequested(ToolCallRequest(id = tc.id, name = tc.name, argumentsJson = tc.arguments)))
         }
         result.usage?.let { onEvent(ModelEvent.UsageEvent(it)) }

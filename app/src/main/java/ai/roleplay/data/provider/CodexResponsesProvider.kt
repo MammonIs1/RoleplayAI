@@ -2,6 +2,7 @@ package ai.roleplay.data.provider
 
 import ai.roleplay.domain.provider.ChatRequest
 import ai.roleplay.domain.provider.ModelProvider
+import ai.roleplay.domain.provider.StreamControl
 import ai.roleplay.domain.provider.StreamResult
 import ai.roleplay.domain.provider.ToolCall
 import ai.roleplay.domain.provider.Usage
@@ -64,7 +65,10 @@ class CodexResponsesProvider(
         }
     }
 
-    override fun stream(request: ChatRequest, onChunk: (content: String, reasoning: String) -> Unit): StreamResult {
+    override fun stream(request: ChatRequest, onChunk: (String, String) -> Unit) =
+        streamWithControl(request, StreamControl(), onChunk)
+
+    override fun streamWithControl(request: ChatRequest, control: StreamControl, onChunk: (String, String) -> Unit): StreamResult {
         val body = buildRequestBody(request, stream = true).toString()
         var attempt = 0
         while (true) {
@@ -76,7 +80,10 @@ class CodexResponsesProvider(
             // 有的代理只发 done 事件不发 delta：sawContentDelta 用于去重（delta 已收则忽略 done 全文）。
             var sawContentDelta = false
             try {
-                client.newSseRequest(body, stream = true).forEach { event ->
+                client.newSseRequest(body, stream = true, control).forEach { event ->
+                    if (event.type.startsWith("response.function_call_arguments.") ||
+                        event.obj.optJSONObject("item")?.optString("type") == "function_call"
+                    ) control.toolStarted()
                     when (val effect = effectOf(event)) {
                         is Effect.ContentDelta -> {
                             sawContentDelta = true
@@ -95,7 +102,10 @@ class CodexResponsesProvider(
                         }
                         is Effect.Completed -> {
                             effect.usage?.let { usage = it }
-                            if (effect.functionCalls.isNotEmpty()) toolCallsAcc += effect.functionCalls // W2
+                            if (effect.functionCalls.isNotEmpty()) {
+                                control.toolStarted()
+                                toolCallsAcc += effect.functionCalls
+                            }
                         }
                         is Effect.Failed -> failure = effect.message
                         Effect.Ignored -> Unit
@@ -108,7 +118,8 @@ class CodexResponsesProvider(
                     toolCallsAcc.map { ToolCall(it.callId, it.name, it.arguments) },
                 )
             } catch (e: Exception) {
-                val started = content.isNotEmpty() || reasoning.isNotEmpty() || usage != null
+                control.ensureRunning()
+                val started = control.sawTool || content.isNotEmpty() || reasoning.isNotEmpty() || usage != null
                 if (started || attempt >= maxRetries || !isRetryable(e)) throw e
                 attempt++
                 Thread.sleep(backoffMs(attempt))
@@ -384,9 +395,10 @@ class CodexResponsesProvider(
 
     // ---- 网络执行 ----
 
-    private fun OkHttpClient.newSseRequest(body: String, stream: Boolean): Sequence<SseEvent> =
+    private fun OkHttpClient.newSseRequest(body: String, stream: Boolean, control: StreamControl): Sequence<SseEvent> =
         newCall(buildRequest(body, stream)).also { activeCall.set(it) }.let { call ->
             sequence {
+                control.ensureRunning()
                 call.execute().use { resp ->
                     captureTurnState(resp)
                     if (!resp.isSuccessful) {

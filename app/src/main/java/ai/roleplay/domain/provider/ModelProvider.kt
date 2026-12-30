@@ -1,5 +1,8 @@
 package ai.roleplay.domain.provider
 
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+
 /** 模型侧统一消息（role: user/system/assistant）。 */
 data class ChatMessage(
     val role: String,
@@ -58,6 +61,16 @@ data class GenerateResult(
     val usage: Usage?,
 )
 
+/** 每次模型调用独享；不放进请求或诊断。工具片段一出现就关闭本步的取消正文候选，
+ * 不等整个 stream 正常结束后才从聚合结果判断。停止也不能触发下一次网络重试。 */
+class StreamControl(private val job: Job? = null) {
+    var sawTool: Boolean = false
+        private set
+
+    fun toolStarted() { sawTool = true }
+    fun ensureRunning() { job?.ensureActive() }
+}
+
 /**
  * 模型供应商统一接口。协议差异封装在实现内（OpenAiCompat/Gemini/Anthropic/Custom）。
  * domain 层只依赖本接口，便于 FakeProvider 单测。
@@ -84,6 +97,11 @@ interface ModelProvider {
      * 返回了推理也照样回调（任务书要求：按实际返回渲染）。
      */
     fun stream(request: ChatRequest, onChunk: (content: String, reasoning: String) -> Unit): StreamResult
+
+    /** 同步流式契约不变。解析工具片段的提供方须在读到片段时通知 control。 */
+    fun streamWithControl(
+        request: ChatRequest, control: StreamControl, onChunk: (String, String) -> Unit,
+    ): StreamResult = stream(request, onChunk)
 
     /** 取消进行中的请求（默认空实现）。 */
     fun cancel() {}

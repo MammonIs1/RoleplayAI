@@ -2,6 +2,7 @@ package ai.roleplay.data.provider
 
 import ai.roleplay.domain.provider.ChatRequest
 import ai.roleplay.domain.provider.ModelProvider
+import ai.roleplay.domain.provider.StreamControl
 import ai.roleplay.domain.provider.StreamResult
 import ai.roleplay.domain.provider.GenerateResult
 import ai.roleplay.domain.provider.ToolCall
@@ -65,7 +66,10 @@ class OpenAiCompatProvider(
         }
     }
 
-    override fun stream(request: ChatRequest, onChunk: (content: String, reasoning: String) -> Unit): StreamResult {
+    override fun stream(request: ChatRequest, onChunk: (String, String) -> Unit) =
+        streamWithControl(request, StreamControl(), onChunk)
+
+    override fun streamWithControl(request: ChatRequest, control: StreamControl, onChunk: (String, String) -> Unit): StreamResult {
         val body = buildRequestBody(request, stream = true).toString()
         var attempt = 0
         while (true) {
@@ -74,7 +78,8 @@ class OpenAiCompatProvider(
             var usage: Usage? = null
             val toolFragments = ArrayList<ToolCallDelta>() // A-2：tool_calls 片段收集
             try {
-                client.newSseRequest(body).forEach { delta ->
+                client.newSseRequest(body, control).forEach { delta ->
+                    if (delta.toolCalls.isNotEmpty()) control.toolStarted()
                     if (delta.content.isNotEmpty() || delta.reasoning.isNotEmpty()) {
                         content.append(delta.content)
                         reasoning.append(delta.reasoning)
@@ -85,7 +90,8 @@ class OpenAiCompatProvider(
                 }
                 return StreamResult(content.toString(), reasoning.toString(), usage, accumulateToolCalls(toolFragments))
             } catch (e: Exception) {
-                val started = content.isNotEmpty() || reasoning.isNotEmpty() || usage != null
+                control.ensureRunning()
+                val started = control.sawTool || content.isNotEmpty() || reasoning.isNotEmpty() || usage != null
                 if (started || attempt >= maxRetries || !isRetryable(e)) throw e
                 attempt++
                 Thread.sleep(backoffMs(attempt))
@@ -371,9 +377,10 @@ class OpenAiCompatProvider(
     }
 
     // ---- 网络执行 ----
-    private fun OkHttpClient.newSseRequest(body: String): Sequence<SseDelta> =
+    private fun OkHttpClient.newSseRequest(body: String, control: StreamControl): Sequence<SseDelta> =
         newCall(buildRequest(body)).also { activeCall.set(it) }.let { call ->
             sequence {
+                control.ensureRunning()
                 call.execute().use { resp ->
                     if (!resp.isSuccessful) {
                         error("HTTP ${resp.code}: ${resp.body?.string()?.take(200)}")

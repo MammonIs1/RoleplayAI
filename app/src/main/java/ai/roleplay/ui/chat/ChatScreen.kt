@@ -54,10 +54,22 @@ import ai.roleplay.core.model.vendorOf
 import ai.roleplay.core.token.TokenEstimator
 import ai.roleplay.data.db.entity.GenerationStatsEntity
 import ai.roleplay.data.provider.OpenAiCompatProvider
+import ai.roleplay.data.provider.ProviderRouter
 import ai.roleplay.data.provider.ReasoningSpecs
 import ai.roleplay.di.AppContainer
 import ai.roleplay.data.db.entity.ToolServiceEntity
+import ai.roleplay.domain.agent.AgentLoopOrchestrator
+import ai.roleplay.domain.agent.AgentReply
+import ai.roleplay.domain.agent.AgentReplyTarget
+import ai.roleplay.domain.agent.AgentRunUseCase
+import ai.roleplay.domain.agent.ContractToolRegistry
+import ai.roleplay.domain.agent.ToolExecutor
+import ai.roleplay.domain.agent.isAgentDraft
+import ai.roleplay.domain.agent.runAgentReply
 import ai.roleplay.domain.generation.GenerationContext
+import ai.roleplay.domain.provider.ModelProvider
+import ai.roleplay.domain.runtime.RunStatus
+import ai.roleplay.domain.runtime.ToolResult
 import ai.roleplay.domain.tools.SearchExecutor
 import ai.roleplay.domain.tools.startToolRun
 import ai.roleplay.domain.tools.SearchOutcome
@@ -101,6 +113,7 @@ data class ChatUiMessage(
     val versionCount: Int = 1, val time: Long = 0,
     val speakerId: String? = null,
     val locked: Boolean = false, // T-LOCK
+    val agentNotice: String? = null,
 )
 data class ModelOption(val id: String, val title: String, val providerName: String, val spec: ReasoningSpecs.Spec, val configuredLevel: String? = null)
 
@@ -347,7 +360,9 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         val statsLine = meta?.optJSONObject("stats")?.let { s -> "${s.optLong("durationMs") / 1000.0}s · ${s.optInt("completionTokens", -1).takeIf { i -> i >= 0 } ?: "?"} tok" }
         return ChatUiMessage("${row.messageId}@${row.position}:${row.versionId}", row.content ?: "（原内容缺失）", speakerType == SpeakerType.USER, speakerType,
             _characterNames.value[row.speakerId], meta?.optBoolean("partial", false) ?: false, reasoning, statsLine,
-            row.messageId, row.position, row.versionId, row.versionCount, row.createdAt ?: 0, speakerId = row.speakerId, locked = row.locked)
+            row.messageId, row.position, row.versionId, row.versionCount, row.createdAt ?: 0, speakerId = row.speakerId, locked = row.locked,
+            agentNotice = if (speakerType == SpeakerType.AGENT || speakerType == SpeakerType.CHARACTER)
+                agentNotice(meta, row.content.orEmpty()) else null)
     }
 
     private fun loadStatsLine() {
@@ -931,7 +946,9 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
         val resolved = withContext(Dispatchers.IO) { container.providerRouter.resolve(configId) }
         if (resolved == null) { _error.value = "模型配置不可用"; return@launchGeneration }
         val branchId = conv.activeBranchId ?: return@launchGeneration
-        val rows = withContext(Dispatchers.IO) { container.messageStore.branchMessagesWithContent(branchId) }
+        val rows = withContext(Dispatchers.IO) {
+            container.messageStore.branchMessagesWithContent(branchId).filterNot { it.isAgentDraft() }
+        }
         val idx = rows.indexOfFirst { it.messageId == messageId }
         if (idx < 0) return@launchGeneration
         val target = rows[idx]
@@ -1150,11 +1167,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                         role = "character", modelConfigId = ch.modelConfigId,
                     )
             }
-            val historyText = withContext(Dispatchers.IO) {
+            val roundHistory = withContext(Dispatchers.IO) {
                 container.contextBuilder.buildRequestMessages(conversationId, branchId = conv.activeBranchId) // W0-01 读侧：conv 冻结快照分支（与写侧同源）
-            }.joinToString("\n") { it.content }
-            val branchSize = withContext(Dispatchers.IO) {
-                conv.activeBranchId?.let { container.messageStore.branchMessages(it).size } ?: 0
             }
             val planned = withContext(Dispatchers.IO) {
                 ai.roleplay.domain.orchestrator.Orchestrator.planOrder(
@@ -1179,8 +1193,8 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                             list.firstOrNull { out.trim().contains(it.name) }
                         }.getOrNull()
                     },
-                    historyText = historyText,
-                    roundIndex = branchSize,
+                    historyText = roundHistory.joinToString("\n") { it.content },
+                    roundIndex = roundHistory.size,
                     maxPerRound = if (conv.mode == ConversationMode.ARENA) 2 else 6,
                 )
             }
@@ -1230,101 +1244,14 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 turns.cancelCall = provider::cancel
                 _speakingAgent.value = ch.name // P1-10：群聊回合进度「某某正在发言」
                 val turnT0 = System.nanoTime() // A-2：轮次耗时
-                // W2 ⑤：agent 配置 web_search → 编排循环（工具能力）；否则传统单次生成（未配置 agent 零行为变化）
-                val agentHasWebSearch = runCatching {
-                    val a = JSONArray(turn.agent.toolIdsJson)
-                    (0 until a.length()).any { i -> a.getString(i) == "web_search" }
-                }.getOrDefault(false)
-                val request = ChatRequest(built.messages, modelConfigId = resolved.model, params = params)
-                val gen = try {
-                    withContext(Dispatchers.IO) {
-                        if (agentHasWebSearch && provider.supportsTools) {
-                            val orch = ai.roleplay.domain.agent.AgentLoopOrchestrator(
-                                runUseCase = ai.roleplay.domain.agent.AgentRunUseCase(container.agentRunDao),
-                                toolExecutor = ai.roleplay.domain.agent.ToolExecutor { tc ->
-                                    ai.roleplay.domain.runtime.ToolResult(tc.id, "工具未实现", isError = true)
-                                },
-                                // AR-27a 工具契约（specs/07 §3.1）：只暴露 Agent 声明集内工具（原裸 registry 全量暴露 web_fetch/image_search 超声明）
-                                toolRegistry = ai.roleplay.domain.agent.ContractToolRegistry(
-                                    container.searchToolRegistry,
-                                    ai.roleplay.domain.agent.ContractToolRegistry.declaredFrom(turn.agent.toolIdsJson),
-                                ),
-                                citationRegistry = container.citationRegistry, // N-3b-1：资源登记钩子
-                                redactSnapshots = !runCatching { container.appSettings.diagKeepFullPrompts }.getOrDefault(false), // AR-5：快照减敏随诊断开关
-                            )
-                            val lr = orch.runTurn(
-                                conversationId = conversationId, agentId = turn.agent.id,
-                                request = request, provider = provider,
-                                onToolEvent = { s -> _toolStatus.value = s },
-                            )
-                            when (lr.status) {
-                                ai.roleplay.domain.runtime.RunStatus.SUCCESS ->
-                                    ai.roleplay.domain.provider.GenerateResult(lr.finalContent, lr.usage) // W2 硬化：工具轮 usage 跨调用累计透传（null 时统计回退估算）
-                                // AR-13 修复（Astra §6③）：TIMEOUT=预算耗尽≠正常完成——诚实终态（DB 状态本诚实，UI 须区分）
-                                ai.roleplay.domain.runtime.RunStatus.TIMEOUT -> {
-                                    val budgetMsg = "工具循环预算耗尽（${lr.loops} 轮上限）" +
-                                        (lr.finalContent.ifBlank { null }?.let { "，已输出部分内容" } ?: "，无输出")
-                                    _error.value = budgetMsg
-                                    ai.roleplay.domain.provider.GenerateResult(lr.finalContent, lr.usage)
-                                }
-                                else -> error(lr.error ?: "Agent 循环结束：${lr.status}")
-                            }
-                        } else {
-                            if (agentHasWebSearch) {
-                                // W2：诚实降级提示（该模型协议未接工具循环；轮末自动清理）——杜绝静默降级
-                                _toolStatus.value = "该模型暂不支持工具协议，本轮纯生成（未调用 web_search）"
-                            }
-                            provider.generateWithUsage(request) // A-2：usage 实测（群聊统计修复）
-                        }
-                    }
-                } catch (e: Exception) {
-                    if (e is CancellationException || e.message?.contains("Canceled") == true) break
-                    val category = ai.roleplay.core.error.ErrorClassifier.classify(e.message, e.javaClass.simpleName)
-                    withContext(Dispatchers.IO) {
-                        container.statsDao.insert(GenerationStatsEntity(
-                            id = UUID.randomUUID().toString(), conversationId = conversationId, messageId = null,
-                            providerId = resolved.providerId,
-                            providerName = container.providerDao.getProvider(resolved.providerId)?.name ?: resolved.providerId,
-                            vendor = vendorOf(resolved.model), model = resolved.model, modelConfigId = configId,
-                            reasoningLevel = level ?: "default",
-                            promptTokens = null, completionTokens = null, reasoningTokens = null,
-                            totalTokens = null, durationMs = 0, firstTokenMs = null, tokensPerSec = null,
-                            createdAt = System.currentTimeMillis(),
-                            errorCategory = category, errorMessage = (e.message ?: e.javaClass.simpleName).take(200),
-                        ))
-                    }
-                    _error.value = e.message ?: e.javaClass.simpleName
-                    break
-                }
-                val text = gen.content
-                val turnUsage = gen.usage
-                if (text.isNotBlank()) {
-                    withContext(Dispatchers.IO) {
-                        container.insertDelete.appendMessage(
-                            conversationId, text, SpeakerType.CHARACTER,
-                            speakerId = ch.id, source = VersionSource.AI_GENERATION,
-                            branchId = conv.activeBranchId, // W0-01：轮次任务用会话当前分支（runAgentRound 由 autoGenerate 启动时传入）
-                            modelConfigId = resolved.model, // 版本模型归属（与 regenerate/continue 路径对齐）
-                        )
-                        // A-2：群聊轮次统计记录（usage 实测；缺失回退估算）——此前成功路径零统计
-                        val completionTokens = turnUsage?.completionTokens ?: TokenEstimator.estimate(text)
-                        val durationMs = (System.nanoTime() - turnT0) / 1_000_000
-                        container.statsDao.insert(GenerationStatsEntity(
-                            id = UUID.randomUUID().toString(), conversationId = conversationId, messageId = null,
-                            providerId = resolved.providerId,
-                            providerName = container.providerDao.getProvider(resolved.providerId)?.name ?: resolved.providerId,
-                            vendor = vendorOf(resolved.model), model = resolved.model, modelConfigId = configId,
-                            reasoningLevel = level ?: "default",
-                            promptTokens = turnUsage?.promptTokens, completionTokens = completionTokens,
-                            reasoningTokens = turnUsage?.reasoningTokens,
-                            totalTokens = turnUsage?.totalTokens ?: completionTokens,
-                            durationMs = durationMs, firstTokenMs = null,
-                            tokensPerSec = if (durationMs > 0) completionTokens / (durationMs / 1000.0) else null,
-                            createdAt = System.currentTimeMillis(), errorCategory = null, errorMessage = null,
-                        ))
-                    }
-                    refresh()
-                } else chatHistory.refreshCitations()
+                // 群聊保留原 web_search 启用门，契约仍只暴露此角色声明的工具。
+                val declared = ContractToolRegistry.declaredFrom(turn.agent.toolIdsJson)
+                generateAgentReply(
+                    AgentReplyTarget(conversationId, checkNotNull(conv.activeBranchId), turn.agent.id, resolved.model, ch.id),
+                    ChatRequest(built.messages, modelConfigId = resolved.model, params = params),
+                    provider, resolved, configId, level, turnT0,
+                    if ("web_search" in declared) declared else emptySet(),
+                )
             }
         } finally {
             _speakingAgent.value = null
@@ -1389,95 +1316,70 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
                 b
             }
             val request = ChatRequest(TurnMessages(built.messages, search).request, modelConfigId = resolved.model, params = params)
-            val declaredTools = ai.roleplay.domain.agent.ContractToolRegistry.declaredFrom(agent.toolIdsJson)
-            val gen = try {
-                withContext(Dispatchers.IO) {
-                    if (declaredTools.isNotEmpty() && provider.supportsTools) {
-                        val orch = ai.roleplay.domain.agent.AgentLoopOrchestrator(
-                            runUseCase = ai.roleplay.domain.agent.AgentRunUseCase(container.agentRunDao),
-                            toolExecutor = ai.roleplay.domain.agent.ToolExecutor { tc ->
-                                ai.roleplay.domain.runtime.ToolResult(tc.id, "工具未实现", isError = true)
-                            },
-                            toolRegistry = ai.roleplay.domain.agent.ContractToolRegistry(container.searchToolRegistry, declaredTools), // AR-27a 契约
-                            citationRegistry = container.citationRegistry, // N-3b-1：资源登记钩子
-                            redactSnapshots = !runCatching { container.appSettings.diagKeepFullPrompts }.getOrDefault(false), // AR-5
-                        )
-                        val lr = orch.runTurn(
-                            conversationId = conversationId, agentId = agent.id,
-                            request = request, provider = provider,
-                            onToolEvent = { s -> _toolStatus.value = s },
-                        )
-                        when (lr.status) {
-                            ai.roleplay.domain.runtime.RunStatus.SUCCESS ->
-                                ai.roleplay.domain.provider.GenerateResult(lr.finalContent, lr.usage)
-                            ai.roleplay.domain.runtime.RunStatus.TIMEOUT -> {
-                                // AR-13 同范式：预算耗尽≠正常完成——诚实终态
-                                _error.value = "工具循环预算耗尽（${lr.loops} 轮上限）" +
-                                    (lr.finalContent.ifBlank { null }?.let { "，已输出部分内容" } ?: "，无输出")
-                                ai.roleplay.domain.provider.GenerateResult(lr.finalContent, lr.usage)
-                            }
-                            else -> error(lr.error ?: "Agent 循环结束：${lr.status}")
-                        }
-                    } else {
-                        if (declaredTools.isNotEmpty()) {
-                            _toolStatus.value = "该模型暂不支持工具协议，本轮纯生成（未调用工具）；轮末自动清理"
-                        }
-                        provider.generateWithUsage(request)
-                    }
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                kotlin.coroutines.coroutineContext.ensureActive()
-                val category = ai.roleplay.core.error.ErrorClassifier.classify(e.message, e.javaClass.simpleName)
-                withContext(Dispatchers.IO) {
-                    container.statsDao.insert(GenerationStatsEntity(
-                        id = UUID.randomUUID().toString(), conversationId = conversationId, messageId = null,
-                        providerId = resolved.providerId,
-                        providerName = container.providerDao.getProvider(resolved.providerId)?.name ?: resolved.providerId,
-                        vendor = vendorOf(resolved.model), model = resolved.model, modelConfigId = configId,
-                        reasoningLevel = level ?: "default",
-                        promptTokens = null, completionTokens = null, reasoningTokens = null,
-                        totalTokens = null, durationMs = 0, firstTokenMs = null, tokensPerSec = null,
-                        createdAt = System.currentTimeMillis(),
-                        errorCategory = category, errorMessage = (e.message ?: e.javaClass.simpleName).take(200),
-                    ))
-                }
-                _error.value = e.message ?: e.javaClass.simpleName
-                return
-            }
-            val text = gen.content
-            val turnUsage = gen.usage
-            if (text.isNotBlank()) {
-                withContext(Dispatchers.IO) {
-                    container.insertDelete.appendMessage(
-                        conversationId, text, SpeakerType.AGENT, // AR-27c：Agent 发言（与角色区分）
-                        speakerId = agent.id, source = VersionSource.AI_GENERATION,
-                        branchId = genBranchId, // W0-01：冻结分支（与读侧同源）
-                        modelConfigId = resolved.model,
-                    )
-                    val completionTokens = turnUsage?.completionTokens ?: TokenEstimator.estimate(text)
-                    val durationMs = (System.nanoTime() - turnT0) / 1_000_000
-                    container.statsDao.insert(GenerationStatsEntity(
-                        id = UUID.randomUUID().toString(), conversationId = conversationId, messageId = null,
-                        providerId = resolved.providerId,
-                        providerName = container.providerDao.getProvider(resolved.providerId)?.name ?: resolved.providerId,
-                        vendor = vendorOf(resolved.model), model = resolved.model, modelConfigId = configId,
-                        reasoningLevel = level ?: "default",
-                        promptTokens = turnUsage?.promptTokens, completionTokens = completionTokens,
-                        reasoningTokens = turnUsage?.reasoningTokens,
-                        totalTokens = turnUsage?.totalTokens ?: completionTokens,
-                        durationMs = durationMs, firstTokenMs = null,
-                        tokensPerSec = if (durationMs > 0) completionTokens / (durationMs / 1000.0) else null,
-                        createdAt = System.currentTimeMillis(), errorCategory = null, errorMessage = null,
-                    ))
-                }
-                refresh()
-            } else chatHistory.refreshCitations()
+            generateAgentReply(
+                AgentReplyTarget(conversationId, checkNotNull(genBranchId), agent.id, resolved.model),
+                request, provider, resolved, configId, level, turnT0, ContractToolRegistry.declaredFrom(agent.toolIdsJson),
+            )
         } finally {
             _speakingAgent.value = null
             _toolStatus.value = null
             _runningAgents.value = false
         }
+    }
+
+    private suspend fun generateAgentReply(
+        target: AgentReplyTarget, request: ChatRequest, provider: ModelProvider,
+        resolved: ProviderRouter.Resolved, configId: String, level: String?, turnT0: Long, declared: Set<String>,
+    ) {
+        val reply = withContext(Dispatchers.IO) {
+            val loop = if (declared.isNotEmpty() && provider.supportsTools) {
+                AgentLoopOrchestrator(
+                    runUseCase = AgentRunUseCase(container.agentRunDao),
+                    toolExecutor = ToolExecutor { tc -> ToolResult(tc.id, "工具未实现", isError = true) },
+                    toolRegistry = ContractToolRegistry(container.searchToolRegistry, declared),
+                    citationRegistry = container.citationRegistry,
+                    redactSnapshots = !runCatching { container.appSettings.diagKeepFullPrompts }.getOrDefault(false),
+                )
+            } else {
+                if (declared.isNotEmpty()) _toolStatus.value = "该模型暂不支持工具协议，本轮纯生成（未调用工具）"
+                null
+            }
+            fun recordStats(id: String?, output: AgentReply?, failure: Exception?) {
+                try {
+                    val name = container.providerDao.getProvider(resolved.providerId)?.name ?: resolved.providerId
+                    container.statsDao.insert(target.stats(
+                        resolved.providerId, name, configId, level, (System.nanoTime() - turnT0) / 1_000_000,
+                        id, output, failure,
+                    ))
+                } catch (e: Exception) {
+                    // 统计失败不能撤销回复或诱导重试一轮已提交的模型请求。
+                    Log.w("ChatVM", "智能体统计未写入：${e.javaClass.simpleName}")
+                }
+            }
+            runAgentReply(
+                target, request, provider, loop,
+                onToolEvent = { _toolStatus.value = it },
+                onFailure = { recordStats(null, null, it) },
+            ) { output ->
+                // 同一 IO 线程内的短事务，不在取消后另起可被拒绝调度的写入任务。
+                val id = try {
+                    container.database.runInTransaction(java.util.concurrent.Callable {
+                        target.append(container.insertDelete, output)
+                    })
+                } catch (e: Exception) {
+                    val failure = LocalSendFailure(e, "智能体回复未保存，请检查本地存储。")
+                    canRetryGeneration = false
+                    _error.value = failure.message // 停止后的保存失败也应可见
+                    throw failure
+                }
+                recordStats(id, output, null)
+            }
+        }
+        if (reply.status == RunStatus.TIMEOUT) {
+            canRetryGeneration = false
+            _error.value = budgetNotice(reply.loops, reply.content)
+        }
+        if (reply.hasCard) refresh() else chatHistory.refreshCitations()
     }
 
     companion object {
@@ -1836,18 +1738,19 @@ fun ChatScreen(
                         reasoning = streamingReasoning?.ifEmpty { null },
                         partial = true,
                         statsLine = null,
+                        agentNotice = null,
                     ) else msg
                     Bubble(
                         shown,
-                        onRegenerate = if (!msg.isUser) ({ vm.regenerateMessage(msg.messageId) }) else null,
+                        onRegenerate = if (!msg.isUser && msg.agentNotice == null) ({ vm.regenerateMessage(msg.messageId) }) else null,
                         // 批次2：仅最后一条完整 AI 回复常驻动作行（避免列表密集）；重生成中隐藏。
-                        showActions = !msg.isUser && regeneratingId != msg.messageId, // A1-P0-1【O】：动作行每条 AI 消息常驻（ChatGPT 实机核验）
+                        showActions = !msg.isUser && !regen && msg.content.isNotBlank(),
                         onCopy = { clipboard.setText(AnnotatedString(msg.content)) },
-                        onContinue = if (!msg.isUser) ({ vm.continueGeneration(msg.messageId) }) else null,
+                        onContinue = if (!msg.isUser && msg.agentNotice == null) ({ vm.continueGeneration(msg.messageId) }) else null,
                         onOpenCanvas = if (!msg.isUser) ({ onOpenCanvas(msg.messageId) }) else null,
                         citationLookup = if (regen) null else window::lookup,
-                        messageScope = vm.messageScopeFor(msg, regen),
-                        onFormSubmit = if (regen) null else vm::submitFormValues,
+                        messageScope = if (msg.agentNotice == null) vm.messageScopeFor(msg, regen) else null,
+                        onFormSubmit = if (regen || msg.agentNotice != null) null else vm::submitFormValues,
                         avatarUri = msg.speakerId?.let { characterAvatars[it] },
                         posRecorder = { id, y, h -> bubblePos[id] = y to h },
                         highlighted = msg.id == highlightedMsgId,
@@ -2062,20 +1965,20 @@ fun ChatScreen(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
-                    MenuRow(Icons.Filled.ContentCopy, "复制", { clipboard.setText(AnnotatedString(msg.content)); menuFor = null; menuAnchor = null })
+                    if (msg.content.isNotEmpty()) MenuRow(Icons.Filled.ContentCopy, "复制", { clipboard.setText(AnnotatedString(msg.content)); menuFor = null; menuAnchor = null })
                     if (!convLocked) MenuRow(Icons.Filled.Edit, "编辑", { editFor = msg; menuFor = null; menuAnchor = null }) // P1-6：锁定会话只读
                     if (!msg.isUser && !msg.partial) MenuRow(Icons.Filled.Refresh, "重新生成", { vm.regenerateMessage(msg.messageId); menuFor = null; menuAnchor = null })
                     if (!msg.isUser && !msg.partial) MenuRow(Icons.Filled.PlayArrow, "继续", { vm.continueGeneration(msg.messageId); menuFor = null; menuAnchor = null })
                     MenuRow(Icons.Filled.Add, "插入消息", { insertAfter = msg; menuFor = null; menuAnchor = null })
                     MenuRow(Icons.Filled.AccountTree, "创建分支", { vm.forkFrom(msg.messageId); menuFor = null; menuAnchor = null })
                     MenuRow(Icons.Filled.Flag, "设为检查点", { vm.forkAsCheckpoint(msg.messageId); menuFor = null; menuAnchor = null })
-                    MenuRow(
+                    if (msg.agentNotice == null || msg.locked) MenuRow(
                         Icons.Filled.PushPin,
                         if (msg.locked) "取消锁定" else "锁定关键剧情",
                         { vm.toggleLock(msg.messageId); menuFor = null; menuAnchor = null },
                     )
                     if (msg.versionCount > 1) MenuRow(Icons.Filled.History, "版本(${msg.versionCount})", { versionsFor = msg; menuFor = null; menuAnchor = null })
-                    if (!msg.isUser) MenuRow(Icons.Filled.OpenInNew, "在画布中打开", { onOpenCanvas(msg.messageId); menuFor = null; menuAnchor = null })
+                    if (!msg.isUser && msg.content.isNotEmpty()) MenuRow(Icons.Filled.OpenInNew, "在画布中打开", { onOpenCanvas(msg.messageId); menuFor = null; menuAnchor = null })
                     if (!convLocked) MenuRow(Icons.Filled.Delete, "删除", { deleteMsgFor = msg; menuFor = null; menuAnchor = null }, danger = true) // P1-6：锁定会话只读
                 }
             }
@@ -2310,7 +2213,7 @@ private fun Bubble(
                             )
                         }
                     }
-                    if (msg.partial && msg.content.isEmpty() && msg.reasoning.isNullOrEmpty()) { Text(if (regenerating) "正在重新生成中……" else "生成中…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (msg.agentNotice == null && msg.partial && msg.content.isEmpty() && msg.reasoning.isNullOrEmpty()) { Text(if (regenerating) "正在重新生成中……" else "生成中…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     msg.statsLine?.let { Spacer(Modifier.height(4.dp)); Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     // 版本箭头（ChatGPT 式）：多版本 AI 消息快速切换 ‹ n/N ›
                     if (versionSwitch != null && !msg.isUser && msg.versionCount > 1) {
@@ -2343,12 +2246,12 @@ private fun Bubble(
                         }
                     }
                     // 批次1：已落库的中断消息显式标记 + 行内重新生成。
-                    if (msg.partial && msg.id != "streaming" && !msg.isUser) {
+                    if (msg.partial && msg.id != "streaming" && !msg.isUser && !regenerating) {
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("生成已中断", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            Text(msg.agentNotice ?: "生成已中断", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                             if (onRegenerate != null) {
                                 TextButton(onClick = onRegenerate) { Text("重新生成", style = MaterialTheme.typography.labelSmall) }
                             }

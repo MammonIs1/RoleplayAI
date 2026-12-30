@@ -4,6 +4,7 @@ import ai.roleplay.domain.generation.StreamSupervisor
 import ai.roleplay.domain.provider.ChatMessage
 import ai.roleplay.domain.provider.ChatRequest
 import ai.roleplay.domain.provider.ModelProvider
+import ai.roleplay.domain.provider.StreamControl
 import ai.roleplay.domain.provider.StreamResult
 import ai.roleplay.domain.runtime.ModelEvent
 import ai.roleplay.domain.runtime.ModelEventAdapter
@@ -14,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -72,6 +74,7 @@ class AgentLoopOrchestrator(
         provider: ModelProvider,
         maxLoops: Int = 8,
         onDelta: (content: String, reasoning: String) -> Unit = { _, _ -> },
+        onInterrupted: (LoopResult) -> Unit = {},
         onToolEvent: (String?) -> Unit = { _ -> }, // W2 ④：工具轮状态回调（null=结束清理）
     ): LoopResult {
         val run = runUseCase.startRun(
@@ -84,6 +87,8 @@ class AgentLoopOrchestrator(
         var toolCallCount = 0
         var finalContent = ""
         var finalReasoning = ""
+        // 仅当前尚未成为工具轮的模型输出可作中断草稿。不能取节流过的 UI 快照。
+        var draft: (() -> String)? = null
         var currentStepId: String? = null // Provider 失败时在途步骤定格 failed（审计一致）
         // W2 硬化：usage 跨模型调用累计（null 安全）
         var sumPrompt: Int? = null
@@ -105,15 +110,14 @@ class AgentLoopOrchestrator(
                 // ---- 模型调用步骤 ----
                 val step = runUseCase.beginStep(run.id, "model_call", snapshotJson(messages))
                 currentStepId = step.id
-                var supContent = ""
-                var supReasoning = ""
+                val control = StreamControl(currentCoroutineContext().job)
                 val toolCalls = mutableListOf<ToolCallRequest>()
-                val sup = StreamSupervisor(onFlush = { c, r ->
-                    supContent = c; supReasoning = r; onDelta(c, r)
-                })
+                val sup = StreamSupervisor(onFlush = onDelta)
+                draft = { if (control.sawTool) "" else sup.snapshot().first }
                 var lastTick = 0L
                 val result: StreamResult = ModelEventAdapter.streamAsEvents(
-                    provider, request.copy(messages = messages.toList(), tools = toolRegistry?.definitions() ?: request.tools)
+                    provider, request.copy(messages = messages.toList(), tools = toolRegistry?.definitions() ?: request.tools),
+                    control,
                 ) { e ->
                     when (e) {
                         is ModelEvent.Delta -> {
@@ -127,16 +131,19 @@ class AgentLoopOrchestrator(
                         else -> {}
                     }
                 }
-                currentCoroutineContext().ensureActive()
                 val (drainedC, drainedR) = sup.drain()
                 // result 权威（Provider 全文），supervisor 增量兜底（流中断场景）
                 val content = result.content.ifEmpty { drainedC }
                 val reasoning = result.reasoning.ifEmpty { drainedR }
+                draft = if (control.sawTool) null else ({ content })
+                currentCoroutineContext().ensureActive()
+                check(!control.sawTool || toolCalls.isNotEmpty()) { "工具调用未完整返回" }
                 finalContent = content
                 finalReasoning = reasoning
                 runUseCase.finishStep(step.id, RunStatus.SUCCESS, outputJson = JSONObject().put("chars", content.length).toString())
                 currentStepId = null
 
+                currentCoroutineContext().ensureActive()
                 if (toolCalls.isEmpty()) {
                     runUseCase.transition(run.id, RunStatus.SUCCESS)
                     return LoopResult(run.id, RunStatus.SUCCESS, content, reasoning, loops, toolCallCount, usage = builtUsage())
@@ -211,6 +218,9 @@ class AgentLoopOrchestrator(
             runCatching { currentStepId?.let { runUseCase.finishStep(it, status, error = err) } }
             runCatching { runUseCase.transition(run.id, status, error = err) }
             onToolEvent(null)
+            if (cancelled) {
+                onInterrupted(LoopResult(run.id, status, draft?.invoke().orEmpty(), "", loops, toolCallCount, usage = builtUsage()))
+            }
             if (e is CancellationException) throw e
             currentCoroutineContext().ensureActive()
             return LoopResult(run.id, status, finalContent, finalReasoning, loops, toolCallCount, e.message, usage = builtUsage())

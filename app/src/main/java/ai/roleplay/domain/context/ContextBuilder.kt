@@ -1,6 +1,7 @@
 package ai.roleplay.domain.context
 
 import ai.roleplay.core.model.SpeakerType
+import ai.roleplay.domain.agent.isAgentDraft
 import ai.roleplay.domain.provider.ChatMessage
 import ai.roleplay.domain.repo.MessageStore
 
@@ -18,7 +19,9 @@ class ContextBuilder(private val store: MessageStore) {
     fun effectiveHistory(conversationId: String): List<ai.roleplay.domain.repo.BranchMessageRow> {
         val conv = store.getConversation(conversationId) ?: error("conversation not found: $conversationId")
         val branchId = conv.activeBranchId ?: error("conversation has no active branch: $conversationId")
-        return store.branchMessages(branchId).filter { !it.deleted }.sortedBy { it.position }
+        return store.branchMessagesWithContent(branchId).filterNot { it.isAgentDraft() }.map {
+            ai.roleplay.domain.repo.BranchMessageRow(it.position, it.messageId, it.versionId, locked = it.locked)
+        }.sortedBy { it.position }
     }
 
     /**
@@ -38,6 +41,8 @@ class ContextBuilder(private val store: MessageStore) {
         val out = mutableListOf<ChatMessage>()
         for (row in store.branchMessagesWithContent(bid)) {
             if (upToMessageId != null && row.messageId == upToMessageId) break
+            // 预算卡（包括无输出）与中断草稿仅供用户查看，不作为下一个角色的事实。
+            if (row.isAgentDraft()) continue
             val content = row.content ?: continue // 防御：孤儿行（版本/消息缺失）跳过，不再直接 error
             val speakerType = row.speakerType?.let { runCatching { SpeakerType.valueOf(it) }.getOrNull() } ?: SpeakerType.USER
             out += ChatMessage(

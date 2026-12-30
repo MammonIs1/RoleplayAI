@@ -14,7 +14,11 @@ object ErrorClassifier {
     const val SERVER = "服务端"
     const val PARSE = "解析"
     const val CANCEL = "取消"
+    // 与仅凭错误文本猜测的 CANCEL 不同，此值只在运行明确停止时使用。
+    const val STOPPED = "已停止"
     const val OTHER = "其他"
+
+    fun isFailure(category: String?): Boolean = category != null && category != STOPPED
 
     fun classify(message: String?, exceptionClass: String? = null): String {
         val m = (message ?: "") + " " + (exceptionClass ?: "")
