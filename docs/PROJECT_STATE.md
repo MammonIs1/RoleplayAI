@@ -1,7 +1,11 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-29 19:44（新主代理接管轮：N-4-2 入档 6d85190+556 测基线；新目标 goal-b00c2944 Round 1）
+> 最后更新：2026-12-31 00:43:57 +0800（执行时 `date`）；新恢复入口为 LEAD_RULES → LEAD_STATE → 本文 → MASTER_TASKS。
+>
+> **专家 #1 恢复批｜23ca612，已推 main**。隔离导出 88e4564，无构建缓存重跑 61 套 609 测与 debug APK 成功；原工作树实编译发现 MAX_MESSAGE_SCOPES 未定义、private 方法不可访问。保留在途工作修复，**63 套 621 测（+12，0 失败、错误、跳过）与 assembleDebug 成功**。候选包 `roleplayai-debug-20261231-004252.apk`（MD5 `645b4c810359c2fe688496104f76cc22`），lead 已出卡；未安装，不能等同设备验收。
+>
+> AR-20 饼/环无效数据保留原文；AR-21 折叠与 VM 作用域各限 2000，编辑保护、跨分支核对及软删撤销；AR-16/22 分段起始行、版本及段内代码偏移替代内容哈希；AR-29③ 重生成无旧 scope/回填器。**修订旧判断**：AR-15 仅部分成立（超限提示未显示原文、容器预算重置、分段预扫），AR-26 嵌套作用域和 AR-31 表单真实性未验收。下一步先收口这些用户可见风险，同步复核 W2 绑定路径；设备线 AR-27d 等需用户安装确认。详见 MASTER_TASKS §3.10–3.11 与 specs/03、06 §8。
 >
 > **🔄 AR-15 渲染负载预算轮（2026-12-30 09:53-10:05，goal-b00c2944 Round 12 续）**：AR-15 落地（**0642134，609 测全绿**）——RenderBudgets 可配置保守预算（源 64KiB/节点 1000/深度 32/#each 单层 100/累积 1000）+EachBudget 累积线程化（覆盖嵌套乘积）+ComponentTreeBuilder 节点/深度测量+NativeJsxBlock/renderParts 预算检查——全部诚实降级（超限=保留原文+提示，绝不静默截断）。候选包 roleplayai-debug-20261230-100412.apk（md5 b1fa7d32…40）。**设备仍装旧包（23:34）——装机验证待用户**。下一步=AR-20 饼图负值/AR-21 缓存卫生/AR-22 段漂移（P2 边角）。
 >
@@ -93,15 +97,14 @@
 
 ## 当前阶段
 
-**新总指令协作模式（2026-12-29 起）**：主代理（实际研发）+ Astra 专家子代理（星驰 gpt-6.1-sol，严格串行，独立审视/校准/指导）+ 普通只读子代理（ModelScope/NIM；视觉任务禁 NIM）。任务唯一源=MASTER_TASKS §3.8 统一任务总账+§3.10 缺陷台账（AR 系列）。**Astra 指导路线图（02 报告④）**：①P0 可靠性批（进行中：AR-18/2/3/4 加固已落）②P1 生命周期/诚实终态批（AR-9/10/13）③P1 身份批（N-5A→AR-6 run 上下文→最小提交回路）④P2 通用价值批（RunCoordinator/场景默认→普通会话 Agent 入口→成果保存）⑤独立设备线（待用户装机 204953 候选包；不等装机做离线预算/胶水测试）。旧 16 代理团队/room/eyhgq 已废止（历史存档保留）。
+**宪章 06（2026-12-31）**：Pirten GPT-6.3 Astra 专家负责技术、决策和验收；lead 协调、建代理、维护接力与 Git。旧主代理研发制、room 和 16 代理体系仅供历史追溯；旧报告 01/02 属 GPT-6.1 Sol，03 属 GPT-6.3 Astra。任务唯一源为 MASTER_TASKS §3.8、§3.10、§3.11；验证与后续计划见本文顶部，不继承历史阶段的完成宣称。
 
 ## 构建/测试基线
 
-- **556 单测全绿**（548 @a951e32 + N-4-2 ×8：MessageScopeTest×3+ComponentRegistryTest×1+ExpressionTest×4；2026-12-29 17:23 测试+19:42 构建复核）；构建 `./gradlew :app:testDebugUnitTest :app:assembleDebug`
-- 最新 APK：/sdcard/Download/DSH-Go/roleplayai-debug-20261229-194406.apk（含 N-4-2 六控件；装机可全验+v13→v14 升级冒烟+控件渲染目检）
+- 测数、候选包和 Git 快照只维护在本文顶部。验证命令 `./gradlew :app:testDebugUnitTest :app:assembleDebug`，实际计数以当次 XML 为准。
 - Room schema **v14**（citations+bindings 双表纯增量，14.json KSP 验证；specs/04 设计文档；v13=agent_runs/run_steps）；环境见 docs/ENVIRONMENT.md §7；真机 iQOO 15 Ultra / Android 17（API 37）（screencap/input 免授权，装机需用户确认）
 
-## W0 台账现状（详见 MASTER_TASKS §3.8-A）
+## W0 历史收口记录（不替代 MASTER_TASKS §3.8-A 与后续 AR 复核）
 
 ✅ **W0 台账全部完成并验证（14 项+05b 拆分项）**：01 分支竞态 / 02 PostTurn / 03 **Agent 记忆隔离（2026-12-28 07:22：接线死配置+ownerOnly 实现+隔离测试×3；写侧归属=W2 前置）** / 04 预算 / 05b 产生侧减敏 / 06 日志 / 07 SSRF / 08 超时+取消桥接 / 09 REPLACE 审计 / 10 生命周期单测×8 / 11 parallel 诚实化 / 12 取消单测×4 / 13 UriGuard 安全门 / 14 单一状态源
 （纠正：上轮「14/14」计数有误——当时 03 未开始，实为 13 项；本轮 03 闭环后方为全清）

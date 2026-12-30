@@ -1,5 +1,9 @@
 # 会话交接说明（新会话接手用）
 
+> **当前恢复入口（2026-12-31，宪章 06）**：先读 `LEAD_RULES.md`、`LEAD_STATE.md`、`PROJECT_STATE.md` 顶部和 `MASTER_TASKS.md` §3.8、§3.10、§3.11。专家交接时另读 `EXPERT_HANDOFF.md`（如已生成）。主会话负责协调，专家负责研发和验收。当前基线与候选包只以 `PROJECT_STATE.md` 最新实测及 Git 为准。
+>
+> **以下均为历史记录**：旧团队、旧进度、旧设备快照和 APK 不能直接沿用；保留供追溯。未取得装机确认不得自行安装。
+
 > ## ⚡ 恢复信息（2026-12-29 07:14，N-2a 交付轮）
 > **⏱ 时间戳纪律**：版本/时间标注一律取执行时 `date`/文件 mtime，严禁编造（06:53 用户发现造假已纠正，规则详见 PROJECT_STATE「时间戳纪律」）。
 > **Git**：github.com/MammonIs1/RoleplayAI（main，**sha256 格式勿改**，凭据 ~/.git-credentials 仓库外）；自主推送生效中。HEAD 含：362057c（W2 搜索 + N-0 + N-1a + N-1b 原生渲染）+ a978cc8（N-1b 入档）+ **N-2a 图表行式协议层（ChartRowParser）**。

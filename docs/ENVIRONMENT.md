@@ -1,6 +1,7 @@
 # RoleplayAI 构建环境说明
 
 > 2026-12-28。任何机器复现构建/测试所需的全部环境信息。源码包：roleplayai-source-20261227.zip（含 gradle wrapper jar）。
+> 2026-12-31 校正：文中 143 测、设备和依赖列表属原环境快照，当前测数和候选包见 PROJECT_STATE 顶部，设备状态每次重新核实。Room 当前为 v14（AppDatabase 的 version 和导出 schema）。
 
 ## 1. 验证环境（原构建机，全部构建/143 单测在此验证通过）
 
@@ -79,7 +80,7 @@ android.aapt2FromMavenOverride=/usr/lib/android-sdk/build-tools/debian/aapt2
 3. **JVM 单测的 org.json**：android.jar 的 org.json 是 stub（会抛异常）——测试侧已加 `testImplementation("org.json:json:20240303")`，勿删。
 4. **androidTest 必须打包 kotlin-stdlib**：否则测试 APK 启动即 NoClassDefFoundError: kotlin/Unit（依赖里已声明，注释在案）。
 5. **Kotlin 编译用 in-process 策略**：proot/低内存环境 gradle daemon 的 Kotlin daemon 易挂，in-process 更稳。
-6. **Room schema**：`app/schemas/` 有导出历史；改实体必须走迁移链（当前 v12），禁止动版本。
+6. **Room schema**：`app/schemas/` 有导出历史；改实体必须走无损迁移链，禁止仅改版本号或破坏性迁移。
 ## 7. 真机环境（2026-12-28 adb 实证核验）
 
 | 项 | 值 | 核验方式 |
