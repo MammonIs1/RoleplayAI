@@ -3,6 +3,8 @@
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
 > 最后更新：2026-12-29 19:44（新主代理接管轮：N-4-2 入档 6d85190+556 测基线；新目标 goal-b00c2944 Round 1）
 >
+> **🔄 AR-30 块指令死代码修复轮（2026-12-30 09:28-09:53，goal-b00c2944 Round 11 续）**：**AR-30（P0）块指令生产死代码**（AR-11b 调查中发现，GPT-6.3 Astra P1-C 线索）——ComponentTreeBuilder 的 Expr raw 不含花括号但 directiveKind 要求 startsWith("{") → **N-4-1c {#if}/{#each} 真实管线从未生效**（单测带花括号合成 raw 故通过=测数当验收；设备验证阻塞使缺口未暴露）。修复=directiveKind 双形态兼容（**9b0d7be，604 测全绿**）+AR-11b 容器指令接入（renderChildrenWithDirectives 五处）。**行为变更**：块指令首次真实生效，真机验证列设备清单。**设备已上线**（V2546A/API 37）——设备验证线解锁可能（装机需用户确认）。候选包 roleplayai-debug-20261230-095246.apk（md5 f1ac865b…9ca68e9）。
+>
 > **🔄 AR-29 渲染边角轮（2026-12-30 09:12-09:28，goal-b00c2944 Round 11 续）**：AR-29①②修复（**49c0064，602 测全绿**）——①bodyHasStructured 补 jsxBlockStarts（含 JSX 长章节不吞 SECTION，JSX 保留原生渲染）②jsxBlockBalance 栈式标签匹配（错闭→incomplete→控件禁用）；③重生成 scope 分析后登记不投机修（流式门控+版本隔离已缓解，残余归 AR-21/N-5B）。候选包 roleplayai-debug-20261230-092732.apk（md5 a2326c2b…4a2）。**设备仍离线——设备线持续阻塞**。下一步=AR-11b 递归块指令（容器内 {#if}/{#each}）或 AR-15 渲染负载预算。
 >
 > **🔄 AR-28 审计闭环轮（2026-12-30 08:53-09:12，goal-b00c2944 Round 11 续）**：tool_runs 线程安全化+会话归属（**104b9ba，600 测全绿**）——根因=ToolRunRecorder 同步 DAO+runCatching 在主线程被吞（与 AR-2 同族静默缺口）；修复=全 suspend+内部 IO（类型级线程安全）+cancelled NonCancellable+对话框补 conversationId。**设备仍离线——设备线（AR-27d 等）持续阻塞待用户装机**。候选包 roleplayai-debug-20261230-091114.apk（md5 41dfab14…e3e）。**下一步=AR-29 渲染边角**（SECTION 60 行 JSX 降级/form complete 误判/重生成 scope 复用）或设备线解锁。
