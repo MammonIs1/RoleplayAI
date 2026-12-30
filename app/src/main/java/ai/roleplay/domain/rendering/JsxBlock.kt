@@ -46,7 +46,7 @@ internal class JsxMessageBudget {
                 maxNodes = minOf(nodes, RenderBudgets.maxNodes), depthLimit = RenderBudgets.maxDepth,
             )
             nodes -= tree.nodeCount
-            val roots = BlockDirective.process(tree.roots)
+            val roots = BlockDirective.process(tree.roots, strict = true)
             val children = mutableMapOf<Int, List<RenderPart>>()
             checkStructure(roots, 0, children)
             JsxBlock.Parsed(scan.length, scan.complete, structureHash(scan.tokens), roots, children)
@@ -68,7 +68,7 @@ internal class JsxMessageBudget {
                     val node = (child as? ContentNode.Component)?.node ?: continue
                     checkNext()
                     if (node.children.isNotEmpty()) {
-                        val nested = BlockDirective.process(node.children)
+                        val nested = BlockDirective.process(node.children, strict = true)
                         children[node.start] = nested
                         checkStructure(nested, depth + 1, children)
                     }

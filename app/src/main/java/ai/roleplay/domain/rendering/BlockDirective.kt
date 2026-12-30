@@ -8,13 +8,12 @@ package ai.roleplay.domain.rendering
  *   （{#if}/{:else if}/{:else}/{/if}、{#each … as item, i}…{/each}），栈配对成
  *   [RenderPart] 结构——位置天然正确（指令与闭合符之间的全部节点归入块内，
  *   闭合时整块入父级，无需占位回填）；
- * - **解析**（[BlockDirective.resolveIf]/[resolveEach]，每组合成级）：条件选择/循环迭代
- *   需作用域——渲染器结合 scope 解析（MessageScope 接入后 Compose state 天然驱动重求值，9.12 #4）。
+ * - **解析**（[BlockDirective.resolveIf]/[resolveEach]）：同一个作用域快照内规划条件与迭代。
  *
  * 统一降级纪律（N-0/N-18 范式，不静默隐藏不虚构）：
  * - 指令未闭合（流式途中）/条件或 items 解析失败/求值 Err/[RenderPart.Degraded]：
- *   指令源文字面呈现 + 子内容按普通渲染（块未生效但内容可见）；
- * - 孤立指令（:else 无配对 {#if 等）→ 字面 Text 节点；
+ *   静态树保留指令与子内容。实际命中的未决指令使所在组件块只读，避免激活未选分支；
+ * - 孤立指令（:else 无配对 {#if 等）→ 字面 Text 节点；生产准入要求严格配对；
  * - 闭合后重扫自动升级（与 JSX 块同一 N-5 门控范式）。
  */
 sealed class RenderPart {
@@ -100,8 +99,8 @@ object BlockDirective {
         val items = rest.substring(0, m.range.first).trim()
         val names = rest.substring(m.range.last + 1).trim()
         if (items.isEmpty()) return null
-        val nameParts = names.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-        if (nameParts.isEmpty() || nameParts.size > 2) return null
+        val nameParts = names.split(',', limit = 3).map { it.trim() }
+        if (nameParts.size > 2 || nameParts.first() == nameParts.getOrNull(1)) return null
         val ident = Regex("""^[A-Za-z_$][A-Za-z0-9_$]*$""")
         if (!nameParts.all { ident.matches(it) }) return null
         return Triple(items, nameParts[0], nameParts.getOrNull(1))
@@ -129,7 +128,7 @@ object BlockDirective {
     /**
      * 静态配对主入口：ContentNode 根列表 → RenderPart 结构列表（纯函数，结构确定性）。
      */
-    fun process(roots: List<ContentNode>): List<RenderPart> {
+    fun process(roots: List<ContentNode>, strict: Boolean = false): List<RenderPart> {
         val rootOut = mutableListOf<RenderPart>()
         val rootBuf = mutableListOf<ContentNode>()
         val stack = ArrayDeque<Frame>()
@@ -157,11 +156,24 @@ object BlockDirective {
             }
         }
 
-        fun orphanLit(node: ContentNode.Expr): ContentNode.Text =
-            ContentNode.Text(node.raw, node.start, node.end)
+        fun orphanLit(node: ContentNode.Expr): ContentNode.Text {
+            // 遗失开端会让循环体被当作可编辑的普通兄弟；不能用这种树驱动交互。
+            if (strict) throw JsxLimit("条件或循环指令格式错误，无法确认显示范围")
+            return ContentNode.Text(node.raw, node.start, node.end)
+        }
 
         for (node in roots) {
             val kind = if (node is ContentNode.Expr) directiveKind(node.raw) else null
+            if (strict && node is ContentNode.Expr && kind != null) {
+                // 前缀匹配仅供识别疑似指令，不能把 :elsewhere 或 /iffy 当合法边界。
+                val body = node.raw.trim().removeSurrounding("{", "}").trim()
+                val suffix = body.removePrefix(kind)
+                val valid = when (kind) {
+                    ":else", "/if", "/each" -> suffix.isEmpty()
+                    else -> suffix.isEmpty() || suffix.first().isWhitespace() || suffix.first() == '('
+                }
+                if (!valid) throw JsxLimit("条件或循环指令名称无效")
+            }
             when (kind) {
                 null -> curBuf() += node
 
@@ -178,6 +190,9 @@ object BlockDirective {
                     val f = stack.lastOrNull()
                     if (f != null && f is Frame.If) {
                         flush() // 当前分支收尾
+                        if (strict && f.branches.last().condRaw == null) {
+                            throw JsxLimit("条件指令的 else 必须是最后一支")
+                        }
                         val raw = (node as ContentNode.Expr).raw
                         val condRaw = if (kind == ":else if") extractDirectiveArg(raw, ":else if") else null
                         f.branches += IfBranchAcc(condRaw)
@@ -256,9 +271,14 @@ object BlockDirective {
         data class Degrade(val reason: String) : IfResolution() // 条件解析/求值失败 → 降级
     }
 
-    fun resolveIf(branches: List<RenderPart.Branch>, scope: ExprEvalScope): IfResolution {
+    fun resolveIf(
+        branches: List<RenderPart.Branch>,
+        scope: ExprEvalScope,
+        visit: () -> Unit = {},
+    ): IfResolution {
         var elseIndex = -1
         for ((i, b) in branches.withIndex()) {
+            visit()
             if (b.condRaw == null) { elseIndex = i; continue } // :else 分支
             val cond = b.cond
             if (cond == null) return IfResolution.Degrade("条件解析失败：${b.condRaw}")
@@ -273,18 +293,30 @@ object BlockDirective {
     sealed class EachResolution {
         data class Items(val items: List<Any?>) : EachResolution()
         data class Degrade(val reason: String) : EachResolution()
+        data class Limit(val reason: String) : EachResolution()
     }
 
-    fun resolveEach(itemsExpr: ExprNode, scope: ExprEvalScope): EachResolution =
-        when (val outcome = evaluateExpression(itemsExpr, scope)) {
+    fun resolveEach(
+        itemsExpr: ExprNode,
+        scope: ExprEvalScope,
+        budget: EachBudget = EachBudget(RenderBudgets.maxEachTotal),
+    ): EachResolution {
+        // 先读长度，再整批预留；拒绝的集合连第一个元素也不取。不要先 toList/遍历。
+        fun take(size: Int, get: (Int) -> Any?): EachResolution = when {
+            size > RenderBudgets.maxEachItems -> EachResolution.Limit("单次循环超过 ${RenderBudgets.maxEachItems} 项")
+            !budget.tryConsume(size) -> EachResolution.Limit("本条消息循环累计超过 ${budget.maxTotal} 项")
+            else -> EachResolution.Items(List(size, get))
+        }
+        return when (val outcome = evaluateExpression(itemsExpr, scope)) {
             is EvalOutcome.Err -> EachResolution.Degrade(outcome.reason)
             is EvalOutcome.Ok -> when (val v = outcome.value) {
-                is org.json.JSONArray -> EachResolution.Items((0 until v.length()).map { v.opt(it) })
-                is List<*> -> EachResolution.Items(v.toList())
+                is org.json.JSONArray -> take(v.length(), v::opt)
+                is List<*> -> take(v.size, v::get)
                 null -> EachResolution.Degrade("items 为 null（无数据）")
                 else -> EachResolution.Degrade("items 非数组（${v.javaClass.simpleName}）")
             }
         }
+    }
 
     /** truthy 语义复用求值器纪律（falsy=false/0/""/null）。 */
     private fun truthyOf(v: Any?): Boolean = when (v) {

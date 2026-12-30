@@ -31,6 +31,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -45,7 +47,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ai.roleplay.domain.rendering.EmptyExprScope
 import ai.roleplay.domain.rendering.JsxBlock
+import ai.roleplay.domain.rendering.JsxPlan
+import ai.roleplay.domain.rendering.expandJsx
 import ai.roleplay.ui.theme.RSpacing
 
 /** AR-21：只存偏离默认值的折叠选择。显式记录写入顺序，不依赖快照 Map 的迭代顺序。 */
@@ -90,6 +95,29 @@ internal class MarkdownRun(private val segments: List<FoldParser.Segment>) {
     }
 }
 
+/** 所有块先声明静态别名，随后在同一个快照中展开；不能仅按可变作用域的对象身份记忆结果。 */
+internal fun componentPlans(
+    segments: List<FoldParser.Segment>,
+    scope: MessageScope?,
+): State<Map<JsxBlock.Parsed, JsxPlan>> {
+    val blocks = segments.mapNotNull { seg ->
+        val block = seg.jsx as? JsxBlock.Parsed ?: return@mapNotNull null
+        if (scope != null) registerControlAliases(seg.rawText, seg.blockSeed, scope, block)
+        block
+    }
+    return derivedStateOf { expandJsx(blocks, scope ?: EmptyExprScope) }
+}
+
+/** 一次输入可能使同消息另一块抢先耗尽额度。重组前旧按钮的回调也不能把已降级表单写入草稿。 */
+internal fun guardDraft(
+    plans: State<Map<JsxBlock.Parsed, JsxPlan>>,
+    block: JsxBlock.Parsed,
+    displayed: JsxPlan.Ready,
+    submit: (Map<String, Any?>) -> Unit,
+): (Map<String, Any?>) -> Unit = { values ->
+    if (block.complete && plans.value[block] === displayed) submit(values)
+}
+
 /**
  * T-FOLDSYS F1：可折叠消息渲染。
  *
@@ -109,6 +137,7 @@ fun FoldableMarkdown(
     onFormSubmit: ((Map<String, Any?>) -> Unit)? = null, // 表单批：提交处理器（null=submit 按钮禁用态）
 ) {
     val segments = remember(content, seed) { FoldParser.parse(content, seed) }
+    val plans = remember(segments, messageScope) { componentPlans(segments, messageScope) }
     // 用户显式展开/折叠覆盖（null=跟随自动规则）
     // blockSeed 已含消息和版本，独立区分自动折叠卡与卡内代码块。
     fun foldKey(seg: FoldParser.Segment) = "fold:${seg.blockSeed}"
@@ -177,17 +206,23 @@ fun FoldableMarkdown(
                     key(seg.blockSeed, seg.rawText) { ComponentSource(seg.rawText, jsx.reason) }
                     return@forEach
                 }
+                val plan = plans.value.getValue(jsx as JsxBlock.Parsed)
+                if (plan is JsxPlan.Literal) {
+                    key(seg.blockSeed, seg.rawText) { ComponentSource(seg.rawText, plan.reason) }
+                    return@forEach
+                }
                 if (messageScope == null && onFormSubmit != null) {
                     Text("交互缓存已满。为保留已填写的内容，本块暂为只读。", style = MaterialTheme.typography.bodySmall)
                 }
                 NativeJsxBlock(
                     seg.rawText,
-                    jsx as JsxBlock.Parsed,
+                    plan as JsxPlan.Ready,
+                    jsx.complete,
                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     citationLookup = citationLookup,
                     messageScope = messageScope,
                     blockSeed = seg.blockSeed, // N-5A-1：结构派生块身份（流式追加稳定，specs/06 §3.1）
-                    onFormSubmit = onFormSubmit, // 表单批：提交处理器透传
+                    onFormSubmit = onFormSubmit?.let { guardDraft(plans, jsx, plan, it) },
                 )
                 return@forEach
             }

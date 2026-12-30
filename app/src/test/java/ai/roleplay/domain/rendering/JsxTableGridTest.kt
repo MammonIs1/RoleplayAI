@@ -126,12 +126,12 @@ class JsxTableGridTest {
         org.junit.Assert.assertNull(parseIntAttr(null))
     }
 
-    // ---- ComponentNode 提取（经真实扫描+建树管线） ----
+    // ---- 从真实扫描、建树、配对与展开计划提取 ----
 
     private fun extract(src: String): List<JsxRowSpec> {
-        val tree = ComponentTreeBuilder.build(src, JsxScanner.scan(src, ComponentRegistry.classifier()))
-        val table = tree.roots.mapNotNull { it as? ContentNode.Component }
-            .single { it.node.tag == "table" }.node
+        val block = JsxMessageBudget().take(src, 0, src.substringBefore('\n').length) as JsxBlock.Parsed
+        val plan = expandJsx(listOf(block)).getValue(block) as JsxPlan.Ready
+        val table = plan.roots.filterIsInstance<ExpandedNode.Element>().single { it.tag == "table" }
         return extractTableSpec(table)
     }
 

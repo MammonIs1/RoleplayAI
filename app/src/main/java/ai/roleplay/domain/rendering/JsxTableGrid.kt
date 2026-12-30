@@ -12,17 +12,17 @@ package ai.roleplay.domain.rendering
  * 后续行对应列留空占位（对齐保持，垂直合并的视觉无缝渲染待 foundation-table 或自研合并绘制）。
  */
 
-/** 从 ComponentNode 提取的单元格规格（提取逻辑纯函数，见 [extractTableSpec]）。 */
-data class JsxCellSpec(
+/** 从实际展开计划提取，保留每个单元格自己的项、分支与内容，不回查同起点的模板。 */
+internal data class JsxCellSpec(
     val header: Boolean,
     val colSpan: Int,
     val rowSpan: Int,
     val align: String?,
     /** 来源单元格节点（渲染侧取内容用；网格模型忽略——纯数据测试不构造）。 */
-    val node: ComponentNode? = null,
+    val node: ExpandedNode.Element? = null,
 )
 
-data class JsxRowSpec(val cells: List<JsxCellSpec>)
+internal data class JsxRowSpec(val cells: List<JsxCellSpec>)
 
 /** 放置结果：cellIndex = 该行 cells 列表中的原始下标（渲染侧据此取回内容）。 */
 data class PlacedJsxCell(
@@ -49,7 +49,7 @@ object JsxTableGridModel {
     /** 单格跨度钳制（规范未定义上限；防恶意超大 span 撑爆布局）。 */
     const val MAX_SPAN = 16
 
-    fun build(rows: List<JsxRowSpec>): JsxGrid {
+    internal fun build(rows: List<JsxRowSpec>): JsxGrid {
         val occupied = mutableSetOf<Pair<Int, Int>>()
         val placed = mutableListOf<PlacedJsxCell>()
         var maxCol = 0
@@ -93,26 +93,25 @@ fun parseIntAttr(v: JsxAttrValue?): Int? = when (v) {
  * 从 table 组件节点提取行规格（递归 table-section，继承 header 标记；顶层 table-row 亦收）。
  * 非 table-cell 子节点忽略；缺失 colSpan/rowSpan 默认 1；header 继承自 section/行/cell 任一为 true。
  */
-fun extractTableSpec(table: ComponentNode): List<JsxRowSpec> {
+internal fun extractTableSpec(table: ExpandedNode.Element): List<JsxRowSpec> {
     val rows = mutableListOf<JsxRowSpec>()
 
-    fun walk(node: ContentNode, inheritedHeader: Boolean) {
-        val c = node as? ContentNode.Component ?: return
-        val spec = c.node
+    fun walk(node: ExpandedNode, inheritedHeader: Boolean) {
+        val spec = node as? ExpandedNode.Element ?: return
         when (spec.tag) {
             "table-section" ->
                 spec.children.forEach { walk(it, inheritedHeader || isTrueAttr(spec.attrs["header"])) }
             "table-row" -> {
                 val rowHeader = inheritedHeader || isTrueAttr(spec.attrs["header"])
-                val cells = spec.children.mapNotNull { it as? ContentNode.Component }
-                    .filter { it.node.tag == "table-cell" }
+                val cells = spec.children.filterIsInstance<ExpandedNode.Element>()
+                    .filter { it.tag == "table-cell" }
                     .map { cellNode ->
                         JsxCellSpec(
-                            header = rowHeader || isTrueAttr(cellNode.node.attrs["header"]),
-                            colSpan = parseIntAttr(cellNode.node.attrs["colSpan"]) ?: 1,
-                            rowSpan = parseIntAttr(cellNode.node.attrs["rowSpan"]) ?: 1,
-                            align = (cellNode.node.attrs["align"] as? JsxAttrValue.Static)?.text?.trim()?.lowercase(),
-                            node = cellNode.node,
+                            header = rowHeader || isTrueAttr(cellNode.attrs["header"]),
+                            colSpan = parseIntAttr(cellNode.attrs["colSpan"]) ?: 1,
+                            rowSpan = parseIntAttr(cellNode.attrs["rowSpan"]) ?: 1,
+                            align = (cellNode.attrs["align"] as? JsxAttrValue.Static)?.text?.trim()?.lowercase(),
+                            node = cellNode,
                         )
                     }
                 rows += JsxRowSpec(cells)

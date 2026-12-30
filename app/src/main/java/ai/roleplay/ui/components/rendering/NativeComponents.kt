@@ -74,34 +74,28 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URL
 import java.util.Base64
-import ai.roleplay.domain.rendering.BlockDirective
-import ai.roleplay.domain.rendering.EachBudget
-import ai.roleplay.domain.rendering.ChildScope
 import ai.roleplay.domain.rendering.ComponentNode
 import ai.roleplay.domain.rendering.ContentNode
-import ai.roleplay.domain.rendering.EmptyExprScope
-import ai.roleplay.domain.rendering.EvalOutcome
-import ai.roleplay.domain.rendering.ExprEvalScope
+import ai.roleplay.domain.rendering.ExpandedNode
+import ai.roleplay.domain.rendering.ExpandedNode.Element
 import ai.roleplay.domain.rendering.JsxAttrValue
-import ai.roleplay.domain.rendering.RenderBudgets
 import ai.roleplay.domain.rendering.JsxGrid
 import ai.roleplay.domain.rendering.JsxBlock
+import ai.roleplay.domain.rendering.JsxPlan
 import ai.roleplay.domain.rendering.JsxTableGridModel
 import ai.roleplay.domain.rendering.RenderPart
-import ai.roleplay.domain.rendering.evaluateExpression
 import ai.roleplay.domain.rendering.extractTableSpec
 import ai.roleplay.domain.rendering.fmt
 import ai.roleplay.domain.rendering.isTrueAttr
-import ai.roleplay.domain.rendering.parseExpression
 import ai.roleplay.ui.theme.RSpacing
 
 /**
  * N-1b · 原生组件渲染器——specs/01 PART 4/5/6 静态子集（renderableV1 14 件）Compose 原生渲染。
  *
- * 数据链路：FoldParser 中一次分词、建树、静态配对 → [NativeJsxBlock]，超限分支只显示源码。
+ * 数据链路：FoldParser 分词、建树、静态配对 → componentPlans 快照展开 → [NativeJsxBlock]。
  * 降级策略（PART 18，一律保内容）：
  * - 根级 Text → [RichMarkdown]（Markdown 支持）；
- * - 根级 Expr → 等宽 {表达式} 字面（数据绑定求值 = N-4，不伪造结果）；
+ * - 内联表达式结果只作纯文本；失败用等宽字面；
  * - renderableV1 组件 → 原生渲染；
  * - 其他已注册组件 → 子级递归渲染（容器降级，内容保留）；无子级 → 原文等宽字面。
  *
@@ -109,107 +103,25 @@ import ai.roleplay.ui.theme.RSpacing
  * 真机验证列设备清单（Compose 渲染无法 JVM 单测，网格模型/建树已纯函数覆盖）。
  */
 @Composable
-fun NativeJsxBlock(
+internal fun NativeJsxBlock(
     source: String,
-    block: JsxBlock.Parsed,
+    plan: JsxPlan.Ready,
+    complete: Boolean,
     modifier: Modifier = Modifier,
     citationLookup: ((String) -> CitationOutcome)? = null, // N-3b-2+AR-2 残余：引用校验入口（null=本界面未启用校验；三态结果见 CitationOutcome）
-    exprScope: ExprEvalScope? = null, // N-4-1c：表达式求值作用域（null=EmptyExprScope 默认拒绝——{x} 字面量，与现状一致）
     messageScope: MessageScope? = null, // N-4-2：消息作用域状态（控件读写；读侧兼作表达式作用域——null=控件禁用态）
     blockSeed: String = "", // N-5A-1（specs/06 §3.1）：结构派生块身份 seed（控件身份元组的块维度；空=未传，v1 过渡期 controlKey 兼用 source 指纹）
     onFormSubmit: ((Map<String, Any?>) -> Unit)? = null, // 表单批：提交处理器（null=submit 按钮禁用态——诚实；白名单本地动作）
 ) {
-    val scope = exprScope ?: messageScope ?: EmptyExprScope
-    // AR-26：控件 id 别名注册（specs/06 §3.2 修订版；GPT-6.3 Astra④）——渲染前遍历注册（先于子级表达式读取，
-    // 同期组合一致）；幂等；组合期副作用如实登记。#each 内 id 控件=歧义禁用。
-    messageScope?.let { ms -> registerControlAliases(source, blockSeed, ms, block) }
     CompositionLocalProvider(
-        LocalJsxBlock provides block,
         LocalCitationLookup provides citationLookup,
-        LocalExprScope provides scope,
         LocalMessageScope provides messageScope,
         LocalBlockSeed provides blockSeed, // N-5A-2：块身份 seed 下发（控件键结构派生，specs/06 §3.1/3.2）
-        LocalJsxComplete provides block.complete, // N-5A-4：流式门控
+        LocalJsxComplete provides complete, // N-5A-4：流式门控
         LocalFormSubmitHandler provides onFormSubmit, // 表单批：提交处理器下发（form 容器消费）
     ) {
         Column(modifier) {
-            renderParts(source, block.roots, scope)
-        }
-    }
-}
-
-/**
- * N-4-1c · RenderPart 树渲染（每组合成解析）：
- * - Nodes → 常规节点（内联 Expr 经 LocalExprScope 求值：Ok=结果文本 / Err=字面量 {raw}）；
- * - Degraded → 指令源文字面 + 子内容照常（诚实降级，不隐藏）；
- * - IfBlock → resolveIf 选支（Selected=渲染该支 / None=不渲染 / Degrade=指令字面+全部子内容照常）；
- * - EachBlock → resolveEach 迭代（ChildScope 注入 item/index 逐项渲染；Degrade=指令字面+body 一次照常）。
- */
-@Composable
-private fun renderParts(
-    source: String,
-    parts: List<RenderPart>,
-    scope: ExprEvalScope,
-    // AR-15：#each 累积展开预算线程化（嵌套 EachBlock 共享同一实例——覆盖乘积；每组合 pass 新建）
-    eachBudget: EachBudget = EachBudget(RenderBudgets.maxEachTotal),
-) {
-    parts.forEach { part ->
-        when (part) {
-            is RenderPart.Nodes -> part.nodes.forEach { renderContentNode(source, it) }
-            is RenderPart.Degraded -> {
-                Text(
-                    part.rawText,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                readOnlyFallback { renderParts(source, part.children, scope, eachBudget) }
-            }
-            is RenderPart.IfBlock -> when (val r = BlockDirective.resolveIf(part.branches, scope)) {
-                is BlockDirective.IfResolution.Selected -> renderParts(source, part.branches[r.branchIndex].parts, scope, eachBudget)
-                BlockDirective.IfResolution.None -> {} // 无 truthy 且无 else → 不渲染（条件语义正常路径）
-                is BlockDirective.IfResolution.Degrade -> {
-                    Text(
-                        part.rawText,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    readOnlyFallback { renderParts(source, part.branches.flatMap { it.parts }, scope, eachBudget) }
-                }
-            }
-            is RenderPart.EachBlock -> when (val r = BlockDirective.resolveEach(part.itemsExpr, scope)) {
-                is BlockDirective.EachResolution.Items -> {
-                    // AR-15：单层+累积预算（超限=诚实降级提示，不静默截断/不展开巨型列表）
-                    if (r.items.size > RenderBudgets.maxEachItems) {
-                        Text(
-                            "〔#each 展开超预算（${r.items.size} 项 > 单层上限 ${RenderBudgets.maxEachItems}）——未展开〕",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    } else if (!eachBudget.tryConsume(r.items.size)) {
-                        Text(
-                            "〔#each 累积展开超预算（已用 ${eachBudget.used} + ${r.items.size} > 上限 ${eachBudget.maxTotal}）——未展开〕",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    } else r.items.forEachIndexed { i, item ->
-                        // N-5A-3：实例索引穿透——LocalEachInstance 注入（控件键含实例段，同节点多实例独立状态）
-                        CompositionLocalProvider(
-                            LocalExprScope provides ChildScope(scope, part.itemName, item, part.indexName, i),
-                            LocalEachInstance provides i,
-                        ) {
-                            renderParts(source, part.body, ChildScope(scope, part.itemName, item, part.indexName, i), eachBudget)
-                        }
-                    }
-                }
-                is BlockDirective.EachResolution.Degrade -> {
-                    Text(
-                        part.rawText,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    readOnlyFallback { renderParts(source, part.body, scope, eachBudget) }
-                }
-            }
+            plan.roots.forEach { renderContentNode(source, it) }
         }
     }
 }
@@ -222,17 +134,9 @@ private fun renderParts(
 val LocalCitationLookup = compositionLocalOf<((String) -> CitationOutcome)?> { null }
 
 /**
- * N-4-1c · 表达式求值作用域 CompositionLocal——NativeJsxBlock 注入（exprScope ?: EmptyExprScope）；
- * 内联 Expr 渲染与 {#each} 项作用域（ChildScope 逐层 provide）经此取值。
- * 默认 EmptyExprScope=默认拒绝（标识符全未声明 → 字面量降级，行为与 N-4 前一致）。
- * N-4-2 MessageScope 接入后：state 变更 → 重组 → 重求值（9.12 #4 闭环）。
- */
-val LocalExprScope = compositionLocalOf<ExprEvalScope> { EmptyExprScope }
-
-/**
  * N-4-2 · 消息作用域 CompositionLocal——NativeJsxBlock 注入 messageScope（null=无状态容器：
  * 控件渲染禁用态而非假可操作——9.12 #1/#7 诚实纪律）。控件经 [MessageScope.current/set]
- * 读写；表达式读侧同走 LocalExprScope（MessageScope 实现 ExprEvalScope）。
+ * 读写；表达式读取已在计划中完成。
  */
 val LocalMessageScope = compositionLocalOf<MessageScope?> { null }
 
@@ -240,8 +144,7 @@ val LocalMessageScope = compositionLocalOf<MessageScope?> { null }
  *  控件键结构派生优先（流式稳定）；空=未传（v1 过渡，controlKey 兼用 source 指纹）。 */
 val LocalBlockSeed = compositionLocalOf<String> { "" }
 
-/** N-5A-3 · #each 实例索引 CompositionLocal（specs/06 §3.3）——EachBlock 渲染时注入迭代索引；
- *  控件键含实例段（同节点多实例独立状态）；-1=不在 #each 内（无实例段）。 */
+/** 当前仅保留最内层迭代索引。嵌套路径待 AR-26；循环控件一律只读。 */
 val LocalEachInstance = compositionLocalOf<Int> { -1 }
 
 /** N-5A-4 · JSX 块完成标记 CompositionLocal（specs/06 §3.5）——NativeJsxBlock 注入 complete；
@@ -254,21 +157,10 @@ val LocalFormSubmitHandler = compositionLocalOf<((Map<String, Any?>) -> Unit)?> 
 /** 只有验证通过的本地表单才能提供「填入草稿」动作；无动作时必须遮蔽外层表单。 */
 private val LocalFillDraft = compositionLocalOf<(() -> Unit)?> { null }
 
-/** 条件或循环无法求值时，展示的并非一个已确定分支；不可从降级内容提交或写入。 */
-@Composable
-private fun readOnlyFallback(content: @Composable () -> Unit) {
-    CompositionLocalProvider(
-        LocalMessageScope provides null,
-        LocalFormSubmitHandler provides null,
-        LocalFillDraft provides null,
-        content = content,
-    )
-}
-
 /** AR-26 · 别名注册遍历（specs/06 §3.2 修订版；GPT-6.3 Astra④）。
  *  #each 外控件 id → canonicalKey（instance=-1，与控件渲染一致）+初值；
  *  #each 内 id 控件 → 歧义（重复 id 模式——禁用；实例级别名隔离待身份层迭代穿透，如实登记）。
- *  幂等（每组合期执行安全）；组合期副作用如实登记（注册先于 renderParts——同期表达式读取一致）。 */
+ *  由 componentPlans 在整条消息首次展开前注册；跨版本撤销和作用域隔离仍属 AR-26。 */
 internal fun registerControlAliases(
     source: String,
     blockSeed: String,
@@ -307,39 +199,31 @@ internal fun controlKey(source: String, blockSeed: String, eachInstance: Int, c:
     }
 }
 
-private val LocalJsxBlock = compositionLocalOf<JsxBlock.Parsed> { error("缺少组件预检结果") }
-
-/** AR-11b：容器与别名注册共用已校验的配对结果。列表编号、表格、表单等特殊路径另计。 */
 @Composable
-private fun renderChildrenWithDirectives(source: String, parent: ComponentNode) {
-    renderParts(source, LocalJsxBlock.current.partsOf(parent), LocalExprScope.current)
+private fun renderChildren(source: String, parent: Element) {
+    parent.children.forEach { renderContentNode(source, it) }
 }
 
 @Composable
-private fun renderContentNode(source: String, node: ContentNode) {
+private fun renderContentNode(source: String, node: ExpandedNode) {
     when (node) {
-        is ContentNode.Text -> RichMarkdown(node.raw, Modifier.fillMaxWidth())
-        is ContentNode.Expr -> {
-            // N-4-1c：表达式求值（默认拒绝作用域）——Ok=结果文本（纯文本呈现，不注入 Markdown=安全）；
-            // Err/解析失败=字面量 {raw}（现状回退，诚实降级）
-            val scope = LocalExprScope.current
-            val outcome = parseExpression(node.raw)?.let { evaluateExpression(it, scope) }
-            if (outcome is EvalOutcome.Ok) {
-                Text(fmt(outcome.value), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-            } else {
-                Text(
-                    "{${node.raw}}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        is ExpandedNode.Text -> when {
+            node.markdown -> RichMarkdown(node.value, Modifier.fillMaxWidth())
+            node.literal -> Text(
+                node.value,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> Text(node.value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         }
-        is ContentNode.Component -> renderComponent(source, node.node)
+        is Element -> CompositionLocalProvider(LocalEachInstance provides node.eachInstance) {
+            renderComponent(source, node)
+        }
     }
 }
 
 @Composable
-private fun renderComponent(source: String, c: ComponentNode) {
+private fun renderComponent(source: String, c: Element) {
     when (c.tag) {
         "badge" -> renderBadge(c, source)
         "text" -> renderStyledText(c, source, MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurface)
@@ -348,25 +232,25 @@ private fun renderComponent(source: String, c: ComponentNode) {
         "row" -> renderRow(c, source)
         "col" -> renderCol(c, source)
         "card" -> renderCard(c, source)
-        "divider" -> renderDivider(c)
+        "divider" -> renderDivider(c.original)
         "list" -> renderList(c, source)
         "table" -> renderJsxTable(c, source, Modifier.fillMaxWidth())
-        "async-image" -> renderAsyncImage(c)
+        "async-image" -> renderAsyncImage(c.original)
         "async-image-group" -> renderImageGroup(c)
         // PART 9 交互控件（N-4-2 首批六件；AR-8：控件键需 source 指纹 → 透传 source）
         "form" -> renderForm(source, c) // AR-31：仅提供经验证的本地回填动作
         "button" -> renderButton(c)
-        "checkbox" -> renderCheckbox(source, c)
-        "input" -> renderInput(source, c)
-        "textarea" -> renderTextarea(source, c)
-        "segmented-control" -> renderSegmented(source, c)
-        "slider" -> renderSlider(source, c)
+        "checkbox" -> renderCheckbox(source, c.original)
+        "input" -> renderInput(source, c.original)
+        "textarea" -> renderTextarea(source, c.original)
+        "segmented-control" -> renderSegmented(source, c.original, c.options)
+        "slider" -> renderSlider(source, c.original)
         // PART 12 引用组件（N-3c）
-        "link" -> renderJsxLink(c)
-        "cite" -> renderCiteBadge(c)
-        "codecite" -> renderCodeCiteBadge(c)
-        "filecite" -> renderFileCiteCard(c)
-        "filenavlist" -> renderFileNavList(c)
+        "link" -> renderJsxLink(c.original)
+        "cite" -> renderCiteBadge(c.original)
+        "codecite" -> renderCodeCiteBadge(c.original)
+        "filecite" -> renderFileCiteCard(c.original)
+        "filenavlist" -> renderFileNavList(c.fileNames)
         // table-section/table-row/table-cell 由 renderJsxTable 消费，不单独渲染
         "table-section", "table-row", "table-cell" -> Unit
         else -> renderFallbackComponent(c, source)
@@ -376,7 +260,7 @@ private fun renderComponent(source: String, c: ComponentNode) {
 // ---- PART 4 文本组件 ----
 
 @Composable
-private fun renderBadge(c: ComponentNode, source: String) {
+private fun renderBadge(c: Element, source: String) {
     val fg = semanticColor(staticText(c.attrs["color"])) ?: MaterialTheme.colorScheme.primary
     val pill = staticText(c.attrs["pill"])?.lowercase() != "false" // 默认胶囊形；pill="false" 调方角
     Surface(
@@ -384,7 +268,7 @@ private fun renderBadge(c: ComponentNode, source: String) {
         color = fg.copy(alpha = 0.12f),
         border = androidx.compose.foundation.BorderStroke(1.dp, fg.copy(alpha = 0.35f)),
     ) {
-        val content = textContent(c.children, source, LocalExprScope.current)
+        val content = textContent(c.children)
         if (content != null) {
             Text(
                 content,
@@ -404,7 +288,7 @@ private fun renderBadge(c: ComponentNode, source: String) {
 
 @Composable
 private fun renderStyledText(
-    c: ComponentNode,
+    c: Element,
     source: String,
     baseStyle: androidx.compose.ui.text.TextStyle,
     defaultColor: Color,
@@ -417,7 +301,7 @@ private fun renderStyledText(
         textDecoration = decorationOf(c.attrs),
     )
     val align = textAlignOf(c.attrs["textAlign"])
-    val content = textContent(c.children, source, LocalExprScope.current)
+    val content = textContent(c.children)
     if (content != null) {
         Text(
             content,
@@ -426,14 +310,14 @@ private fun renderStyledText(
             textAlign = align ?: TextAlign.Start,
         )
     } else {
-        Row(Modifier.fillMaxWidth()) { renderChildrenWithDirectives(source, c) } // AR-11b
+        Row(Modifier.fillMaxWidth()) { renderChildren(source, c) }
     }
 }
 
 // ---- PART 5 布局组件 ----
 
 @Composable
-private fun renderRow(c: ComponentNode, source: String) {
+private fun renderRow(c: Element, source: String) {
     val gap = parseSpacing(c.attrs["gap"]) ?: RSpacing.x2
     val vAlign = when (staticText(c.attrs["align"])?.lowercase()) {
         "center" -> Alignment.CenterVertically
@@ -445,23 +329,23 @@ private fun renderRow(c: ComponentNode, source: String) {
         verticalAlignment = vAlign,
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
-        renderChildrenWithDirectives(source, c) // AR-11b：容器内块指令处理
+        renderChildren(source, c)
     }
 }
 
 @Composable
-private fun renderCol(c: ComponentNode, source: String) {
+private fun renderCol(c: Element, source: String) {
     val gap = parseSpacing(c.attrs["gap"]) ?: RSpacing.x2
     Column(
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
-        renderChildrenWithDirectives(source, c) // AR-11b：容器内块指令处理
+        renderChildren(source, c)
     }
 }
 
 @Composable
-private fun renderCard(c: ComponentNode, source: String) {
+private fun renderCard(c: Element, source: String) {
     val pad = parseSpacing(c.attrs["padding"]) ?: RSpacing.x3
     val gap = parseSpacing(c.attrs["gap"]) ?: RSpacing.x2
     Surface(
@@ -474,7 +358,7 @@ private fun renderCard(c: ComponentNode, source: String) {
             Modifier.padding(pad),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            renderChildrenWithDirectives(source, c) // AR-11b：容器内块指令处理
+            renderChildren(source, c)
         }
     }
 }
@@ -492,7 +376,7 @@ private fun renderDivider(c: ComponentNode) {
 }
 
 @Composable
-private fun renderList(c: ComponentNode, source: String) {
+private fun renderList(c: Element, source: String) {
     val gap = parseSpacing(c.attrs["gap"]) ?: RSpacing.x2
     val numbered = staticText(c.attrs["marker"])?.lowercase() == "number"
     Column(
@@ -501,10 +385,9 @@ private fun renderList(c: ComponentNode, source: String) {
     ) {
         var n = 0
         c.children.forEach { child ->
-            val comp = (child as? ContentNode.Component)?.node
-            if (comp != null && comp.tag == "list-item") {
+            if (child is Element && child.tag == "list-item") {
                 n++
-                renderListItem(comp, source, numbered, n)
+                renderListItem(child, source, numbered, n)
             } else {
                 renderContentNode(source, child)
             }
@@ -513,7 +396,7 @@ private fun renderList(c: ComponentNode, source: String) {
 }
 
 @Composable
-private fun renderListItem(c: ComponentNode, source: String, numbered: Boolean, index: Int) {
+private fun renderListItem(c: Element, source: String, numbered: Boolean, index: Int) {
     val label = staticText(c.attrs["label"])
     val description = staticText(c.attrs["description"])
     Row(
@@ -552,7 +435,7 @@ private fun renderListItem(c: ComponentNode, source: String, numbered: Boolean, 
 // ---- PART 6 表格（R-3 colspan/rowSpan） ----
 
 @Composable
-private fun renderJsxTable(c: ComponentNode, source: String, modifier: Modifier) {
+private fun renderJsxTable(c: Element, source: String, modifier: Modifier) {
     val spec = remember(c) { extractTableSpec(c) }
     val grid: JsxGrid = remember(spec) { JsxTableGridModel.build(spec) }
     val dividersOff = staticText(c.attrs["dividers"])?.lowercase() == "none"
@@ -593,7 +476,7 @@ private fun renderJsxTable(c: ComponentNode, source: String, modifier: Modifier)
 @Composable
 private fun JsxTableCell(
     cell: ai.roleplay.domain.rendering.PlacedJsxCell,
-    cellNode: ComponentNode?,
+    cellNode: Element?,
     source: String,
     showBorder: Boolean,
     pad: androidx.compose.ui.unit.Dp,
@@ -762,16 +645,15 @@ private fun JsxImage(
 // ---- PART 8.2 async-image-group（N-3d 图片组：bento 网格+只读轮播；query/refs 来源=N-3b） ----
 
 @Composable
-private fun renderImageGroup(c: ComponentNode) {
+private fun renderImageGroup(c: Element) {
     val layout = staticText(c.attrs["layout"])?.lowercase()
     // 收集可渲染图片子项（async-image 直接子级；carousel-item/carousel-media-item 取其内首个 async-image）
     val items = c.children.mapNotNull { node ->
-        val comp = (node as? ContentNode.Component)?.node ?: return@mapNotNull null
+        val comp = node as? Element ?: return@mapNotNull null
         when (comp.tag) {
-            "async-image" -> comp
+            "async-image" -> comp.original
             "carousel-item", "carousel-media-item" ->
-                comp.children.mapNotNull { (it as? ContentNode.Component)?.node }
-                    .firstOrNull { it.tag == "async-image" }
+                comp.children.filterIsInstance<Element>().firstOrNull { it.tag == "async-image" }?.original
             else -> null
         }
     }
@@ -869,12 +751,11 @@ private fun ReadOnlyCarousel(items: List<ComponentNode>) {
  */
 /** AR-31：组合时声明可用性，点击时再次读取当前值并重验；绝不自动发送。 */
 @Composable
-private fun renderForm(source: String, c: ComponentNode) {
+private fun renderForm(source: String, c: Element) {
     val scope = LocalMessageScope.current
     val handler = LocalFormSubmitHandler.current
     val blockSeed = LocalBlockSeed.current
-    val instance = LocalEachInstance.current
-    fun project() = collectFormValues(source, blockSeed, instance, c, scope)
+    fun project() = projectForm(source, blockSeed, c, scope)
     val projection = if (handler != null && LocalJsxComplete.current && scope != null) project() else null
     val fillDraft: (() -> Unit)? = if (handler != null && projection is FormProjection.Ready) {
         { (project() as? FormProjection.Ready)?.let { handler(it.values) } }
@@ -890,12 +771,12 @@ private fun renderForm(source: String, c: ComponentNode) {
 }
 
 @Composable
-private fun renderButton(c: ComponentNode) {
+private fun renderButton(c: Element) {
     // 不允许模型标签把本地回填伪装成外部操作；未授权的任意回调保持禁用。
     val label = if (isTrueAttr(c.attrs["submit"])) "填入草稿" else staticText(c.attrs["label"])
-        ?: textContent(c.children, "", LocalExprScope.current)?.ifBlank { null } ?: "Button"
+        ?: textContent(c.children)?.ifBlank { null } ?: "Button"
     val fillDraft = LocalFillDraft.current
-    val enabled = offersDraftAction(c) && fillDraft != null &&
+    val enabled = offersDraftAction(c.original) && fillDraft != null &&
         LocalJsxComplete.current && LocalMessageScope.current != null && LocalEachInstance.current < 0
     val onClick: () -> Unit = if (enabled && fillDraft != null) fillDraft else ({})
     val variant = staticText(c.attrs["variant"])?.lowercase()
@@ -1010,10 +891,9 @@ private fun renderTextarea(source: String, c: ComponentNode) {
  * 不可解析 options → 诚实占位（不伪造控件）。
  */
 @Composable
-private fun renderSegmented(source: String, c: ComponentNode) {
+private fun renderSegmented(source: String, c: ComponentNode, entries: List<Pair<String, Any>>?) {
     val scope = LocalMessageScope.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
-    val entries = segmentOptions(c, LocalExprScope.current)
     if (entries == null) {
         Text(
             "〔segmented-control options 不可解析或为空〕",
@@ -1288,22 +1168,7 @@ private fun FileCiteCard(name: String, rangeMeta: String?, subtitle: String? = n
 }
 
 @Composable
-private fun renderFileNavList(c: ComponentNode) {
-    val itemsRaw = c.attrs["items"]
-    val raw = (itemsRaw as? JsxAttrValue.Expr)?.raw ?: (itemsRaw as? JsxAttrValue.Static)?.text
-    val items: List<String> = raw?.let { r ->
-        runCatching {
-            val arr = org.json.JSONArray(r)
-            (0 until arr.length()).map { i ->
-                val v = arr.opt(i)
-                when (v) {
-                    is org.json.JSONObject ->
-                        v.optString("name").ifBlank { v.optString("label") }.ifBlank { v.toString() }
-                    else -> v?.toString() ?: ""
-                }
-            }
-        }.getOrNull()
-    } ?: emptyList()
+private fun renderFileNavList(items: List<String>) {
     if (items.isEmpty()) {
         // 不可解析/空 → 诚实占位（不伪造导航列表）
         Text("〔filenavlist 无可解析 items〕", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1317,13 +1182,13 @@ private fun renderFileNavList(c: ComponentNode) {
 // ---- 降级（PART 18） ----
 
 @Composable
-private fun renderFallbackComponent(c: ComponentNode, source: String) {
-    if (c.children.isNotEmpty()) {
+private fun renderFallbackComponent(c: Element, source: String) {
+    if (c.original.children.isNotEmpty()) {
         // 容器类降级：子级递归渲染（内容保留，布局语义丢失——如实降级）
-        Column(Modifier.fillMaxWidth()) { renderChildrenWithDirectives(source, c) } // AR-11b
+        Column(Modifier.fillMaxWidth()) { renderChildren(source, c) }
     } else {
         Text(
-            source.substring(c.start, c.end),
+            source.substring(c.original.start, c.original.end),
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1403,21 +1268,12 @@ private fun textAlignOf(v: JsxAttrValue?): TextAlign? = when (staticText(v)?.low
     else -> null
 }
 
-/** 子级全为 Text/Expr 时拼接纯文本（badge/文本组件的常见形态）；含组件子级 → null（走降级分支）。
- * AR-11a 修复：Expr 子节点经 scope 求值（Ok=结果文本 / Err 或不可解析=字面量 {raw} 回退——与顶层 renderParts 内联求值同语义；
- * 原实现把 Expr 拼字面量=<text>{temp+1}</text> 在 scope 有值时也永不求值）。 */
-private fun textContent(nodes: List<ContentNode>, source: String, scope: ExprEvalScope): String? {
+/** 只拼接计划中已选中的文字；含组件则逐节点渲染，绝不再求值。 */
+internal fun textContent(nodes: List<ExpandedNode>): String? {
     val sb = StringBuilder()
     for (n in nodes) {
-        when (n) {
-            is ContentNode.Text -> sb.append(n.raw)
-            is ContentNode.Expr -> {
-                val outcome = runCatching { parseExpression(n.raw)?.let { evaluateExpression(it, scope) } }.getOrNull()
-                if (outcome is ai.roleplay.domain.rendering.EvalOutcome.Ok) sb.append(fmt(outcome.value))
-                else sb.append("{").append(n.raw).append("}") // Err/不可解析=字面量回退（诚实降级）
-            }
-            is ContentNode.Component -> return null
-        }
+        if (n !is ExpandedNode.Text) return null
+        sb.append(n.value)
     }
     return sb.toString().ifEmpty { null }
 }

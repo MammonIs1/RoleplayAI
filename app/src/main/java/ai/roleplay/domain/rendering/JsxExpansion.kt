@@ -1,0 +1,204 @@
+package ai.roleplay.domain.rendering
+
+/** 一次快照只展开一次。UI 不接触指令、迭代器或预算；原节点只供读取属性、身份和静态表单校验。 */
+internal sealed interface ExpandedNode {
+    class Text(val value: String, val markdown: Boolean, val literal: Boolean = false) : ExpandedNode
+
+    class Element(
+        val original: ComponentNode,
+        val children: List<ExpandedNode>,
+        val eachInstance: Int,
+        val conditional: Boolean,
+        val options: List<Pair<String, Any>>?,
+        val fileNames: List<String>,
+    ) : ExpandedNode {
+        val tag get() = original.tag
+        val attrs get() = original.attrs
+    }
+}
+
+internal sealed interface JsxPlan {
+    class Ready(val roots: List<ExpandedNode>) : JsxPlan
+    class Literal(val reason: String) : JsxPlan
+}
+
+/**
+ * 同一消息的相邻块共享工作额度。失败只退回所在块，不退款：否则可用连续的失败块反复消耗。
+ * 计数止于本次调用，无可变状态进入 Compose；同一输入重算结果与子级调用顺序无关。
+ */
+internal fun expandJsx(
+    blocks: List<JsxBlock.Parsed>,
+    scope: ExprEvalScope = EmptyExprScope,
+): Map<JsxBlock.Parsed, JsxPlan> {
+    val planner = Expansion()
+    return blocks.associateWith { block -> planner.plan(block, scope) }
+}
+
+private class Expansion {
+    private val iterations = EachBudget(RenderBudgets.maxEachTotal)
+    private var visits = RenderBudgets.maxDirectiveVisits
+    private var remainingNodes = RenderBudgets.maxExpandedNodesTotal
+    private var remainingChars = RenderBudgets.maxExpandedCharsTotal
+    private var nodes = 0
+    private var chars = 0
+
+    private fun visit() {
+        if (visits <= 0) throw JsxLimit("本条消息的条件或循环过多")
+        visits--
+    }
+
+    private fun chargeNodes(count: Int = 1) {
+        if (count > nodes) throw JsxLimit("展开后组件节点过多")
+        if (count > remainingNodes) throw JsxLimit("本条消息展开后组件节点过多")
+        nodes -= count
+        remainingNodes -= count
+    }
+
+    private fun chargeChars(count: Int) {
+        if (count > chars) throw JsxLimit("展开后组件文字过长")
+        if (count > remainingChars) throw JsxLimit("本条消息展开后组件文字过长")
+        chars -= count
+        remainingChars -= count
+    }
+
+    fun plan(block: JsxBlock.Parsed, scope: ExprEvalScope): JsxPlan = try {
+        nodes = RenderBudgets.maxExpandedNodes
+        chars = RenderBudgets.maxExpandedChars
+        JsxPlan.Ready(buildList { appendParts(block, block.roots, scope, -1, false) })
+    } catch (limit: JsxLimit) {
+        JsxPlan.Literal(limit.reason)
+    }
+
+    private fun MutableList<ExpandedNode>.appendParts(
+        block: JsxBlock.Parsed,
+        parts: List<RenderPart>,
+        scope: ExprEvalScope,
+        instance: Int,
+        conditional: Boolean,
+    ) {
+        for (part in parts) when (part) {
+            is RenderPart.Nodes -> for (node in part.nodes) {
+                chargeNodes()
+                add(when (node) {
+                    is ContentNode.Text -> {
+                        chargeChars(node.raw.length)
+                        ExpandedNode.Text(node.raw, markdown = true)
+                    }
+                    is ContentNode.Expr -> {
+                        val result = parseExpression(node.raw)?.let { evaluateExpression(it, scope) }
+                        val scalar = (result as? EvalOutcome.Ok)?.let { displayScalar(it.value) }
+                        val value = scalar ?: "{${node.raw}}"
+                        chargeChars(value.length)
+                        // 表达式结果即使形似 Markdown 也只能进入 Text，不得变成链接或图片。
+                        ExpandedNode.Text(value, markdown = false, literal = scalar == null)
+                    }
+                    is ContentNode.Component -> element(block, node.node, scope, instance, conditional)
+                })
+            }
+            is RenderPart.Degraded -> throw JsxLimit("条件或循环指令未闭合或无法解析")
+            is RenderPart.IfBlock -> when (val r = BlockDirective.resolveIf(part.branches, scope, ::visit)) {
+                BlockDirective.IfResolution.None -> Unit
+                is BlockDirective.IfResolution.Selected ->
+                    appendParts(block, part.branches[r.branchIndex].parts, scope, instance, true)
+                is BlockDirective.IfResolution.Degrade -> throw JsxLimit("条件无法确定，保留原文")
+            }
+            is RenderPart.EachBlock -> {
+                visit()
+                when (val r = BlockDirective.resolveEach(part.itemsExpr, scope, iterations)) {
+                    is BlockDirective.EachResolution.Limit -> throw JsxLimit(r.reason)
+                    is BlockDirective.EachResolution.Degrade -> throw JsxLimit("循环数据不可用，保留原文")
+                    is BlockDirective.EachResolution.Items -> r.items.forEachIndexed { i, item ->
+                        val child = ChildScope(scope, part.itemName, item, part.indexName, i)
+                        appendParts(block, part.body, child, i, conditional)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun element(
+        block: JsxBlock.Parsed,
+        node: ComponentNode,
+        scope: ExprEvalScope,
+        instance: Int,
+        conditional: Boolean,
+    ): ExpandedNode.Element {
+        // 叶节点按整个标签计费，含未知/不可渲染组件的源码回退；容器只收自身属性，不重计子树。
+        if (node.children.isEmpty()) chargeChars(node.end - node.start)
+        else for (attr in node.attrs.values) when (attr) {
+            is JsxAttrValue.Static -> chargeChars(attr.text.length)
+            is JsxAttrValue.Expr -> chargeChars(attr.raw.length)
+            JsxAttrValue.Bare -> Unit
+        }
+        if (node.tag == "table-cell") {
+            fun span(key: String) = (parseIntAttr(node.attrs[key]) ?: 1).coerceIn(1, JsxTableGridModel.MAX_SPAN)
+            chargeNodes(span("rowSpan") * span("colSpan") - 1)
+        }
+        val options = if (node.tag == "segmented-control") segmentOptions(node, scope) else null
+        if (options != null) {
+            chargeNodes(options.size)
+            options.forEach { (label, value) ->
+                chargeChars(label.length)
+                if (value is String && value != label) chargeChars(value.length)
+            }
+        }
+        val files = if (node.tag == "filenavlist") fileNames(node.attrs["items"]) else emptyList()
+        val children = if (node.children.isEmpty()) emptyList() else buildList {
+            appendParts(block, block.partsOf(node), scope, instance, conditional)
+        }
+        return ExpandedNode.Element(node, children, instance, conditional, options, files)
+    }
+
+    /** Android 的 JSON 解析器会递归下降；解析前保守限制开括号总量（含引号内），再限实际卡片数。 */
+    private fun fileNames(attr: JsxAttrValue?): List<String> {
+        val raw = when (attr) {
+            is JsxAttrValue.Static -> attr.text
+            is JsxAttrValue.Expr -> attr.raw
+            else -> return emptyList()
+        }
+        if (raw.count { it == '[' || it == '{' } > 128) throw JsxLimit("文件列表结构过于复杂")
+        val array = try {
+            org.json.JSONArray(raw)
+        } catch (_: org.json.JSONException) {
+            return emptyList()
+        }
+        chargeNodes(array.length())
+        return List(array.length()) { i ->
+            val item = array.opt(i)
+            val name = if (item is org.json.JSONObject) {
+                item.optString("name").ifBlank { item.optString("label") }.ifBlank { item.toString() }
+            } else item?.toString().orEmpty()
+            chargeChars(name.length)
+            name
+        }
+    }
+}
+
+/** 不在预算前递归 stringify 任意集合。集合可供 each、路径和选项使用，不直接插值。 */
+private fun displayScalar(value: Any?): String? = when (value) {
+    null, is String, is Number, is Boolean -> fmt(value)
+    else -> null
+}
+
+/** 选项渲染和回填共用同一解释。静态 JSON 与表达式均只走本地受限表达式解析器。 */
+internal fun segmentOptions(node: ComponentNode, scope: ExprEvalScope): List<Pair<String, Any>>? {
+    val raw = when (val attr = node.attrs["options"]) {
+        is JsxAttrValue.Expr -> attr.raw
+        is JsxAttrValue.Static -> attr.text
+        else -> return null
+    }
+    val expression = parseExpression(raw) ?: return null
+    val result = evaluateExpression(expression, scope) as? EvalOutcome.Ok ?: return null
+    val items = result.value as? List<*> ?: return null
+    if (items.isEmpty() || items.size > 100) return null
+    val seen = mutableSetOf<String>()
+    return items.map { item ->
+        val value = if (item is Map<*, *>) item["value"] else item
+        if (value !is String && value !is Boolean && (value !is Number || !value.toDouble().isFinite())) return null
+        if (!seen.add(fmt(value))) return null
+        val label = (item as? Map<*, *>)?.get("label")?.let { displayScalar(it) ?: return null }
+            ?.takeIf { it.isNotBlank() } ?: fmt(value)
+        if (label.isBlank()) return null
+        label to value
+    }
+}

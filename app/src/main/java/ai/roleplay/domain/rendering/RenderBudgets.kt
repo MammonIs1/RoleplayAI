@@ -27,27 +27,30 @@ object RenderBudgets {
     /** #each 单层展开项数上限——展开前检查。 */
     var maxEachItems: Int = 100
 
-    /** #each 累积展开项数上限（跨嵌套，覆盖乘积）——renderParts 递归线程化预算。 */
+    /** 同一条消息的全部块、兄弟、容器和嵌套循环共享。空循环体也计项。 */
     var maxEachTotal: Int = 1000
+
+    /** 动态树独立计费，包含选项和表格跨度。按每块/消息两级约束，不取代静态准入。 */
+    var maxExpandedNodes: Int = 1000
+    var maxExpandedChars: Int = 64 * 1024
+    var maxExpandedNodesTotal: Int = 4000
+    var maxExpandedCharsTotal: Int = 256 * 1024
+    /** 嵌套空循环与空分支也可能产生大量求值而没有任何输出。 */
+    var maxDirectiveVisits: Int = 4000
 
     // 表达式预算（AR-18 已落地）：token 上限 1024（parseExpression）+ AST 深度 64（unary/ternary）——
     // 求值步骤燃料（Astra ⑤「求值步骤 10000」）登记后续：现有 token/深度上限已隐式界定 AST 规模
     // （1024 token ≈ ≤500 节点，求值步数 ≤ 数千），显式燃料计数器需穿透 ev/binary 核心（侵入大、边际价值低）。
 }
 
-/**
- * AR-15 · #each 累积展开预算——renderParts 递归线程化（嵌套 EachBlock 共享同一实例，覆盖乘积）。
- * 每次 NativeJsxBlock 组合期新建（默认参数）→ 每组合 pass 重置（per-pass 语义）。
- * 诚实登记：used 为组合期突变（LazyColumn 独立回收场景下可能轻微偏差，仍有界）。
- */
+/** 仅供一次同步展开调用；不交给 Compose 子树消费，重组、回收与版本之间均不共享。 */
 class EachBudget(val maxTotal: Int) {
     var used: Int = 0
         private set
 
     /** 尝试消费 n 个展开额度；超限返回 false（调用方诚实降级，不静默截断/不展开巨型列表）。 */
     fun tryConsume(n: Int): Boolean {
-        if (n < 0) return false
-        if (used + n > maxTotal) return false
+        if (n < 0 || used > maxTotal || n > maxTotal - used) return false
         used += n
         return true
     }

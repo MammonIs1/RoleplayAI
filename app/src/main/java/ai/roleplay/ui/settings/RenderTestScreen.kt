@@ -537,5 +537,13 @@ https://developer.android.com/jetpack/compose
             appendLine("</card>")
             append("<badge>后续组件正常显示</badge>")
         })
+        add("组件 · 跨容器循环与整块回退" to buildString {
+            appendLine("<list marker=\"number\">{#each ['甲','乙'] as x, i}<list-item><badge>{i+1} · {x}</badge></list-item>{/each}</list>")
+            append("<form><input name=\"demo\"/><card>{#each [1,2,3,4,5,6,7,8,9,10] as a}<row>")
+            append("{#each [1,2,3,4,5,6,7,8,9,10] as b}")
+            repeat(10) { append("<divider/>") }
+            appendLine("{/each}</row>{/each}</card><button submit/></form>")
+            append("<badge>后续组件正常显示</badge>")
+        })
     }
 }

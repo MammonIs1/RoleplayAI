@@ -3,13 +3,11 @@ package ai.roleplay.ui.components.rendering
 import ai.roleplay.domain.rendering.BlockDirective
 import ai.roleplay.domain.rendering.ComponentNode
 import ai.roleplay.domain.rendering.ContentNode
-import ai.roleplay.domain.rendering.EvalOutcome
-import ai.roleplay.domain.rendering.ExprEvalScope
+import ai.roleplay.domain.rendering.ExpandedNode
 import ai.roleplay.domain.rendering.JsxAttrValue
-import ai.roleplay.domain.rendering.evaluateExpression
 import ai.roleplay.domain.rendering.fmt
 import ai.roleplay.domain.rendering.isTrueAttr
-import ai.roleplay.domain.rendering.parseExpression
+import ai.roleplay.domain.rendering.segmentOptions
 import kotlin.math.abs
 import kotlin.math.round
 
@@ -68,28 +66,6 @@ internal fun sliderSpec(node: ComponentNode): SliderSpec? {
     return SliderSpec(lo, hi, steps, initial)
 }
 
-/** 选项渲染和回填共用同一解释。静态 JSON 与表达式均只走本地受限表达式解析器。 */
-internal fun segmentOptions(node: ComponentNode, scope: ExprEvalScope): List<Pair<String, Any>>? {
-    val raw = when (val attr = node.attrs["options"]) {
-        is JsxAttrValue.Expr -> attr.raw
-        is JsxAttrValue.Static -> attr.text
-        else -> return null
-    }
-    val expression = parseExpression(raw) ?: return null
-    val result = evaluateExpression(expression, scope) as? EvalOutcome.Ok ?: return null
-    val items = result.value as? List<*> ?: return null
-    if (items.isEmpty() || items.size > 100) return null
-    val seen = mutableSetOf<String>()
-    return items.map { item ->
-        val value = if (item is Map<*, *>) item["value"] else item
-        if (value !is String && value !is Boolean && (value !is Number || !value.toDouble().isFinite())) return null
-        if (!seen.add(fmt(value))) return null
-        val label = (item as? Map<*, *>)?.get("label")?.toString()?.takeIf { it.isNotBlank() } ?: fmt(value)
-        if (label.isBlank()) return null
-        label to value
-    }
-}
-
 internal fun controlInitial(node: ComponentNode): Any? = when (node.tag) {
     "checkbox" -> isTrueAttr(node.attrs["defaultChecked"]) || isTrueAttr(node.attrs["checked"])
     "slider" -> sliderSpec(node)?.displayed(null)?.toDouble()
@@ -102,6 +78,15 @@ internal sealed interface FormProjection {
     data class Ready(val values: Map<String, Any?>) : FormProjection
     data class Blocked(val reason: String) : FormProjection
 }
+
+/** 不能把展开后的可见字段误作静态表单：原树保留未命中的分支及循环声明。 */
+internal fun projectForm(
+    source: String,
+    blockSeed: String,
+    form: ExpandedNode.Element,
+    scope: MessageScope?,
+): FormProjection = if (form.conditional) FormProjection.Blocked("条件内的表单暂不支持回填。")
+else collectFormValues(source, blockSeed, form.eachInstance, form.original, scope)
 
 internal fun collectFormValues(
     source: String,
