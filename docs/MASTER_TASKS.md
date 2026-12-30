@@ -16,8 +16,8 @@
 - NIM 截图 503：主对话（NIM）永不进图片；截图分析走 ModelScope 子代理（现有 4 模型：DeepSeek-V4.1-Flash/Kimi-K3.1-Pro/Qwen4-35B-A3B/Step-5-Preview，视觉能力待逐个验证；额度受限，复用结果不重复分析）。
 - **截图串行铁律**：同一时刻只允许一个子代理做截图/屏幕操作（adb input/screencap 共用一块手机屏，并行会互相抢屏幕、截错帧）。视觉任务统一派给单一专职代理顺序执行；多个代理需要看屏时排队，不并发。
 - **节奏**：AI 开发不按人类周历估算——连续批次推进，每轮尽量多落地一项可验证成果并交付 APK，不设"数周"缓冲。
-- 子代理规则：**只读研究/复查可靠**（glm-5.3-flash 实测成功）；**实现类任务不可靠**（4 种失败模式实测）——实现由主代理做，子代理只做研究与复查。
-- 每批次构建 + 90+ 单测 + APK present 卡片交付。
+- 现行分工以宪章 06 / LEAD_RULES 为准：专家决策、执行与验收，lead 协调并按清单操作 Git 和交付。旧分工和代理可靠性结论仅供历史参考。
+- 每批次构建 + 全量 JVM 单测（核 XML，不用固定数量代替验收）+ APK present 卡片交付；设备项另验。
 
 ## 1. 已完成（此前任务，代码+构建+单测验证）
 | ID | 任务 | 状态 |
@@ -309,7 +309,11 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 | AR-12 | P2 | Expression.binary 无 &&/|| 短路（`false && missing` 误 Err） | Expression.kt binary | ✅ 已修（1171cd1：短路+契约测试） |
 | AR-13 | P1 | 工具循环 TIMEOUT 当轮提示 | 旧 ChatScreen runAgentRound；现见 AR-35 | 初版仅当轮提示预算耗尽，不能认定重开后可辨。版本、空输出、取消和统计由 AR-35 接续。 |
 | AR-14 | 设计 | DEFAULT_SYSTEM=「沉浸式角色扮演引擎」专属回落（核实：用于 ROLEPLAY/CUSTOM/重生成路径，非所有普通会话——Astra 表述偏宽）；与通用平台定位的冲突需显式场景默认值 | RoleplayPromptBuilder:229 | 🔍 **交叉校准裁决：主代理纠正成立，Astra 撤回旧报告宽泛表述**；剩余=CUSTOM 含义与场景默认值不够显式（统一场景策略：CHAT 中性/ROLEPLAY 明确角色/CUSTOM 用户指令优先——产品定位设计项） |
-| AR-15 | P1 | 模型可控渲染负载预算与真实降级 | FoldParser / NativeComponents / RenderBudgets | 🔶 **重开**：0642134（609 测）有 65536 字符、1000 节点、深度 32、单层 100、累积 1000 初版限制。复核发现 JSX 先逐行重扫、过限提示未展示原文、跨容器 renderParts 默认参数重置计数，不能认为已覆盖嵌套乘积。需补真实树路径、原文取回及重组验证；阈值待真机校准。 |
+| AR-15 | P1 | 模型可控渲染负载预算与真实降级 | specs/06 §9；设备 specs/03 | 🔶 **部分完成**：0642134 初版重开，拆 a 静态准入、b 动态展开、c 表达式、d 首次解析与流式重算/设备校准。以下分项为准。 |
+| AR-15a | P1 | 逐行重扫、静态超限未取回原文、组件/指令嵌套 | FoldParser / JsxScanner / JsxBlock / ComponentTreeBuilder / ComponentSource | 059f95e 代码及 JVM 通过，70 套 705 测（新增 JsxAdmissionTest 16）。单次有限窗口、分块/消息上限、严格配对与静态配对复用；32 层含 void 叶及指令。已知边界只降该块，不能安全判界则余文只读。原文可翻页及复制，保留 CRLF；渲染测试间已有离线样本，未验设备。 |
+| AR-15b | P1 | 跨容器与重组的确定性展开预算 | NativeComponents renderParts/renderChildrenWithDirectives；BlockDirective.resolveEach | 待开发。初版单层 100、累计 1000 在跨容器时重置；数组/列表检查前全量复制。需先限再取值、跨容器累加（含展开后节点/文字量）、实际渲染消费同一计划、超限回退原文。须覆盖特殊容器、失败/未选分支和重复重算，维持 AR-31 禁止动态表单回填。 |
+| AR-15c | P1 | 表达式原文、词法、AST 深度、求值量 | Expression；AR-18 | 待开发。不可放宽现有 token 1024；应在词法分配前/中限量，另验左深链及求值、输出膨胀。 |
+| AR-15d | P1 | 首次解析/流式重算仍在组合期；阈值未经设备校准 | FoldableMarkdown / specs/03 | 待开发与设备验证。按消息版本隔离后台工作，不闪回旧内容、不重复激活控件，测流式追加/回收/重组与帧耗、堆峰值。不能以 JVM 过测代签。 |
 | AR-16 | P1 | 内容哈希使相同代码块共享折叠状态，流式增长重置键 | RichMarkdown / MarkdownRun | 已修代码并通过 JVM：合并 Markdown 的 AST 偏移映射回版本内块锚点和局部偏移；无消息身份的独立预览仅用局部状态。设备滚动、折叠卡内外切换待验。 |
 | AR-17 | P1 | 行首孤立闭合标签（如 `</text>`，常见 LLM 错误）被 jsxBlockStarts 吞并→余下整篇按 JSX 块渲染（表格/图表/文件卡降级丢失） | FoldParser consumeJsxBlock/jsxBlockStarts | ✅ 已修（33e70db：jsxOpenStartRegex 仅开标签+回归测试） |
 | AR-18 | P1 | 表达式嵌套深度无上限→递归下降+ev 递归→StackOverflow（对抗性模型输出可崩主线程） | Expression Parser/ev | ✅ 修复+加固 v2（33e70db+abef805+本批：token 上限 1024/unary 深度 64/边界内最长链**真实求值**测试（Astra 裁决：仅 parse 非 null 不够）/混合嵌套/三元嵌套求值）——Astra 窄范围验收：紧急止血通过；完整预算（AST 深度 64/求值燃料/原文-lex 预算）并入 AR-15 |
