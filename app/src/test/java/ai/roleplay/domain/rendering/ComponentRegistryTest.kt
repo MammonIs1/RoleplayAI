@@ -37,7 +37,7 @@ class ComponentRegistryTest {
         // + N-3c：link/cite/codecite/filecite/filenavlist（PART 12 引用组件呈现端）
         // + N-3d：async-image-group（PART 8.2 图片组：bento 网格+只读轮播）
         // + N-4-2：button/checkbox/input/textarea/segmented-control/slider（PART 9 首批六控件）
-        // + N-4-3a/b：radio-group 与其结构子件 radio、select
+        // + N-4-3a/b/c：radio-group 与其结构子件 radio、select、date-picker
         val expected = setOf(
             "badge", "text", "title", "caption", "row", "col", "card", "divider",
             "list", "list-item", "table", "table-section", "table-row", "table-cell",
@@ -45,10 +45,16 @@ class ComponentRegistryTest {
             "link", "cite", "codecite", "filecite", "filenavlist",
             "async-image-group",
             "button", "checkbox", "input", "textarea", "segmented-control", "slider",
-            "radio-group", "radio", "select",
+            "radio-group", "radio", "select", "date-picker",
         )
-        assertEquals(30, expected.size)
+        assertEquals(31, expected.size)
         assertEquals(expected, ComponentRegistry.renderableV1Tags)
+    }
+
+    @Test fun datePickerWhitelistMatchesPart910WithoutName() {
+        assertEquals(setOf("align", "block", "clearable", "defaultValue", "disabled", "id", "max", "min",
+            "onChange", "pill", "placeholder", "required", "side", "size", "value", "variant"),
+            ComponentRegistry.spec("date-picker")?.attrs?.keys)
     }
 
     @Test fun selectWhitelistMatchesPart97() {

@@ -2,6 +2,7 @@ package ai.roleplay.ui.components.rendering
 
 import ai.roleplay.domain.rendering.ChoiceDomain
 import ai.roleplay.domain.rendering.ChoiceState
+import ai.roleplay.domain.rendering.DateDomain
 import ai.roleplay.domain.rendering.ExprEvalScope
 import ai.roleplay.domain.rendering.RadioGroupSpec
 import androidx.compose.runtime.getValue
@@ -34,6 +35,7 @@ class MessageScope : ExprEvalScope {
 }
 
 internal fun ChoiceDomain.current(scope: MessageScope?, key: String) = resolve(scope?.has(key) == true, scope?.peek(key))
+internal fun DateDomain.current(scope: MessageScope?, key: String) = resolve(scope?.has(key) == true, scope?.peek(key))
 
 internal data class ControlAlias(
     val canonicalKey: String?,

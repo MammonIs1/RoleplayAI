@@ -132,6 +132,7 @@ object ComponentRegistry {
         put("select", simpleSpec("select", "align", "block", "clearable", "defaultValue", "disabled", "icon", "id", "name", "onChange", "options", "pill", "placeholder", "required", "side", "size", "value", "variant", v1 = true)) // 9.7（17 属性）
         put("segmented-control", simpleSpec("segmented-control", "defaultValue", "disabled", "id", "label", "onChange", "options", "pill", "size", "value", "variant", v1 = true)) // 9.8（10 属性）
         put("slider", simpleSpec("slider", "defaultValue", "disabled", "id", "label", "marks", "max", "min", "name", "onChange", "required", "sliderStyle", "step", "value", v1 = true)) // 9.9（12 列+label=13）
+        put("date-picker", simpleSpec("date-picker", "align", "block", "clearable", "defaultValue", "disabled", "id", "max", "min", "onChange", "pill", "placeholder", "required", "side", "size", "value", "variant", v1 = true)) // 9.10（16 属性，无 name）
 
         // ---- PART 12：引用组件（N-3c：Link/Cite/CodeCite/FileCite/FileNavList 对齐 FileBlock/LinkPreviewCard） ----
         // Entity（12.5）/FollowUp（12.6）不注册：Entity 依赖工具层实体库（降级决策 v3 后，A3 §6.5）；

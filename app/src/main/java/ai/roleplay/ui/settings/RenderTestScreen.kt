@@ -81,6 +81,8 @@ fun RenderTestScreen(container: AppContainer, onBack: () -> Unit) {
     var sampleDraft by remember { mutableStateOf<String?>(null) }
     val selectScope = remember { MessageScope() }
     var selectDraft by remember { mutableStateOf<String?>(null) }
+    val dateScope = remember { MessageScope() }
+    var dateDraft by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(captureMsg) {
         if (captureMsg != null) { kotlinx.coroutines.delay(5000); captureMsg = null }
@@ -150,6 +152,15 @@ fun RenderTestScreen(container: AppContainer, onBack: () -> Unit) {
                         FoldableMarkdown(RenderSamples.selectForm, seed = "render-test:select", messageScope = selectScope,
                             onFormSubmit = { selectDraft = formatFormSummary(it) })
                         Text(selectDraft?.let { "上次填入的测试草稿：\n$it" } ?: "测试草稿为空。",
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                item {
+                    SampleCard("组件 · 闰日与日期范围", "", "date") {
+                        Text("选择日期后点确定，或取消保留原日期。草稿只在本卡预览，不会发送。", style = MaterialTheme.typography.bodySmall)
+                        FoldableMarkdown(RenderSamples.dateForm, seed = "render-test:date", messageScope = dateScope,
+                            onFormSubmit = { dateDraft = formatFormSummary(it) })
+                        Text(dateDraft?.let { "上次填入的测试草稿：\n$it" } ?: "测试草稿为空。",
                             style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -294,6 +305,10 @@ private fun VideoMockCard() {
 
 /** 样本集：覆盖表格/代码/结构化数据/富文本/链接/特殊内容/混排。 */
 object RenderSamples {
+    internal const val dateForm = "<form><date-picker id='day' block required clearable placeholder='请选择出发日' " +
+        "min='2028-02-28' max='2028-03-01' defaultValue='2028-02-29'/><button submit/></form>\n" +
+        "<text>出发日：{day ? day : '未选择'}</text>"
+
     internal const val selectForm = "<form><segmented-control id='route' label='路线' options={['山线','海线']} defaultValue='山线'/>" +
         "<select id='pick' name='站点' block required clearable placeholder='请选择站点' defaultValue='松林' " +
         "options={route == '山线' ? ['松林','石桥'] : ['海湾','灯塔']}/><button submit/></form>\n" +

@@ -67,6 +67,7 @@ data class ComponentNode(
 
     /** 在建树时一次解析；计划、重组、事件和原树投影均不得再解释子标签。 */
     internal val radioGroup = if (tag == "radio-group") parseRadioGroup(this) else null
+    internal val dateDomain = if (tag == "date-picker") DateDomain.parse(this) else null
 }
 
 class BuildResult(

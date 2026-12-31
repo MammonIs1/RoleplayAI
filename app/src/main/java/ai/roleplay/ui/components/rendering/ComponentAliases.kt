@@ -18,7 +18,7 @@ private val containers = setOf("badge", "text", "title", "caption", "row", "col"
 
 private fun ComponentNode.canDeclare(): Boolean = tag in formControlTags && !blockedInput(this) &&
     !flag("disabled") && (tag != "slider" || sliderSpec(this) != null) &&
-    (tag != "radio-group" || radioGroup != null)
+    (tag != "radio-group" || radioGroup != null) && (tag != "date-picker" || dateDomain != null)
 
 /** 与渲染器一致，只遍历能到达的字段。不能把按钮的标签、图片组或表格中被忽略的子节点当控件。 */
 internal fun JsxPlan.Ready.forEachControl(visit: (ExpandedNode.Element) -> Unit) {
@@ -56,6 +56,7 @@ private class PageBlock(val segment: FoldParser.Segment, val block: JsxBlock.Par
         val initial = controlInitial(node)
         // 候选只引导首轮。最终选项声明必须经过 forEachControl 和当前域校验；相同标量无需再耗一次预算。
         val choice = when {
+            node.dateDomain != null -> node.dateDomain.resolve(scope.hasDirect(key), scope.peek(key))
             !node.isOptionField -> null
             domain != null -> domain.resolve(scope.hasDirect(key), scope.peek(key))
             scope.hasDirect(key) -> scope.peek(key)?.let { ChoiceState.Selected(it) } ?: ChoiceState.Cleared

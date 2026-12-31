@@ -208,10 +208,12 @@ private fun renderComponent(source: String, c: Element) {
         "input" -> renderInput(source, c.original)
         "textarea" -> renderTextarea(source, c.original)
         "radio-group" -> renderRadioGroup(source, c.original)
-        "segmented-control", "select" -> {
+        "segmented-control", "select", "date-picker" -> {
             val events = LocalBlockEvents.current
             val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c.original)
-            OptionField(c, key, events, LocalBlockRevision.current, !controlDisabled(key, events) && events.offersChoice)
+            val enabled = !controlDisabled(key, events) && events.offersChoice
+            if (c.tag == "date-picker") DateField(c, key, events, LocalBlockRevision.current, enabled)
+            else OptionField(c, key, events, LocalBlockRevision.current, enabled)
         }
         "slider" -> renderSlider(source, c.original)
         // PART 12 引用组件（N-3c）

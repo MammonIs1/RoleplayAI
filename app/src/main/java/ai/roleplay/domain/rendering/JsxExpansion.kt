@@ -127,6 +127,13 @@ internal class Expansion {
         instance: List<Int>,
         conditional: Boolean,
     ): ExpandedNode.Element {
+        if (node.tag == "date-picker") {
+            if (node.dateDomain == null) throw JsxLimit("日期控件声明或范围无效，保留原文")
+            // 只允许空白正文；循环也逐次按完整标签及内容收费，不执行子表达式。
+            chargeNodes(node.children.size)
+            chargeChars(node.end - node.start)
+            return ExpandedNode.Element(node, emptyList(), instance, conditional, null, emptyList())
+        }
         // 合法 radio 只会由组一次性消费。单独到达这里的是孤儿或错父项，不能递归激活其内容。
         if (node.tag == "radio") throw JsxLimit("单选项必须直接位于单选组内，保留原文")
         if (node.tag == "radio-group") {

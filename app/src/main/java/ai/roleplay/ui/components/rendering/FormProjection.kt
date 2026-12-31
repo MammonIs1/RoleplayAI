@@ -15,7 +15,7 @@ import ai.roleplay.domain.rendering.isTrueAttr
 import kotlin.math.abs
 import kotlin.math.round
 
-internal val formControlTags = setOf("input", "textarea", "checkbox", "radio-group", "segmented-control", "select", "slider")
+internal val formControlTags = setOf("input", "textarea", "checkbox", "radio-group", "segmented-control", "select", "slider", "date-picker")
 private val fieldContainers = setOf("row", "col", "card")
 private val supportedInputTypes = setOf("text", "number", "numeric", "decimal", "email", "url", "tel", "phone")
 
@@ -71,6 +71,7 @@ internal fun controlInitial(node: ComponentNode): Any? = when (node.tag) {
     "checkbox" -> isTrueAttr(node.attrs["defaultChecked"]) || isTrueAttr(node.attrs["checked"])
     "slider" -> sliderSpec(node)?.displayed(null)?.toDouble()
     "radio-group" -> node.radioGroup?.initial
+    "date-picker" -> (node.dateDomain?.resolve(false, null) as? ChoiceState.Selected)?.value
     "segmented-control", "select" -> staticText(node.attrs["value"] ?: node.attrs["defaultValue"])
     else -> staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"]) ?: ""
 }
@@ -128,6 +129,7 @@ internal fun collectFormValues(
             if (node.tag == "radio" || (node.tag == "radio-group" && node.radioGroup == null)) {
                 return "单选组声明无效，无法回填。"
             }
+            if (node.tag == "date-picker" && node.dateDomain == null) return "日期控件声明无效，无法回填。"
             if (node.tag !in formControlTags) {
                 walk(node.children, visible && node.tag in fieldContainers)?.let { return it }
                 continue
@@ -144,6 +146,14 @@ internal fun collectFormValues(
             val raw = scope.current(key, controlInitial(node))
             val value = when (node.tag) {
                 "slider" -> sliderSpec(node)?.displayed(raw)?.toDouble() ?: return "滑块范围或步长无效。"
+                "date-picker" -> when (val date = node.dateDomain?.current(scope, key)) {
+                    null, ChoiceState.Invalid -> return "请重新选择范围内的有效日期。"
+                    ChoiceState.Cleared, ChoiceState.Unset -> {
+                        if (node.flag("required")) return "请先选择日期。"
+                        null
+                    }
+                    is ChoiceState.Selected -> date.value
+                }
                 "radio-group" -> {
                     val group = node.radioGroup ?: return "单选组声明无效。"
                     if (raw == null) {

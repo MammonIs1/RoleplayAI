@@ -204,6 +204,7 @@ internal class BlockEvents(
     private var discretePlanInvalidated = false
     private var lastWriteRevision = displayedRevision
     private var generationPending = false
+    private var dateDialog: DateDialog? = null
     val editable = scope != null && block.complete
     val offersDraft: Boolean get() = editable && !generationPending && sendToDraft != null
     /** UI 与回调共用发布检查。pending 可以保留旧树供连续输入，但不能继续显示为可选择。 */
@@ -217,7 +218,10 @@ internal class BlockEvents(
     val revision: Long get() = displayedRevision
 
     fun attach() { active = true }
-    fun dispose() { active = false }
+    fun dispose() {
+        active = false
+        dateDialog = null
+    }
 
     /** 计划重算不替换事件对象；仅更新当前只读计划、代次和仍可编辑的控件键。 */
     fun update(
@@ -227,6 +231,9 @@ internal class BlockEvents(
         readyForRevision: Boolean = true,
         aliases: ControlAliases = this.aliases,
     ) {
+        if (displayedPlan !== displayed || revision != displayedRevision || !readyForRevision || this.aliases != aliases) {
+            dateDialog = null
+        }
         if (displayedPlan !== displayed || this.aliases !== aliases) {
             this.aliases = aliases
             controls = controlsOf(displayed)
@@ -253,7 +260,7 @@ internal class BlockEvents(
         val field = controls[key] ?: return
         if (active && editable &&
             revisionAllowed(expectedRevision) &&
-            field.original.radioGroup == null && field.choices == null
+            field.original.radioGroup == null && field.choices == null && field.original.dateDomain == null
         ) {
             scope?.set(key, value)
             lastWriteRevision = scope?.revision ?: displayedRevision
@@ -264,6 +271,7 @@ internal class BlockEvents(
     fun choose(key: String, value: Any?, expectedRevision: Long? = null, expectedDomain: ChoiceDomain? = null) {
         if (!active || (expectedRevision != null && expectedRevision != displayedRevision) || !offersChoice) return
         val field = controls[key] ?: return
+        if (field.original.dateDomain != null) return // 日期只接受在用弹层的确认或清空
         // 相同代次若重新发布计划，也不接受旧弹层的回调；这里比较的是授权实例，不是别名值。
         if (expectedDomain != null && expectedDomain !== field.choices) return
         val radio = field.original.radioGroup
@@ -277,6 +285,39 @@ internal class BlockEvents(
                 if (state == ChoiceState.Unset || state == ChoiceState.Cleared) return
             }
         }
+        commitChoice(key, value)
+    }
+
+    /** 同一代次内重开日历也需要新凭据；不能仅按字段键或复用的静态日期域识别弹层。 */
+    class DateDialog(val key: String, val field: ExpandedNode.Element, val revision: Long)
+
+    fun openDate(key: String, field: ExpandedNode.Element, revision: Long): DateDialog? {
+        if (!active || !offersChoice || revision != displayedRevision || controls[key] !== field ||
+            field.original.dateDomain == null || dateDialog != null) return null
+        return DateDialog(key, field, revision).also { dateDialog = it }
+    }
+
+    fun dismissDate(dialog: DateDialog) {
+        if (dateDialog === dialog) dateDialog = null
+    }
+
+    private fun accepts(dialog: DateDialog) = dateDialog === dialog && active && offersChoice &&
+        dialog.revision == displayedRevision && controls[dialog.key] === dialog.field
+
+    fun confirmDate(dialog: DateDialog, utcMillis: Long) {
+        if (!accepts(dialog)) return
+        val date = dialog.field.original.dateDomain?.fromUtc(utcMillis) ?: return
+        commitChoice(dialog.key, date)
+    }
+
+    fun clearDate(dialog: DateDialog) {
+        if (!accepts(dialog)) return
+        val domain = dialog.field.original.dateDomain ?: return
+        if (domain.canClear(domain.current(scope, dialog.key))) commitChoice(dialog.key, null)
+    }
+
+    private fun commitChoice(key: String, value: Any?) {
+        dateDialog = null
         scope?.set(key, value)
         lastWriteRevision = scope?.revision ?: displayedRevision
         discretePlanInvalidated = true
@@ -294,7 +335,7 @@ internal class BlockEvents(
         val current = page.value
         if (!current.ready || current.revision != scope?.revision || current.plans[block] !is JsxPlan.Ready ||
             aliases != current.scope?.aliases) return
-        if (current.plans[block] !== displayedPlan && controls.values.any { it.choices != null }) return
+        if (current.plans[block] !== displayedPlan && controls.values.any { it.choices != null || it.original.dateDomain != null }) return
         val form = project() as? FormProjection.Ready ?: return
         sendToDraft?.invoke(form.values)
     }
