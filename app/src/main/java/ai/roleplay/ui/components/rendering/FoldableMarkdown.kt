@@ -48,7 +48,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ai.roleplay.domain.rendering.ComponentNode
+import ai.roleplay.domain.rendering.ChoiceDomain
+import ai.roleplay.domain.rendering.ChoiceState
+import ai.roleplay.domain.rendering.ExpandedNode
 import ai.roleplay.domain.rendering.JsxBlock
 import ai.roleplay.domain.rendering.JsxPlan
 import ai.roleplay.ui.theme.RSpacing
@@ -247,10 +249,11 @@ internal class BlockEvents(
 
     /** 连续 IME/滑块事件允许沿用同一帧旧代次，但已移除的控件键不能写回。 */
     fun edit(key: String, value: Any?, expectedRevision: Long? = null) {
-        // 单选组只接受离散选择，不能用连续编辑路径绕过选项和代次校验。
+        // 选项字段只接受离散选择，不能用连续编辑路径绕过选项和代次校验。
+        val field = controls[key] ?: return
         if (active && editable &&
             revisionAllowed(expectedRevision) &&
-            keyAllowed(key) && controls[key]?.radioGroup == null
+            field.original.radioGroup == null && field.choices == null
         ) {
             scope?.set(key, value)
             lastWriteRevision = scope?.revision ?: displayedRevision
@@ -258,10 +261,22 @@ internal class BlockEvents(
     }
 
     /** 离散点击与连续键入不同：若条件/选项已变化，即使尚未重组，也不要写回旧选择。 */
-    fun choose(key: String, value: Any?, expectedRevision: Long? = null) {
+    fun choose(key: String, value: Any?, expectedRevision: Long? = null, expectedDomain: ChoiceDomain? = null) {
         if (!active || (expectedRevision != null && expectedRevision != displayedRevision) || !offersChoice) return
         val field = controls[key] ?: return
-        if (field.radioGroup != null && field.radioGroup.selection(value) == null) return
+        // 相同代次若重新发布计划，也不接受旧弹层的回调；这里比较的是授权实例，不是别名值。
+        if (expectedDomain != null && expectedDomain !== field.choices) return
+        val radio = field.original.radioGroup
+        if (radio != null && radio.selection(value) == null) return
+        field.choices?.let { domain ->
+            if (value != null) {
+                if (domain.entry(value) == null) return
+            } else {
+                if (!domain.clearable) return
+                val state = domain.current(scope, key)
+                if (state == ChoiceState.Unset || state == ChoiceState.Cleared) return
+            }
+        }
         scope?.set(key, value)
         lastWriteRevision = scope?.revision ?: displayedRevision
         discretePlanInvalidated = true
@@ -279,17 +294,18 @@ internal class BlockEvents(
         val current = page.value
         if (!current.ready || current.revision != scope?.revision || current.plans[block] !is JsxPlan.Ready ||
             aliases != current.scope?.aliases) return
+        if (current.plans[block] !== displayedPlan && controls.values.any { it.choices != null }) return
         val form = project() as? FormProjection.Ready ?: return
         sendToDraft?.invoke(form.values)
     }
 
-    private fun controlsOf(plan: JsxPlan.Ready): Map<String, ComponentNode> {
+    private fun controlsOf(plan: JsxPlan.Ready): Map<String, ExpandedNode.Element> {
         if (source.isEmpty() || blockSeed.isEmpty()) return emptyMap()
         return buildMap {
             plan.forEachControl { node ->
                 val id = staticText(node.attrs["id"])
                 if (id == null || !aliases.isAmbiguous(id)) {
-                    put(controlKey(source, blockSeed, emptyList(), node), node)
+                    put(controlKey(source, blockSeed, emptyList(), node.original), node)
                 }
             }
         }

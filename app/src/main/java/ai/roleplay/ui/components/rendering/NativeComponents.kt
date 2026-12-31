@@ -208,7 +208,11 @@ private fun renderComponent(source: String, c: Element) {
         "input" -> renderInput(source, c.original)
         "textarea" -> renderTextarea(source, c.original)
         "radio-group" -> renderRadioGroup(source, c.original)
-        "segmented-control" -> renderSegmented(source, c.original, c.options)
+        "segmented-control", "select" -> {
+            val events = LocalBlockEvents.current
+            val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c.original)
+            OptionField(c, key, events, LocalBlockRevision.current, !controlDisabled(key, events) && events.offersChoice)
+        }
         "slider" -> renderSlider(source, c.original)
         // PART 12 引用组件（N-3c）
         "link" -> renderJsxLink(c.original)
@@ -895,59 +899,6 @@ private fun renderRadioGroup(source: String, c: ComponentNode) {
         }
         if (raw != null && selected == null) {
             Text("原选择已失效。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
-    }
-}
-
-/**
- * segmented-control（9.8）——options JS 数组/对象字面量求值（N-4-2 字面量前提）；
- * 自组分段控件（M3 SegmentedButton API 版本敏感——自定义等价实现，版本确认后回访=如实登记）。
- * 不可解析 options → 诚实占位（不伪造控件）。
- */
-@Composable
-private fun renderSegmented(source: String, c: ComponentNode, entries: List<Pair<String, Any>>?) {
-    val events = LocalBlockEvents.current
-    val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c)
-    val revision = LocalBlockRevision.current
-    if (entries == null) {
-        Text(
-            "〔segmented-control options 不可解析或为空〕",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
-    val initial = controlInitial(c)
-    val currentVal = events.scope?.current(key, initial) ?: initial
-    val currentKey = currentVal?.let(::fmt)
-    val selectedIdx = if (currentKey == null) -1 else entries.indexOfFirst { fmt(it.second) == currentKey }
-    val disabled = controlDisabled(key, events) || !events.offersChoice
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        entries.forEachIndexed { i, (label, value) ->
-            val selected = i == selectedIdx
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent,
-                border = androidx.compose.foundation.BorderStroke(
-                    if (selected) 1.dp else 0.5.dp,
-                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .then(if (!disabled) Modifier.clickable { events.choose(key, value, revision) } else Modifier),
-            ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                    ),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth(),
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
-            }
         }
     }
 }

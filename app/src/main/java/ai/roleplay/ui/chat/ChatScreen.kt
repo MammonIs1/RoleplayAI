@@ -123,7 +123,7 @@ internal fun formatFormSummary(values: Map<String, Any?>): String {
     val sb = StringBuilder("【表单提交】")
     values.forEach { (k, v) ->
         sb.append('\n').append("- ").append(k).append(": ").append(
-            when (v) {
+            (values as? ai.roleplay.ui.components.rendering.ProjectedFields)?.choiceText(k) ?: when (v) {
                 null -> "（空）"
                 is Boolean -> if (v) "已勾选" else "未勾选"
                 is List<*> -> if (v.isEmpty()) "（空列表）" else v.joinToString(", ") { formatFormInline(it) }

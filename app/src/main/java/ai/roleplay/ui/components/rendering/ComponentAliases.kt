@@ -1,5 +1,7 @@
 package ai.roleplay.ui.components.rendering
 
+import ai.roleplay.domain.rendering.ChoiceDomain
+import ai.roleplay.domain.rendering.ChoiceState
 import ai.roleplay.domain.rendering.ComponentNode
 import ai.roleplay.domain.rendering.ContentNode
 import ai.roleplay.domain.rendering.ExpandedNode
@@ -10,6 +12,7 @@ import ai.roleplay.domain.rendering.JsxPlan
 import ai.roleplay.domain.rendering.RenderPart
 import ai.roleplay.domain.rendering.expandJsx
 import ai.roleplay.domain.rendering.extractTableSpec
+import ai.roleplay.domain.rendering.isOptionField
 
 private val containers = setOf("badge", "text", "title", "caption", "row", "col", "card", "list", "list-item", "form")
 
@@ -18,7 +21,7 @@ private fun ComponentNode.canDeclare(): Boolean = tag in formControlTags && !blo
     (tag != "radio-group" || radioGroup != null)
 
 /** 与渲染器一致，只遍历能到达的字段。不能把按钮的标签、图片组或表格中被忽略的子节点当控件。 */
-internal fun JsxPlan.Ready.forEachControl(visit: (ComponentNode) -> Unit) {
+internal fun JsxPlan.Ready.forEachControl(visit: (ExpandedNode.Element) -> Unit) {
     fun walk(nodes: List<ExpandedNode>) {
         for (node in nodes) {
             if (node !is ExpandedNode.Element || node.eachPath.isNotEmpty()) continue
@@ -27,8 +30,8 @@ internal fun JsxPlan.Ready.forEachControl(visit: (ComponentNode) -> Unit) {
                 "table" -> extractTableSpec(node).forEach { row ->
                     row.cells.forEach { cell -> cell.node?.let { walk(it.children) } }
                 }
-                else -> if (node.original.canDeclare() && (node.tag != "segmented-control" || node.options != null)) {
-                    visit(node.original)
+                else -> if (node.original.canDeclare() && (!node.original.isOptionField || node.choices != null)) {
+                    visit(node)
                 }
             }
         }
@@ -43,14 +46,27 @@ private class PageBlock(val segment: FoldParser.Segment, val block: JsxBlock.Par
     lateinit var plan: JsxPlan
         private set
 
-    private fun MutableMap<String, ControlAlias>.add(node: ComponentNode) {
+    private fun MutableMap<String, ControlAlias>.add(
+        node: ComponentNode,
+        scope: MessageScopeSnapshot,
+        domain: ChoiceDomain? = null,
+    ) {
         val name = staticText(node.attrs["id"]) ?: return
         val key = controlKey(segment.rawText, segment.blockSeed, emptyList(), node)
-        declare(name, ControlAlias(key, controlInitial(node), node.radioGroup))
+        val initial = controlInitial(node)
+        // 候选只引导首轮。最终选项声明必须经过 forEachControl 和当前域校验；相同标量无需再耗一次预算。
+        val choice = when {
+            !node.isOptionField -> null
+            domain != null -> domain.resolve(scope.hasDirect(key), scope.peek(key))
+            scope.hasDirect(key) -> scope.peek(key)?.let { ChoiceState.Selected(it) } ?: ChoiceState.Cleared
+            initial != null -> ChoiceState.Selected(initial)
+            else -> ChoiceState.Unset
+        }
+        declare(name, ControlAlias(key, initial, node.radioGroup, choice))
     }
 
     /** 只用无条件声明引导同块和向前引用，不能把候选表直接交给 UI。 */
-    fun seed() {
+    fun seed(scope: MessageScopeSnapshot) {
         if (!block.complete) return
         declarations = buildMap {
             fun walk(parts: List<RenderPart>) {
@@ -58,7 +74,7 @@ private class PageBlock(val segment: FoldParser.Segment, val block: JsxBlock.Par
                     if (part !is RenderPart.Nodes) continue
                     for (child in part.nodes) {
                         val node = (child as? ContentNode.Component)?.node ?: continue
-                        if (node.canDeclare()) add(node)
+                        if (node.canDeclare()) add(node, scope)
                         else if (node.tag in containers) walk(block.partsOf(node))
                     }
                 }
@@ -80,7 +96,7 @@ private class PageBlock(val segment: FoldParser.Segment, val block: JsxBlock.Par
         val result = planner.plan(block, tracked)
         plan = result
         declarations = if (result is JsxPlan.Ready && block.complete) buildMap {
-            result.forEachControl { add(it) }
+            result.forEachControl { add(it.original, scope, it.choices) }
         } else emptyMap()
     }
 
@@ -103,7 +119,7 @@ internal fun expandComponentPage(
         for (block in blocks) block.declarations.forEach { (id, entry) -> declare(id, entry) }
     }
     val planner = Expansion()
-    blocks.forEach { it.seed() }
+    blocks.forEach { it.seed(snapshot) }
     val seeded = snapshot.copy(aliases = aliases())
     blocks.forEach { it.expand(planner, seeded) }
     var current = snapshot.copy(aliases = aliases())

@@ -76,9 +76,11 @@ fun RenderTestScreen(container: AppContainer, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var capturing by remember { mutableStateOf(false) }
     var captureMsg by remember { mutableStateOf<String?>(null) }
-    // 仅本页固定单选样本授权交互，跨列表回收保留；不绑定聊天、存储、网络或自动发送。
+    // 仅本页固定表单样本授权交互，按卡隔离并跨列表回收保留；不绑定聊天、存储、网络或自动发送。
     val sampleScope = remember { MessageScope() }
     var sampleDraft by remember { mutableStateOf<String?>(null) }
+    val selectScope = remember { MessageScope() }
+    var selectDraft by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(captureMsg) {
         if (captureMsg != null) { kotlinx.coroutines.delay(5000); captureMsg = null }
@@ -139,6 +141,15 @@ fun RenderTestScreen(container: AppContainer, onBack: () -> Unit) {
                         FoldableMarkdown(RenderSamples.radioForm, seed = "render-test:radio", messageScope = sampleScope,
                             onFormSubmit = { sampleDraft = formatFormSummary(it) })
                         Text(sampleDraft?.let { "上次填入的测试草稿：\n$it" } ?: "测试草稿为空。",
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                item {
+                    SampleCard("组件 · 分段与下拉联动", "", "select") {
+                        Text("切换路线后重新选择站点。草稿只在本卡预览，不会发送。", style = MaterialTheme.typography.bodySmall)
+                        FoldableMarkdown(RenderSamples.selectForm, seed = "render-test:select", messageScope = selectScope,
+                            onFormSubmit = { selectDraft = formatFormSummary(it) })
+                        Text(selectDraft?.let { "上次填入的测试草稿：\n$it" } ?: "测试草稿为空。",
                             style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -283,6 +294,11 @@ private fun VideoMockCard() {
 
 /** 样本集：覆盖表格/代码/结构化数据/富文本/链接/特殊内容/混排。 */
 object RenderSamples {
+    internal const val selectForm = "<form><segmented-control id='route' label='路线' options={['山线','海线']} defaultValue='山线'/>" +
+        "<select id='pick' name='站点' block required clearable placeholder='请选择站点' defaultValue='松林' " +
+        "options={route == '山线' ? ['松林','石桥'] : ['海湾','灯塔']}/><button submit/></form>\n" +
+        "<text>当前路线：{route}</text>"
+
     internal const val radioForm = "<form><radio-group id='period' label='出发时间' direction='horizontal' defaultValue='清晨' required>" +
         "<radio value='清晨'/><radio value='午后'/><radio disabled value='深夜'/></radio-group><button submit/></form>\n" +
         "<text>当前选择：{period}</text>"

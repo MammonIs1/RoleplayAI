@@ -1,19 +1,21 @@
 package ai.roleplay.ui.components.rendering
 
 import ai.roleplay.domain.rendering.BlockDirective
+import ai.roleplay.domain.rendering.ChoiceState
 import ai.roleplay.domain.rendering.ComponentNode
 import ai.roleplay.domain.rendering.ContentNode
 import ai.roleplay.domain.rendering.ExpandedNode
 import ai.roleplay.domain.rendering.ExpressionSession
 import ai.roleplay.domain.rendering.JsxAttrValue
 import ai.roleplay.domain.rendering.JsxLimit
+import ai.roleplay.domain.rendering.choiceDomain
 import ai.roleplay.domain.rendering.fmt
+import ai.roleplay.domain.rendering.isOptionField
 import ai.roleplay.domain.rendering.isTrueAttr
-import ai.roleplay.domain.rendering.segmentOptions
 import kotlin.math.abs
 import kotlin.math.round
 
-internal val formControlTags = setOf("input", "textarea", "checkbox", "radio-group", "segmented-control", "slider")
+internal val formControlTags = setOf("input", "textarea", "checkbox", "radio-group", "segmented-control", "select", "slider")
 private val fieldContainers = setOf("row", "col", "card")
 private val supportedInputTypes = setOf("text", "number", "numeric", "decimal", "email", "url", "tel", "phone")
 
@@ -69,7 +71,7 @@ internal fun controlInitial(node: ComponentNode): Any? = when (node.tag) {
     "checkbox" -> isTrueAttr(node.attrs["defaultChecked"]) || isTrueAttr(node.attrs["checked"])
     "slider" -> sliderSpec(node)?.displayed(null)?.toDouble()
     "radio-group" -> node.radioGroup?.initial
-    "segmented-control" -> staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"])
+    "segmented-control", "select" -> staticText(node.attrs["value"] ?: node.attrs["defaultValue"])
     else -> staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"]) ?: ""
 }
 
@@ -77,6 +79,18 @@ internal fun controlInitial(node: ComponentNode): Any? = when (node.tag) {
 internal sealed interface FormProjection {
     data class Ready(val values: Map<String, Any?>) : FormProjection
     data class Blocked(val reason: String) : FormProjection
+}
+
+/** 保留实际选项类型；仅转成用户审阅的文本时，布尔选项不能被误译为“已勾选/未勾选”。 */
+internal class ProjectedFields : LinkedHashMap<String, Any?>() {
+    private val choiceNames = mutableSetOf<String>()
+
+    fun putField(node: ComponentNode, name: String, value: Any?) {
+        put(name, value)
+        if (node.isOptionField) choiceNames += name
+    }
+
+    fun choiceText(name: String): String? = if (name in choiceNames) get(name)?.let(::fmt) else null
 }
 
 /** 不能把展开后的可见字段误作静态表单：原树保留未命中的分支及循环声明。 */
@@ -101,7 +115,7 @@ internal fun collectFormValues(
 ): FormProjection {
     if (scope == null) return FormProjection.Blocked("此处为只读预览。")
     if (eachInstance >= 0) return FormProjection.Blocked("循环内的表单暂不支持回填。")
-    val out = linkedMapOf<String, Any?>()
+    val out = ProjectedFields()
     val expressions = ExpressionSession()
     val expressionScope by lazy(LazyThreadSafetyMode.NONE) { scope.snapshot(aliases) }
     fun walk(nodes: List<ContentNode>, visible: Boolean): String? {
@@ -137,18 +151,23 @@ internal fun collectFormValues(
                         null // 可选且未选择，草稿中明确标为空；不同于已失效的历史值。
                     } else group.selection(raw) ?: return "请重新选择有效的单选项。"
                 }
-                "segmented-control" -> {
-                    val options = expressions.segmentOptions(node, expressionScope) ?: return "选项无法解析。"
-                    if (raw == null) return "请先选择一项。"
-                    val keyText = fmt(raw) ?: return "请重新选择有效选项。"
-                    options.firstOrNull { fmt(it.second) == keyText }?.second ?: return "请重新选择有效选项。"
+                "segmented-control", "select" -> {
+                    val choices = expressions.choiceDomain(node, expressionScope) ?: return "选项无法解析。"
+                    when (val selection = choices.current(scope, key)) {
+                        ChoiceState.Invalid -> return "请重新选择有效选项。"
+                        ChoiceState.Unset, ChoiceState.Cleared -> {
+                            if (node.tag == "segmented-control" || node.flag("required")) return "请先选择一项。"
+                            null
+                        }
+                        is ChoiceState.Selected -> selection.value
+                    }
                 }
                 else -> raw
             }
-            if (node.flag("required") && (value == null || value == false || value is String && value.isBlank())) {
+            if (node.flag("required") && (value == null || (node.tag == "checkbox" && value == false) || value is String && value.isBlank())) {
                 return "请填写或勾选所有必填项。"
             }
-            out[name] = value
+            out.putField(node, name, value)
         }
         return null
     }

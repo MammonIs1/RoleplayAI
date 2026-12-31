@@ -1,5 +1,7 @@
 package ai.roleplay.ui.components.rendering
 
+import ai.roleplay.domain.rendering.ChoiceDomain
+import ai.roleplay.domain.rendering.ChoiceState
 import ai.roleplay.domain.rendering.ExprEvalScope
 import ai.roleplay.domain.rendering.RadioGroupSpec
 import androidx.compose.runtime.getValue
@@ -26,15 +28,18 @@ class MessageScope : ExprEvalScope {
         revision++
     }
 
-    fun current(key: String, initial: Any?): Any? = map[key] ?: initial
+    fun current(key: String, initial: Any?): Any? = if (map.containsKey(key)) map[key] else initial
     fun peek(key: String): Any? = map[key]
     fun writtenKeys(): Set<String> = map.keys.toSet()
 }
+
+internal fun ChoiceDomain.current(scope: MessageScope?, key: String) = resolve(scope?.has(key) == true, scope?.peek(key))
 
 internal data class ControlAlias(
     val canonicalKey: String?,
     val initial: Any?,
     val radioGroup: RadioGroupSpec? = null,
+    val choice: ChoiceState? = null,
 )
 internal typealias ControlAliases = Map<String, ControlAlias>
 
@@ -58,6 +63,7 @@ internal data class MessageScopeSnapshot(
         if (hasDirect(name)) return true
         val entry = aliases[name] ?: return false
         val canonical = entry.canonicalKey ?: return false
+        if (entry.choice != null) return entry.choice is ChoiceState.Selected || entry.choice == ChoiceState.Cleared
         if (entry.radioGroup != null) return get(name) != null
         return values.containsKey(canonical) || entry.initial != null
     }
@@ -66,6 +72,7 @@ internal data class MessageScopeSnapshot(
         if (hasDirect(name)) return values[name]
         val entry = aliases[name] ?: return null
         val canonical = entry.canonicalKey ?: return null
+        if (entry.choice != null) return (entry.choice as? ChoiceState.Selected)?.value
         if (entry.radioGroup != null) return entry.radioGroup.selection(values[canonical] ?: entry.initial)
         return if (values.containsKey(canonical)) values[canonical] else entry.initial
     }

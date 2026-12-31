@@ -37,7 +37,7 @@ class ComponentRegistryTest {
         // + N-3c：link/cite/codecite/filecite/filenavlist（PART 12 引用组件呈现端）
         // + N-3d：async-image-group（PART 8.2 图片组：bento 网格+只读轮播）
         // + N-4-2：button/checkbox/input/textarea/segmented-control/slider（PART 9 首批六控件）
-        // + N-4-3a：radio-group 与其结构子件 radio
+        // + N-4-3a/b：radio-group 与其结构子件 radio、select
         val expected = setOf(
             "badge", "text", "title", "caption", "row", "col", "card", "divider",
             "list", "list-item", "table", "table-section", "table-row", "table-cell",
@@ -45,10 +45,16 @@ class ComponentRegistryTest {
             "link", "cite", "codecite", "filecite", "filenavlist",
             "async-image-group",
             "button", "checkbox", "input", "textarea", "segmented-control", "slider",
-            "radio-group", "radio",
+            "radio-group", "radio", "select",
         )
-        assertEquals(29, expected.size)
+        assertEquals(30, expected.size)
         assertEquals(expected, ComponentRegistry.renderableV1Tags)
+    }
+
+    @Test fun selectWhitelistMatchesPart97() {
+        assertEquals(setOf("align", "block", "clearable", "defaultValue", "disabled", "icon", "id", "name", "onChange",
+            "options", "pill", "placeholder", "required", "side", "size", "value", "variant"),
+            ComponentRegistry.spec("select")!!.attrs.keys)
     }
 
     @Test fun radioGroupWhitelistUsesPart96AndDirectParentOnly() {

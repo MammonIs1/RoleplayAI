@@ -10,9 +10,10 @@ internal sealed interface ExpandedNode {
         /** 从最外层到最内层；同一节点在不同父迭代下不能共享实例键。 */
         val eachPath: List<Int>,
         val conditional: Boolean,
-        val options: List<Pair<String, Any>>?,
+        val choices: ChoiceDomain?,
         val fileNames: List<String>,
     ) : ExpandedNode {
+        val options get() = choices?.entries
         val tag get() = original.tag
         val attrs get() = original.attrs
         val eachInstance get() = eachPath.lastOrNull() ?: -1
@@ -146,19 +147,23 @@ internal class Expansion {
             fun span(key: String) = (parseIntAttr(node.attrs[key]) ?: 1).coerceIn(1, JsxTableGridModel.MAX_SPAN)
             chargeNodes(span("rowSpan") * span("colSpan") - 1)
         }
-        val options = if (node.tag == "segmented-control") expressions.segmentOptions(node, scope) else null
-        if (options != null) {
-            chargeNodes(options.size)
-            options.forEach { (label, value) ->
+        if (node.isOptionField && node.children.any { it !is ContentNode.Text || it.raw.isNotBlank() }) {
+            throw JsxLimit("选项控件不支持嵌套内容，保留原文")
+        }
+        val choices = if (node.isOptionField) expressions.choiceDomain(node, scope) else null
+        if (choices != null) {
+            chargeNodes(choices.entries.size)
+            choices.entries.forEach { (label, value) ->
                 chargeChars(label.length)
-                if (value is String && value != label) chargeChars(value.length)
+                val token = checkNotNull(fmt(value))
+                if (token != label) chargeChars(token.length)
             }
         }
         val files = if (node.tag == "filenavlist") fileNames(node.attrs["items"]) else emptyList()
         val children = if (node.children.isEmpty()) emptyList() else buildList {
             appendParts(block, block.partsOf(node), scope, instance, conditional)
         }
-        return ExpandedNode.Element(node, children, instance, conditional, options, files)
+        return ExpandedNode.Element(node, children, instance, conditional, choices, files)
     }
 
     /** Android 的 JSON 解析器会递归下降；解析前保守限制开括号总量（含引号内），再限实际卡片数。 */
@@ -183,39 +188,5 @@ internal class Expansion {
             chargeChars(name.length)
             name
         }
-    }
-}
-
-/** 选项渲染和回填共用同一解释。静态 JSON 与表达式均只走本地受限表达式解析器。 */
-internal fun ExpressionSession.segmentOptions(node: ComponentNode, scope: ExprEvalScope): List<Pair<String, Any>>? {
-    val raw = when (val attr = node.attrs["options"]) {
-        is JsxAttrValue.Expr -> attr.raw
-        is JsxAttrValue.Static -> attr.text
-        else -> return null
-    }
-    val expression = compile(raw) ?: return null
-    if (expression is ExprNode.ArrayLit && expression.items.size > RenderBudgets.maxOptionItems) {
-        throw JsxLimit("表达式选项过多")
-    }
-    val result = evaluate(expression, scope) as? EvalOutcome.Ok ?: return null
-    val items = result.value as? List<*> ?: return null
-    val size = items.size
-    if (size <= 0) return null
-    if (size > RenderBudgets.maxOptionItems) throw JsxLimit("表达式选项过多")
-    chargeSteps(size)
-    val seen = mutableSetOf<String>()
-    fun scalar(value: Any): String? {
-        if (value is String) chargeChars(value.length) // 在散列、判空与去重比较前检查
-        return fmt(value)
-    }
-    return List(size) { index ->
-        val item = items[index]
-        val value = if (item is Map<*, *>) item["value"] else item
-        val key = scalar(value ?: return null) ?: return null
-        if (!seen.add(key)) return null
-        val label = (item as? Map<*, *>)?.get("label")?.let { scalar(it) ?: return null }
-            ?.takeIf { it.isNotBlank() } ?: key
-        if (label.isBlank()) return null
-        label to value
     }
 }

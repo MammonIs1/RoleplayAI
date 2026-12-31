@@ -129,6 +129,7 @@ object ComponentRegistry {
         // 9.6：状态只属于组；radio 只由直接父组消费，不是独立表单字段。
         put("radio-group", simpleSpec("radio-group", "defaultValue", "direction", "disabled", "id", "label", "name", "onChange", "required", "value", v1 = true))
         put("radio", simpleSpec("radio", "disabled", "id", "required", "value", parent = setOf("radio-group"), v1 = true))
+        put("select", simpleSpec("select", "align", "block", "clearable", "defaultValue", "disabled", "icon", "id", "name", "onChange", "options", "pill", "placeholder", "required", "side", "size", "value", "variant", v1 = true)) // 9.7（17 属性）
         put("segmented-control", simpleSpec("segmented-control", "defaultValue", "disabled", "id", "label", "onChange", "options", "pill", "size", "value", "variant", v1 = true)) // 9.8（10 属性）
         put("slider", simpleSpec("slider", "defaultValue", "disabled", "id", "label", "marks", "max", "min", "name", "onChange", "required", "sliderStyle", "step", "value", v1 = true)) // 9.9（12 列+label=13）
 
