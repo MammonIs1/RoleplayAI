@@ -14,7 +14,7 @@ import androidx.room.PrimaryKey
     indices = [Index("conversationId"), Index("runId")],
 )
 data class CitationEntity(
-    /** {kind短名}-{runId前8}-{stepId前8}-{资源序号}（可派生、会话内不碰撞；同步骤多资源以序号区分）。 */
+    /** {kind短名}-{runId前8}-{stepId前8}-{资源序号}。短前缀可能重合，不能据此恢复绑定来源。 */
     @PrimaryKey val id: String,
     val conversationId: String? = null,
     val runId: String? = null,
@@ -32,7 +32,7 @@ data class CitationEntity(
 
 /**
  * N-3b-1 · 绑定登记实体（specs/04 §3.2，PART 11 登记侧）——
- * N-4 求值侧消费的「声明表」（11.1「只使用已声明的数据引用」= 本表 refName 存在性）。
+ * 仅是登记候选。refName 可跨 run 重生；须用消息版本收据与成功工具步骤核对（specs/05 §14）。
  */
 @Entity(
     tableName = "bindings",
@@ -46,7 +46,7 @@ data class BindingEntity(
     /** turn{N}{tool短名}{idx}（N=工具调用轮次，A3 §5.1 派生规则；N-4 路径引用入口）。 */
     val refName: String,
     val toolKind: String,
-    /** 结构化工具结果载荷（黑盒透传；N-4 路径解析器 reference.field/array[0] 消费）。 */
+    /** 结构化工具结果载荷。仅有归属还不能向表达式提供未经字段契约校验的原始 JSON。 */
     val payloadJson: String,
     val createdAt: Long = 0,
 )

@@ -70,11 +70,14 @@ class InsertDeleteUseCase(
         metadataJson: String = "{}",
         branchId: String? = null, // W0-01：生成任务传启动时快照分支（flushPartial/完成/异常保存全路径）
         modelConfigId: String? = null, // 版本模型归属（AI 生成路径传入 resolved.model；用户消息/静态插入留空）
+        // 需要冻结新消息与版本身份时，在首次 INSERT 前生成，避免 REPLACE 或事后补写。
+        versionMetadata: ((messageId: String, versionId: String) -> String)? = null,
     ): Pair<String, String> {
         val mid = idGen()
         val vid = idGen()
+        val metadata = versionMetadata?.invoke(mid, vid) ?: metadataJson
         store.createMessage(MessageRow(mid, conversationId, speakerId, speakerType))
-        store.createVersion(MessageVersionRow(vid, mid, content, source, null, modelConfigId = modelConfigId, metadataJson = metadataJson))
+        store.createVersion(MessageVersionRow(vid, mid, content, source, null, modelConfigId = modelConfigId, metadataJson = metadata))
         store.appendToBranch(branchId ?: activeBranch(conversationId), mid, vid)
         return mid to vid
     }

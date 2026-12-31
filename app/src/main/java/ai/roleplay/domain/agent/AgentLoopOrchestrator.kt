@@ -37,6 +37,8 @@ data class LoopResult(
     val error: String? = null,
     /** W2 硬化：多次模型调用 usage 累计（全 null=provider 未上报，调用方回退估算）。 */
     val usage: ai.roleplay.domain.provider.Usage? = null,
+    /** 仅完整成功的答复携带已登记绑定，不随超时或停止草稿流出。 */
+    val bindingSteps: List<BindingStep> = emptyList(),
 )
 
 /**
@@ -85,6 +87,7 @@ class AgentLoopOrchestrator(
         val messages = request.messages.toMutableList()
         var loops = 0
         var toolCallCount = 0
+        val bindingSteps = mutableListOf<BindingStep>()
         var finalContent = ""
         var finalReasoning = ""
         // 仅当前尚未成为工具轮的模型输出可作中断草稿。不能取节流过的 UI 快照。
@@ -146,7 +149,8 @@ class AgentLoopOrchestrator(
                 currentCoroutineContext().ensureActive()
                 if (toolCalls.isEmpty()) {
                     runUseCase.transition(run.id, RunStatus.SUCCESS)
-                    return LoopResult(run.id, RunStatus.SUCCESS, content, reasoning, loops, toolCallCount, usage = builtUsage())
+                    return LoopResult(run.id, RunStatus.SUCCESS, content, reasoning, loops, toolCallCount,
+                        usage = builtUsage(), bindingSteps = bindingSteps.toList())
                 }
 
                 // ---- 循环上限闸门（先查后增：maxLoops=工具轮次上限）----
@@ -188,7 +192,7 @@ class AgentLoopOrchestrator(
                             // runCatching 逐项容错——登记失败绝不影响工具结果回填主流程）
                             val reg = citationRegistry // 局部 val 获智能转换（类属性不可）
                             if (reg != null && !tr.resourcesJson.isNullOrBlank()) {
-                                runCatching {
+                                val receipt = runCatching {
                                     reg.register(
                                         conversationId = conversationId,
                                         runId = run.id,
@@ -196,8 +200,10 @@ class AgentLoopOrchestrator(
                                         toolName = tc.name,
                                         round = toolCallCount,
                                         resourcesJson = tr.resourcesJson,
-                                    )
-                                }
+                                    ).receipt
+                                }.getOrNull()
+                                // 多存一项作越界标志，不能将截断的清单当成完整收据。
+                                if (receipt != null && bindingSteps.size <= BindingReceipt.MAX_STEPS) bindingSteps += receipt
                             }
                         }
                         messages += ChatMessage(role = "tool", content = tr.content, toolCallId = tc.id, toolName = tc.name)

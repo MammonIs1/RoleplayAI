@@ -29,7 +29,13 @@ internal data class AgentReplyTarget(
             conversationId, reply.content,
             if (characterId == null) SpeakerType.AGENT else SpeakerType.CHARACTER,
             speakerId = characterId ?: agentId, source = VersionSource.AI_GENERATION,
-            branchId = branchId, modelConfigId = model, metadataJson = reply.metadataJson(),
+            branchId = branchId, modelConfigId = model,
+            versionMetadata = { mid, vid ->
+                val receipt = if (reply.status == RunStatus.SUCCESS && reply.runId != null) {
+                    BindingReceipt(conversationId, mid, vid, agentId, characterId, reply.runId, reply.loops, reply.bindingSteps)
+                } else null
+                receipt?.encode() ?: reply.metadataJson()
+            },
         ).first
     }
 }
@@ -41,6 +47,7 @@ internal data class AgentReply(
     val status: RunStatus = RunStatus.SUCCESS,
     val runId: String? = null,
     val loops: Int = 0,
+    val bindingSteps: List<BindingStep> = emptyList(),
 ) {
     val hasCard get() = content.isNotBlank() || status == RunStatus.TIMEOUT
 
@@ -57,7 +64,7 @@ internal data class AgentReply(
     companion object {
         fun from(result: LoopResult): AgentReply {
             require(result.status == RunStatus.SUCCESS || result.status == RunStatus.TIMEOUT || result.status == RunStatus.CANCELLED)
-            return AgentReply(result.finalContent.ifBlank { "" }, result.usage, result.status, result.runId, result.loops)
+            return AgentReply(result.finalContent.ifBlank { "" }, result.usage, result.status, result.runId, result.loops, result.bindingSteps)
         }
     }
 }

@@ -37,9 +37,33 @@ interface RegistryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun upsertBinding(entity: BindingEntity)
 
-    // AR-6 修复：会话作用域+确定性排序（最早登记优先）——refName 跨 run 同构再生，无作用域=跨会话误绑定
-    @Query("SELECT * FROM bindings WHERE refName = :refName AND ((:cid IS NULL AND conversationId IS NULL) OR conversationId = :cid) ORDER BY createdAt ASC LIMIT 1")
-    fun getBinding(refName: String, cid: String?): BindingEntity?
+    // AR-6：只供 VersionBindings 在同一事务中读；不加载消息/工具正文、提示或未核准的 payload。
+    data class BindingOwner(val speakerType: String, val speakerId: String?, val metadataJson: String)
+
+    @Query("""
+        SELECT m.speakerType, m.speakerId, v.metadataJson
+        FROM messages m JOIN message_versions v ON v.messageId = m.id
+        WHERE m.conversationId = :cid AND m.id = :mid AND v.id = :vid
+          AND v.source = 'AI_GENERATION' AND v.parentVersionId IS NULL
+    """)
+    fun bindingOwner(cid: String, mid: String, vid: String): BindingOwner?
+
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM agent_runs WHERE id = :runId AND conversationId = :cid
+            AND agentId = :agentId AND status = 'success' AND loopCount = :loops AND loopCount <= maxLoops)
+    """)
+    fun matchesBindingRun(cid: String, runId: String, agentId: String, loops: Int): Boolean
+
+    // 只需区分 0、1、≥2；必须先查重，再核步骤，不能用 stepId 静默消掉冲突记录。
+    @Query("SELECT id FROM bindings WHERE conversationId = :cid AND runId = :runId AND refName = :refName LIMIT 2")
+    fun bindingCandidateIds(cid: String, runId: String, refName: String): List<String>
+
+    @Query("""
+        SELECT b.payloadJson FROM bindings b JOIN run_steps s ON s.id = b.stepId AND s.runId = b.runId
+        WHERE b.id = :id AND b.conversationId = :cid AND b.runId = :runId AND b.stepId = :stepId
+          AND b.refName = :refName AND b.toolKind = :toolKind AND s.kind = 'tool_call' AND s.status = 'success'
+    """)
+    fun bindingPayload(id: String, cid: String, runId: String, stepId: String, refName: String, toolKind: String): String?
 
     @Query("SELECT * FROM bindings WHERE runId = :runId ORDER BY createdAt ASC")
     fun bindingsOfRun(runId: String): List<BindingEntity>

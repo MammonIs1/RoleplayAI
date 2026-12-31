@@ -7,8 +7,12 @@ import ai.roleplay.domain.agent.AgentLoopOrchestrator
 import ai.roleplay.domain.agent.AgentReply
 import ai.roleplay.domain.agent.AgentReplyTarget
 import ai.roleplay.domain.agent.AgentRunUseCase
+import ai.roleplay.domain.agent.BindingLookup
+import ai.roleplay.domain.agent.CitationRegistry
 import ai.roleplay.domain.agent.FakeAgentRunDao
+import ai.roleplay.domain.agent.FakeRegistryDao
 import ai.roleplay.domain.agent.ToolExecutor
+import ai.roleplay.domain.agent.VersionBindings
 import ai.roleplay.domain.agent.runAgentReply
 import ai.roleplay.domain.context.ContextBuilder
 import ai.roleplay.domain.provider.ChatMessage
@@ -68,6 +72,46 @@ class AgentReplyTest {
         target.append(insert, reply)
     }
 
+    @Test fun onlySuccessfulToolReceiptsReachTheirGroupReplyVersion() = runBlocking {
+        val group = target.copy(characterId = "role")
+        val registry = FakeRegistryDao(store, db)
+        val registered = AgentLoopOrchestrator(
+            AgentRunUseCase(db), ToolExecutor {
+                ToolResult(it.id, "原始工具结果", isError = it.id == "bad", resourcesJson = """[{"name":"私有资源"}]""")
+            }, citationRegistry = CitationRegistry(registry),
+        )
+        val p = provider { req, _ ->
+            if (req.messages.last().role == "tool") StreamResult("完成", "思考", null)
+            else StreamResult("", "", null, listOf(
+                ToolCall("bad", "web_search", "{}"), ToolCall("ok", "web_search", "{}"),
+                ToolCall("also", "image_search", "{}"),
+            ))
+        }
+        runAgentReply(group, request, p, registered) { group.append(insert, it) }
+        val row = store.branchMessagesWithContent("a").single()
+        val meta = JSONObject(row.metadataJson!!)
+        assertEquals(db.runs.keys.single(), meta.getString("runId"))
+        assertEquals(1, meta.getInt("toolLoops"))
+        assertTrue("缺少当前消息版本的步骤归属", meta.has("bindingV1"))
+        val receipt = meta.getJSONArray("bindingV1")
+        assertEquals(listOf("c", row.messageId, row.versionId, "agent", "role"), (0..4).map { receipt.getString(it) })
+        val steps = receipt.getJSONArray(5)
+        assertEquals(2, steps.length())
+        assertEquals(2, registry.bindings.size)
+        val bindings = VersionBindings(registry) { it() }
+        registry.bindings.forEachIndexed { i, entity ->
+            val step = steps.getJSONArray(i)
+            assertEquals(i + 2, step.getInt(0)) // 工具序号，不是 loop 序号
+            assertEquals(if (i == 0) "web_search" else "image_search", step.getString(1))
+            assertEquals(entity.stepId, step.getString(2))
+            val hit = bindings.lookup("c", row.messageId, row.versionId, entity.refName) as BindingLookup.Matched
+            assertEquals(entity.stepId, hit.step.stepId)
+            assertEquals(entity.payloadJson, hit.payloadJson)
+        }
+        assertEquals(BindingLookup.Undeclared, bindings.lookup("c", row.messageId, row.versionId, "turn1websearch0"))
+        assertFalse(listOf("原始工具结果", "思考", "私有资源").any { row.metadataJson.contains(it) })
+    }
+
     @Test fun groupTimeoutKeepsCurrentTextOnOriginalBranchAndNeverReplaysIt() = runBlocking {
         val group = target.copy(characterId = "role")
         insert.appendMessage("c", "问题", SpeakerType.USER)
@@ -81,6 +125,7 @@ class AgentReplyTest {
         assertEquals("model", store.getVersion(row.versionId)?.modelConfigId)
         val meta = JSONObject(row.metadataJson!!)
         assertTrue(meta.getBoolean("partial"))
+        assertFalse(meta.has("bindingV1"))
         assertEquals("timeout", meta.getString("agentStatus"))
         val run = db.runs.values.single()
         assertEquals(run.id, meta.getString("runId"))
@@ -131,6 +176,7 @@ class AgentReplyTest {
         assertEquals(RunStatus.CANCELLED, writes.single().status)
         val row = store.branchMessagesWithContent("a").single()
         assertEquals("真正正文", row.content)
+        assertFalse(JSONObject(row.metadataJson!!).has("bindingV1"))
         assertEquals("生成已停止，已保留部分正文", agentNotice(JSONObject(row.metadataJson!!), row.content!!))
         assertFalse(row.metadataJson.contains("思考"))
         assertTrue(ContextBuilder(store).buildRequestMessages("c").isEmpty())

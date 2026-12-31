@@ -1,14 +1,20 @@
 package ai.roleplay.domain.agent
 
+import ai.roleplay.core.model.VersionSource
+import ai.roleplay.data.db.dao.AgentRunDao
 import ai.roleplay.data.db.dao.RegistryDao
 import ai.roleplay.data.db.entity.BindingEntity
 import ai.roleplay.data.db.entity.CitationEntity
+import ai.roleplay.domain.repo.MessageStore
 
 /**
  * N-3b-1 · RegistryDao 内存替身（镜像 SQL 语义，CitationRegistry 测试标配——FakeAgentRunDao 同范式）。
  * REPLACE upsert 语义=同 id 覆盖；查询排序镜像 Room DAO 声明。
  */
-class FakeRegistryDao : RegistryDao {
+class FakeRegistryDao(
+    private val messages: MessageStore? = null,
+    private val runs: AgentRunDao? = null,
+) : RegistryDao {
     val citations = mutableListOf<CitationEntity>()
     val bindings = mutableListOf<BindingEntity>()
 
@@ -35,9 +41,30 @@ class FakeRegistryDao : RegistryDao {
         bindings += entity
     }
 
-    override fun getBinding(refName: String, cid: String?): BindingEntity? =
-        bindings.filter { it.refName == refName && (if (cid == null) it.conversationId == null else it.conversationId == cid) }
-            .minByOrNull { it.createdAt } // 镜像 SQL ORDER BY createdAt ASC LIMIT 1
+    override fun bindingOwner(cid: String, mid: String, vid: String): RegistryDao.BindingOwner? {
+        val message = messages?.getMessage(mid) ?: return null
+        val version = messages.getVersion(vid) ?: return null
+        if (message.conversationId != cid || version.messageId != mid ||
+            version.source != VersionSource.AI_GENERATION || version.parentVersionId != null) return null
+        return RegistryDao.BindingOwner(message.speakerType.name, message.speakerId, version.metadataJson)
+    }
+
+    override fun matchesBindingRun(cid: String, runId: String, agentId: String, loops: Int): Boolean {
+        val run = runs?.getRun(runId) ?: return false
+        return run.conversationId == cid && run.agentId == agentId && run.status == "success" &&
+            run.loopCount == loops && loops <= run.maxLoops
+    }
+
+    override fun bindingCandidateIds(cid: String, runId: String, refName: String): List<String> =
+        bindings.asSequence().filter { it.conversationId == cid && it.runId == runId && it.refName == refName }
+            .take(2).map { it.id }.toList()
+
+    override fun bindingPayload(id: String, cid: String, runId: String, stepId: String, refName: String, toolKind: String): String? {
+        val step = runs?.getStep(stepId) ?: return null
+        if (step.runId != runId || step.kind != "tool_call" || step.status != "success") return null
+        return bindings.singleOrNull { it.id == id && it.conversationId == cid && it.runId == runId &&
+            it.stepId == stepId && it.refName == refName && it.toolKind == toolKind }?.payloadJson
+    }
 
     // ---- AR-9/AR-10 生命周期契约镜像 ----
     override fun allCitations(): List<CitationEntity> = citations.toList()

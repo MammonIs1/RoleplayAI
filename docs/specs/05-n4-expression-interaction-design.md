@@ -227,3 +227,34 @@ path      := IDENT ('.' IDENT | '[' NUMBER ']')*     ← 绑定路径引用（§
 **提交边界**：在实际计划中，只沿根、row/col/card 与 form 建立按钮实例 → 最近表单实例的对应关系，内层独立，不透传给降级或未支持的容器。控件键不能替代按钮授权；点击时复核当前活动块、处理器、计划代次、发布状态、别名、实例归属，再从原树核全部可操作字段。静态字段收集仍按 §8，变更的标量类型和无效声明不能回填。条件、循环表单不开放；禁止跨页借用回调。生产异步未发布前不可提交；同步 JVM 适配沿用原同帧连续输入校验。
 
 **证据入口**：`FormContractTest` 覆盖标量冲突、历史与事件类型、按钮/表单归属、同代换计划、快速重复追加及「组件 · 本地行程表单」样本。`BlockEventsTest`、`ComponentAliasesTest`、`RadioGroupTest`、`OptionFieldsTest`、`DateFieldTest` 也按实际按钮实例驱动。样本仅预览本卡最后一次草稿，不读写聊天。真实组合、点击、输入法、焦点、回收、性能和聊天保存另验。未实现真实 DIL 回调、动态表单回填、循环编辑或状态持久化。
+
+## 14. N-4-4a / AR-6：绑定的版本来源（2026-12-31，替代 §3.4 和 specs/04 中仅凭登记表存在性授权的描述）
+
+**先判来源，再判字段。** `refName` 只是 run 内部可重用的短名。同一会话的两次搜索都可能叫 `turn1websearch0`，时间、顺序、模型正文、PART 12 的短引用 ID 均不能指明属于哪次生成。移除会话级首条查询和吞错回退。当前仅接通生产写侧，查询为 DI 可用的后台同步 API，未接渲染。
+
+### 14.1 写入与恢复
+
+- `CitationRegistry.register` 在 binding 写入成功后才返回 `BindingStep`。工具调用序号从 1 开始，每调用一次递增（包括失败、无资源），不等于模型工具轮数 `toolLoops`。沿用原有短名派生和行主键，另保留完整工具名和完整步骤 ID。PART 12 的逐项登记与本收据互不授权。单次登记失败不撤销模型回复。
+- `AgentLoopOrchestrator` 只把成功登记的步骤交给成功的 `LoopResult`。单智能体和群聊共用 `AgentReplyTarget.append`：在 `InsertDeleteUseCase` 分配消息、版本 ID 后、首次 INSERT 前生成 metadata，同原回复事务落库。无需 REPLACE、补写或 Room 迁移。无工具的成功 W2 可有空清单；纯生成、停止、超时、编辑、重生成、旧版只有 runId 的记录没有本授权，不沿父版本反推。切回原版仍用原收据。
+- 固定紧凑 JSON v1，键序为 `runId`（完整）、`agentStatus`（success）、`toolLoops`（0～64）、`bindingV1`。末项是 `[会话ID, 消息ID, 版本ID, 智能体ID, 角色ID或空串, [[调用序号, 完整工具名, 完整步骤ID], ...]]`。群聊发言者是角色，运行者是智能体（可能是 `char:<id>`），不相互替代。收据不复制正文、参数、工具载荷或思考。
+- 最多 64 项，调用序号严格递增、步骤 ID 唯一；ID 为 1～128 个 ASCII 字母、数字或 `_.:-`，工具名 1～64 个字母、数字或 `_.-`。不支持的身份或过量时整份收据放弃，保留原回复和基本 metadata。读时先限 16,384 字符、深度 4、字符集，解析后按固定编码逐字核对；重复键、尾随、隐式类型转换、额外字段一律不授予。将来扩展须显式版本化。
+- `DataManageScreen` 的备份 schemaVersion 3 透传 metadata 字符串、bindings、agentRuns、runSteps。导入可覆盖行，导出未保证同一快照；不能假定恢复后关联齐全。此契约校验本地关系一致性，不认证导入文件或原始数据真伪。旧记录不补猜。未执行真机导入导出。
+
+### 14.2 查询结果
+
+`AppContainer.versionBindings.lookup(会话ID, 消息ID, 版本ID, refName)` 应由后台调用。一次 Room 事务内先核消息与首版 AI 版本的关联、收据与说话人、成功 run 的会话/智能体/轮数，再按声明和候选查重。仅最后一步按完整行 ID、会话、run、step、refName、toolKind 与同 run 成功的 `tool_call` 联合读取载荷。前三步不取消息、工具结果或提示正文。事务保证单次查询一致，不代表页面还在显示该版本。
+
+| 结果 | 含义 |
+|---|---|
+| UnknownSource | 未知、过旧、不匹配的版本、身份、run、步骤或行标识；禁止借用任何其他版本。 |
+| Undeclared | 已核准的来源中没有这个根名，即便表内有同名行也不读。 |
+| Ambiguous | 收据中短名重合，或同会话 + run + refName 有至少两行（只取至多两个 ID 判重，先于步骤过滤）。 |
+| Missing | 收据有唯一声明，但指定会话与 run 下无候选。 |
+| LoadFailure | 查询或事务异常，不伪装缺失；协程取消单独透传。 |
+| Matched | 仅证明单条登记与版本归属相符，返回完整工具名、run、步骤与未校验的 payloadJson，不能据此直接显示字段或触发动作。 |
+
+### 14.3 后续边界
+
+`web_search` 实际为 `[{kind:url,name,uri,snippet}]`，`image_search` 为 `[{kind:image,name,uri,pageUrl?,desc?}]`（形状示意），`web_fetch` 未在此声明这类资源。当前工具回填文本含 PART 12 引用而非 PART 11 字段声明。不得把搜索结果当商品、商家或新闻，不得自动取首项。N-4-4b 尚需按完整工具名规定允许字段、类型、大小、路径与缺失语义，覆盖 §11.3～5 的 `product_page.uri`、`url.uri` 等层级；评分对象只可整体交给专属组件。N-4-4c 再处理模型可见声明、异步加载/失败、页面代次、命名冲突、预算与展示规则（含 §11.6）。不得向 MessageScope 或通用 JSON/Map 路径求值器直接注入原载荷。
+
+证据入口：`AgentReplyTest`（真实循环 + 假工具与存储 → 回复提交 → 按版本读取）、`VersionBindingsTest`（重名、同毫秒、跨版本、编辑、备份字符串、空/损坏关联、失败与取消）、`CitationRegistryTest`。设备验收另见 specs/03 T4d。

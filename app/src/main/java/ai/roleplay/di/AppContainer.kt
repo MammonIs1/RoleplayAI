@@ -48,6 +48,11 @@ class AppContainer(val context: Context) {
     val registryDao by lazy { database.registryDao() } // N-3b-1 v14
     /** N-3b-1：引用/绑定登记 use case（工具结果登记钩子 + lookup 校验；specs/04）。 */
     val citationRegistry by lazy { ai.roleplay.domain.agent.CitationRegistry(registryDao) }
+    internal val versionBindings by lazy {
+        ai.roleplay.domain.agent.VersionBindings(registryDao) { read ->
+            database.runInTransaction(java.util.concurrent.Callable { read() })
+        }
+    }
 
     /** 阅读器模式抓取器（web_fetch + 内置搜索引擎取原始 HTML 共用；SSRF/2MB/超时/重定向复验全在位）。 */
     val webFetcher: ai.roleplay.domain.tools.WebFetcher by lazy { ai.roleplay.domain.tools.WebFetcher() }

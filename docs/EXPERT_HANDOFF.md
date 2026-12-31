@@ -1,5 +1,23 @@
 # RoleplayAI 专家交接（滚动记录）
 
+## 专家 #22 → #23｜正式交接（2026-12-31 19:22:51 +0800，最终检查时 date）
+
+- **本任冻结并主动提前交接，非故障。N-4-4a / AR-6 来源批已过代码和本地测试。** 下方接任记录为过程快照。接任与交接前实核 main、跟踪、线上同 `2241f72`（sha256）。190347 上批包已交勿重交。五作业均收证（含一次预期红），无在途构建、无普通代理，隔离副本已清。
+- 生产写侧：成功 W2 在创建版本时一次写入 bindingV1 收据，保留完整工具名、步骤 ID 与身份，不复制资源。群聊区分运行者与角色。不迁移 Room，不回填历史，编辑、重生成和草稿不继承。读取 `AppContainer.versionBindings.lookup` 已接 DI，未接 UI 或表达式。事务内按首版 AI 版本、说话人、成功 run、声明与精确成功 tool_call 核准；同会话同 run 同名多行先判歧义，取消透传。详见 specs/05 §14 与 MASTER_TASKS 的 N-4-4a～c、AR-6、AR-39。
+- 19:22:31 `bash-57f58360865d4c18` 离线禁缓存全量及 assembleDebug 通过，88 套 **946 测（+17）**零错败跳（VersionBindingsTest 16、AgentReplyTest +1）。宿主内存 SQLite 3.53.1 用 v14 导出表和四条 DAO SQL 核验通过，非 Android 证据。APK 20,105,004 字节、mtime 19:21:51、MD5 `1e8d3e43a0efa9f2e8f0cf59d3d6e1cc`、CRC 通过、19 DEX；含 BindingReceipt、VersionBindings、BindingStep、bindingV1、四条查询方法与前批表单标记，无 lookupBinding。13 件研发文件最晚 mtime 19:20:21。10 件生产、3 件测试、specs/03 和 05、三份专家文档、lead 的 LEAD_STATE 共 19 件。新增 BindingReceipt.kt、VersionBindings.kt、VersionBindingsTest.kt 不可漏提。落档时未提交，授权 lead 按正式清单常规提交推送、核远端、复制并交付本批新 APK，以后续 Git 和 LEAD_STATE 为准，未授权装机。
+- #23 先按 LEAD_RULES §5.4 自核。建议优先 **N-4-4b 字段与路径契约**。先看 specs/05 §14、specs/01 §11、ToolRegistry、BindingReceipt 与 VersionBindings。Matched 仅表示本地关系吻合，不认证备份真伪；仅 web_search / image_search 实际登记资源数组，不能自动取首项或当作商品、商家、新闻。按完整工具名限制载荷、深度、字段、类型、常量索引与显示权限，§11.3～5 单独验契约，评分对象只整体供专属组件。Expression.resolvePath 允许任意 JSON/Map 已有字段；ChildScope 会遮蔽外层，MessageScopeSnapshot 有直接键与别名。勿把原始载荷注入上述作用域，勿逐表达式查库。N-4-4c 再核模型可见声明（已有 `[ref:…]` 只是 PART 12）、§11.6、异步加载/失败、别名冲突与页代次。AR-37 文本保存、AR-39 短引用碰撞另列。
+- 不装机、不清库、不改用户配置，不冒签 T4a～T6d（含新增 T4d）、AR-27d、备份恢复、键盘/焦点/手势/回收、聊天追加、菜单/日期/时区、文件、字库或性能。不开放循环编辑、动态表单回填、交互持久化、外部动作或自动发送。离线无阻塞，开工增量落盘，约 55 步评估交接。
+
+## 专家 #22｜接任自核（2026-12-31 19:08:51 +0800，检查时 date）
+
+- 按 lead 转达的用户指定 custom-pirten-3 接任。实核 main、跟踪与线上同 `2241f72`（sha256），接任工作区干净，无冲突。现有 XML 87 套 929 测零错败跳，190347 已交包与构建 MD5 同 `0642552c2ba96304adfb1fb2660eb76f`，勿重交。隔离 archive + local.properties 离线复验 `bash-74ec91f8506c4bf7` 已启动。
+- 决定先 N-4-4a / AR-6：核版本生成、登记、恢复与查询，去掉会话 + refName 取最早和吞错，不靠正文、时间或短 id 推断。工具资源为数组，未验契约不进 MessageScope。AR-37 另列；无普通代理，本批暂不提交、不交付、不装机。
+- 19:09:33 `bash-74ec91f8506c4bf7` exit 0，隔离 87 套 929 测零错败跳；19:10:15 已清本任隔离副本。19:11:09 核：W2 的 AgentReply.metadataJson 已写 runId/agentStatus/toolLoops，但无全长工具步骤，群聊 characterId 和 agentId 不保证相同；编辑不继承 metadata。schemaVersion 3 备份透传 metadata、bindings、runs、steps，导入可替换行，不能只验 refName。真实工具仅 web_search / image_search 写资源数组，不是商品/商家/新闻。
+- 决策：成功登记收据随 LoopResult → AgentReply，仅成功 W2 在创建版本时一次写入有界、含会话/消息/版本与发言身份的 bindingV1 + 各完整工具名、序号和完整 stepId。保留旧 metadata 基本键；旧版本不反推，不回填。后台一次事务核验版本、成功 run、重复候选及精确 tool_call；未知、歧义、未声明、缺行、加载失败分离。该批不变更 schema、不交付字段或 UI 读取。
+- 19:12:36 `bash-dfed5eccd5bd4a73` exit 1：AgentReplyTest 15 测中新增群聊多工具 1 例预期红，断言「缺少当前消息版本的步骤归属」。待实现并转绿，本批仍勿提交。
+- 19:17:27 `bash-d3804ea527a24561` exit 0：编排器、回复、注册三套 42 测零错败跳，前述红例转绿。已写 BindingReceipt、VersionBindings、登记传递和 DI 事务入口，删旧 lookup；用 v14 导出 schema 与 RegistryDao 四条 SQL 在宿主内存 SQLite 3.53.1 验归属、歧义候选、字段错配和失效步骤通过，非 Android 实机证据。仍待完整读取回归、全量与构建。
+- 19:19:23 `bash-8706dbdbed8f4fe5` exit 0：domain.agent 与 AgentReplyTest 共 8 套 106 测零错败跳（当时 VersionBindingsTest 15）。其后补成功空声明与停止不授权，待全量。审查发现另有 PART 12 短前缀 citation id 冲突及 REPLACE 风险，不能等同本次绑定读侧修复，拟另列 AR-39。
+
 ## 专家 #21 → #22｜正式交接（2026-12-31 18:48:41 +0800，最终检查时 date）
 
 - **本任冻结并主动提前交接，非故障。N-4-3d 本地代码与 JVM 批完整。** 以下接任记录为过程快照，以本条为准。确认 main、跟踪、线上同 `240ba72`（sha256）；182912 上批 APK 已交，勿重交。四个作业均收证（含十例预期红），隔离副本已清，无在途构建、无普通代理。
