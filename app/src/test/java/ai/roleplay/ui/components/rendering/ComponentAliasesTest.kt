@@ -208,13 +208,14 @@ class ComponentAliasesTest {
             { sent.add(it) }, segment.rawText, segment.blockSeed)
         events.attach()
         events.edit(key, "输入", page.revision)
-        events.fillDraft(page.revision) { error("尚无新代计划，不得读旧别名") }
+        events.fillDraft(page.root(), page.root().children.last() as Element, page.revision)
         state.value = page.copy(scope = live.snapshot(events.aliases), computedRevision = null)
-        events.fillDraft(page.revision) { error("进行中的计划不得回填") }
+        events.fillDraft(page.root(), page.root().children.last() as Element, page.revision)
+        assertTrue(sent.isEmpty())
         val ready = expandComponentPage(listOf(segment), live.snapshot())
         state.value = ready
         events.update(ready.plans.getValue(block) as JsxPlan.Ready, ready.revision, aliases = ready.scope!!.aliases)
-        events.fillDraft(ready.revision) { projectForm(segment.rawText, segment.blockSeed, ready.root(), live, events.aliases) }
+        events.fillDraft(ready.root(), ready.root().children.last() as Element, ready.revision)
         assertEquals(listOf(mapOf("q" to "输入")), sent)
     }
 
@@ -229,7 +230,7 @@ class ComponentAliasesTest {
         events.attach()
         events.edit(page.scope!!.aliases.getValue("q").canonicalKey!!, "触发条件", page.revision)
         assertTrue(state.value.revision > page.revision)
-        events.fillDraft(page.revision) { error("不稳定声明不得调用旧投影") }
+        events.fillDraft(page.root(), page.root().children.last() as Element, page.revision)
     }
 
     @Test fun onlyRenderedTableCellsContributeAliases() {

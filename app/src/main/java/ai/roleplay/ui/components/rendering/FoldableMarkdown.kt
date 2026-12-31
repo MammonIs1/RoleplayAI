@@ -197,6 +197,7 @@ internal class BlockEvents(
     var aliases: ControlAliases = page.value.scope?.aliases.orEmpty()
         private set
     private var controls = controlsOf(displayed)
+    private var draftOwners = displayed.draftOwners()
     private var sendToDraft = submit
     // A discrete choice invalidates the currently displayed plan immediately. Continuous
     // text/slider updates are allowed to arrive before Compose has had a chance to call
@@ -234,6 +235,7 @@ internal class BlockEvents(
         if (displayedPlan !== displayed || revision != displayedRevision || !readyForRevision || this.aliases != aliases) {
             dateDialog = null
         }
+        if (displayedPlan !== displayed) draftOwners = displayed.draftOwners()
         if (displayedPlan !== displayed || this.aliases !== aliases) {
             this.aliases = aliases
             controls = controlsOf(displayed)
@@ -256,22 +258,23 @@ internal class BlockEvents(
 
     /** 连续 IME/滑块事件允许沿用同一帧旧代次，但已移除的控件键不能写回。 */
     fun edit(key: String, value: Any?, expectedRevision: Long? = null) {
-        // 选项字段只接受离散选择，不能用连续编辑路径绕过选项和代次校验。
+        if (!active || !editable || !revisionAllowed(expectedRevision)) return
         val field = controls[key] ?: return
-        if (active && editable &&
-            revisionAllowed(expectedRevision) &&
-            field.original.radioGroup == null && field.choices == null && field.original.dateDomain == null
-        ) {
-            scope?.set(key, value)
-            lastWriteRevision = scope?.revision ?: displayedRevision
-        }
+        if (field.tag == "checkbox") return // 复选框是离散选择，不能从连续编辑入口写入
+        val checked = field.original.scalar?.normalize(value) ?: return
+        scope?.set(key, checked)
+        lastWriteRevision = scope?.revision ?: displayedRevision
     }
 
     /** 离散点击与连续键入不同：若条件/选项已变化，即使尚未重组，也不要写回旧选择。 */
     fun choose(key: String, value: Any?, expectedRevision: Long? = null, expectedDomain: ChoiceDomain? = null) {
         if (!active || (expectedRevision != null && expectedRevision != displayedRevision) || !offersChoice) return
         val field = controls[key] ?: return
-        if (field.original.dateDomain != null) return // 日期只接受在用弹层的确认或清空
+        when (field.tag) {
+            "checkbox" -> if (value !is Boolean) return
+            "radio-group", "segmented-control", "select" -> Unit
+            else -> return // 文本和滑块只收连续输入；日期只收弹层的确认或清空
+        }
         // 相同代次若重新发布计划，也不接受旧弹层的回调；这里比较的是授权实例，不是别名值。
         if (expectedDomain != null && expectedDomain !== field.choices) return
         val radio = field.original.radioGroup
@@ -323,21 +326,24 @@ internal class BlockEvents(
         discretePlanInvalidated = true
     }
 
-    fun fillDraft(project: () -> FormProjection) {
-        fillDraft(null, project)
-    }
+    fun draftProjection(form: ExpandedNode.Element) =
+        projectForm(source, blockSeed, form, scope, aliases, ::keyAllowed)
 
-    fun fillDraft(expectedRevision: Long?, project: () -> FormProjection) {
-        if (!active || !offersDraft || discretePlanInvalidated || generationPending) return
-        if (!revisionAllowed(expectedRevision)) return
+    fun ownsDraftAction(form: ExpandedNode.Element, button: ExpandedNode.Element) =
+        offersDraft && draftOwners[button] === form
+
+    /** UI 只能提交表单和按钮的实例，不能提供自己的字段、投影逻辑或回调。 */
+    fun fillDraft(form: ExpandedNode.Element, button: ExpandedNode.Element, expectedRevision: Long) {
+        if (!active || !ownsDraftAction(form, button) || discretePlanInvalidated || !revisionAllowed(expectedRevision)) return
         // IME 写入到下次重组之前也可能出现重复 id，或由相邻块消耗额度使整个表单降级。
         // 仅同步重算已确认同一声明表时才可沿用同帧投影；异步计划 pending 必须拒绝。
         val current = page.value
         if (!current.ready || current.revision != scope?.revision || current.plans[block] !is JsxPlan.Ready ||
             aliases != current.scope?.aliases) return
-        if (current.plans[block] !== displayedPlan && controls.values.any { it.choices != null || it.original.dateDomain != null }) return
-        val form = project() as? FormProjection.Ready ?: return
-        sendToDraft?.invoke(form.values)
+        if (current.plans[block] !== displayedPlan && (current.revision == displayedRevision ||
+                controls.values.any { it.choices != null || it.original.dateDomain != null })) return
+        val result = draftProjection(form) as? FormProjection.Ready ?: return
+        sendToDraft?.invoke(result.values)
     }
 
     private fun controlsOf(plan: JsxPlan.Ready): Map<String, ExpandedNode.Element> {

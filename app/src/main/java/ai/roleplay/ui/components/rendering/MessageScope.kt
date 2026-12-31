@@ -41,7 +41,8 @@ internal data class ControlAlias(
     val canonicalKey: String?,
     val initial: Any?,
     val radioGroup: RadioGroupSpec? = null,
-    val choice: ChoiceState? = null,
+    /** 此页按实际值域核过的读数（包括文本、复选框与滑块），不能再从位置键读出旧的原始值。 */
+    val resolved: ChoiceState? = null,
 )
 internal typealias ControlAliases = Map<String, ControlAlias>
 
@@ -65,7 +66,7 @@ internal data class MessageScopeSnapshot(
         if (hasDirect(name)) return true
         val entry = aliases[name] ?: return false
         val canonical = entry.canonicalKey ?: return false
-        if (entry.choice != null) return entry.choice is ChoiceState.Selected || entry.choice == ChoiceState.Cleared
+        if (entry.resolved != null) return entry.resolved is ChoiceState.Selected || entry.resolved == ChoiceState.Cleared
         if (entry.radioGroup != null) return get(name) != null
         return values.containsKey(canonical) || entry.initial != null
     }
@@ -74,8 +75,8 @@ internal data class MessageScopeSnapshot(
         if (hasDirect(name)) return values[name]
         val entry = aliases[name] ?: return null
         val canonical = entry.canonicalKey ?: return null
-        if (entry.choice != null) return (entry.choice as? ChoiceState.Selected)?.value
-        if (entry.radioGroup != null) return entry.radioGroup.selection(values[canonical] ?: entry.initial)
+        if (entry.resolved != null) return (entry.resolved as? ChoiceState.Selected)?.value
+        if (entry.radioGroup != null) return entry.radioGroup.selection(if (hasDirect(canonical)) values[canonical] else entry.initial)
         return if (values.containsKey(canonical)) values[canonical] else entry.initial
     }
 

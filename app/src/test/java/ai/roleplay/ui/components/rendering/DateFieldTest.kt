@@ -38,7 +38,7 @@ class DateFieldTest {
         fun refresh() = events.update(plan, view.revision, aliases = view.aliases)
         fun open() = events.openDate(key, field, events.revision)
         fun project() = projectForm(first.rawText, first.blockSeed, root, live, events.aliases, events::keyAllowed)
-        fun fill() = events.fillDraft { project() }
+        fun fill() = events.fillDraft(root, root.children.last() as Element, events.revision)
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

@@ -13,11 +13,12 @@ import ai.roleplay.domain.rendering.RenderPart
 import ai.roleplay.domain.rendering.expandJsx
 import ai.roleplay.domain.rendering.extractTableSpec
 import ai.roleplay.domain.rendering.isOptionField
+import ai.roleplay.domain.rendering.scalarFieldTags
 
 private val containers = setOf("badge", "text", "title", "caption", "row", "col", "card", "list", "list-item", "form")
 
-private fun ComponentNode.canDeclare(): Boolean = tag in formControlTags && !blockedInput(this) &&
-    !flag("disabled") && (tag != "slider" || sliderSpec(this) != null) &&
+private fun ComponentNode.canDeclare(): Boolean = tag in formControlTags &&
+    !flag("disabled") && (tag !in scalarFieldTags || scalar != null) &&
     (tag != "radio-group" || radioGroup != null) && (tag != "date-picker" || dateDomain != null)
 
 /** 与渲染器一致，只遍历能到达的字段。不能把按钮的标签、图片组或表格中被忽略的子节点当控件。 */
@@ -55,7 +56,17 @@ private class PageBlock(val segment: FoldParser.Segment, val block: JsxBlock.Par
         val key = controlKey(segment.rawText, segment.blockSeed, emptyList(), node)
         val initial = controlInitial(node)
         // 候选只引导首轮。最终选项声明必须经过 forEachControl 和当前域校验；相同标量无需再耗一次预算。
-        val choice = when {
+        val resolved = when {
+            node.scalar != null -> {
+                val value = if (scope.hasDirect(key)) scope.peek(key) else initial
+                val displayed = node.scalar.normalize(value)
+                // 输入值变化不等于声明变化。只有失效或钳位后的不同读数才需覆盖快照中的直接键。
+                when {
+                    displayed == null -> ChoiceState.Invalid
+                    displayed == value -> null
+                    else -> ChoiceState.Selected(displayed)
+                }
+            }
             node.dateDomain != null -> node.dateDomain.resolve(scope.hasDirect(key), scope.peek(key))
             !node.isOptionField -> null
             domain != null -> domain.resolve(scope.hasDirect(key), scope.peek(key))
@@ -63,7 +74,7 @@ private class PageBlock(val segment: FoldParser.Segment, val block: JsxBlock.Par
             initial != null -> ChoiceState.Selected(initial)
             else -> ChoiceState.Unset
         }
-        declare(name, ControlAlias(key, initial, node.radioGroup, choice))
+        declare(name, ControlAlias(key, initial, node.radioGroup, resolved))
     }
 
     /** 只用无条件声明引导同块和向前引用，不能把候选表直接交给 UI。 */

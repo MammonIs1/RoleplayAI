@@ -83,6 +83,8 @@ fun RenderTestScreen(container: AppContainer, onBack: () -> Unit) {
     var selectDraft by remember { mutableStateOf<String?>(null) }
     val dateScope = remember { MessageScope() }
     var dateDraft by remember { mutableStateOf<String?>(null) }
+    val tripScope = remember { MessageScope() }
+    var tripDraft by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(captureMsg) {
         if (captureMsg != null) { kotlinx.coroutines.delay(5000); captureMsg = null }
@@ -161,6 +163,15 @@ fun RenderTestScreen(container: AppContainer, onBack: () -> Unit) {
                         FoldableMarkdown(RenderSamples.dateForm, seed = "render-test:date", messageScope = dateScope,
                             onFormSubmit = { dateDraft = formatFormSummary(it) })
                         Text(dateDraft?.let { "上次填入的测试草稿：\n$it" } ?: "测试草稿为空。",
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                item {
+                    SampleCard("组件 · 本地行程表单", "", "trip") {
+                        Text("填入名称并勾选确认。只预览本卡草稿，不写入对话，不会发送。", style = MaterialTheme.typography.bodySmall)
+                        FoldableMarkdown(RenderSamples.tripForm, seed = "render-test:trip", messageScope = tripScope,
+                            onFormSubmit = { tripDraft = formatFormSummary(it) })
+                        Text(tripDraft?.let { "上次填入的测试草稿：\n$it" } ?: "测试草稿为空。",
                             style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -305,6 +316,12 @@ private fun VideoMockCard() {
 
 /** 样本集：覆盖表格/代码/结构化数据/富文本/链接/特殊内容/混排。 */
 object RenderSamples {
+    internal const val tripForm = "<form><input id='trip' placeholder='行程名称' value='' defaultValue='旧名称' required/>" +
+        "<textarea id='notes' placeholder='备注（选填）'/><text>人数</text><slider id='people' min='1' max='6' step='1' value='2'/>" +
+        "<checkbox id='ok' label='我已确认行程' checked='false' defaultChecked required/>" +
+        "<button submit/><button submit loading/><button label='在线预订'/></form>\n" +
+        "<text>{trip ? trip : '待命名'} · {people} 人 · {ok ? '已确认' : '待确认'}</text>"
+
     internal const val dateForm = "<form><date-picker id='day' block required clearable placeholder='请选择出发日' " +
         "min='2028-02-28' max='2028-03-01' defaultValue='2028-02-29'/><button submit/></form>\n" +
         "<text>出发日：{day ? day : '未选择'}</text>"

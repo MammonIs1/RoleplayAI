@@ -29,14 +29,15 @@ class BlockEventsTest {
         val root get() = displayed.roots.single() as ExpandedNode.Element
         val fieldKey get() = controlKey(last.rawText, last.blockSeed, emptyList(),
             (root.children.first() as ExpandedNode.Element).original)
-        fun fill() = events.fillDraft { projectForm(last.rawText, last.blockSeed, root, scope, events.aliases) }
+        fun fill(revision: Long = events.revision, form: ExpandedNode.Element = root) =
+            events.fillDraft(form, form.children.last() as ExpandedNode.Element, revision)
     }
 
-    @Test fun abandonedCompositionCannotMutateOrEvenProject() {
+    @Test fun abandonedCompositionCannotMutateOrSubmit() {
         val d = Display()
         d.events.edit(d.fieldKey, "输入")
         d.events.choose("flag", true)
-        d.events.fillDraft { error("未提交组合不应读表单") }
+        d.fill()
         assertTrue(d.scope!!.writtenKeys().isEmpty())
         assertTrue(sent.isEmpty())
     }
@@ -61,7 +62,7 @@ class BlockEventsTest {
         returned.events.attach()
         old.events.choose("flag", true)
         old.events.edit(old.fieldKey, "过期")
-        old.events.fillDraft { error("不应重读已离开的表单") }
+        old.fill()
         returned.fill()
         assertNull(scope.peek("flag"))
         assertEquals(listOf(mapOf("q" to "保留")), sent)
@@ -103,7 +104,7 @@ class BlockEventsTest {
             assertFalse(d.events.offersDraft)
             d.events.edit("key", "改变")
             d.events.choose("flag", true)
-            d.events.fillDraft { error("未闭合或只读时不应投影") }
+            d.fill()
             assertTrue(d.scope?.writtenKeys().isNullOrEmpty())
         }
     }
@@ -112,9 +113,9 @@ class BlockEventsTest {
         val d = Display(submit = null)
         d.events.attach()
         d.events.choose(d.fieldKey, "选择")
-        assertEquals("选择", d.scope!!.peek(d.fieldKey))
+        assertNull("文本输入只接受连续编辑", d.scope!!.peek(d.fieldKey))
         d.events.edit(d.fieldKey, "本地")
-        d.events.fillDraft { error("没有回填处理器") }
+        d.fill()
         assertEquals("本地", d.scope.peek(d.fieldKey))
         assertEquals(setOf(d.fieldKey), d.scope.writtenKeys())
         assertTrue(sent.isEmpty())
@@ -155,12 +156,12 @@ class BlockEventsTest {
 
         d.events.edit(d.fieldKey, "旧代", oldRevision)
         assertNull("旧代 IME 回调不得写入", d.scope!!.peek(d.fieldKey))
-        d.events.fillDraft(oldRevision) { error("旧代草稿不得提交") }
+        d.fill(oldRevision)
         assertTrue(sent.isEmpty())
 
         val currentRevision = d.events.revision
         d.events.edit(d.fieldKey, "当前代", currentRevision)
-        d.events.fillDraft(currentRevision) { projectForm(d.segments.last { it.jsx is JsxBlock.Parsed }.rawText, d.segments.last { it.jsx is JsxBlock.Parsed }.blockSeed, d.root, d.scope) }
+        d.fill(currentRevision)
         assertEquals("当前代", d.scope.peek(d.fieldKey))
         assertEquals(listOf(mapOf("q" to "当前代")), sent)
     }
@@ -177,14 +178,12 @@ class BlockEventsTest {
         assertEquals("输入", d.scope.peek(d.fieldKey))
         d.events.choose("flag", true, newRevision)
         assertNull("后台展开期间离散点击不得写入", d.scope.peek("flag"))
-        d.events.fillDraft(newRevision) { error("后台展开期间不得提交草稿") }
+        d.fill(newRevision)
         assertTrue(sent.isEmpty())
 
-        d.events.update(d.displayed, d.scope.snapshot().revision, readyForRevision = true)
-        d.events.fillDraft(d.events.revision) {
-            projectForm(d.segments.last { it.jsx is JsxBlock.Parsed }.rawText,
-                d.segments.last { it.jsx is JsxBlock.Parsed }.blockSeed, d.root, d.scope)
-        }
+        val ready = d.page.value.plans.getValue(d.block) as JsxPlan.Ready
+        d.events.update(ready, d.scope.snapshot().revision, readyForRevision = true)
+        d.fill(form = ready.roots.single() as ExpandedNode.Element)
         assertEquals(listOf(mapOf("q" to "输入")), sent)
     }
 }

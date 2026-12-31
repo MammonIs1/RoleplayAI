@@ -41,7 +41,7 @@ class RadioGroupTest {
             aliases = page.scope?.aliases.orEmpty())
         fun project(form: Element = root) = projectForm(segment.rawText, segment.blockSeed, form, live,
             events.aliases, events::keyAllowed)
-        fun fill(form: Element = root) = events.fillDraft { project(form) }
+        fun fill(form: Element = root) = events.fillDraft(form, form.children.last() as Element, events.revision)
     }
 
     @Test fun onlyGroupDeclaresOneStaticValueAndPlainLabels() {

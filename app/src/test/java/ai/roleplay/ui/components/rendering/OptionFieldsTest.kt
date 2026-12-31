@@ -36,7 +36,7 @@ class OptionFieldsTest {
         val text get() = textContent(((page.plans.values.last() as JsxPlan.Ready).roots.single() as Element).children)
         fun refresh(ready: Boolean = true) = events.update(plan, page.revision, readyForRevision = ready, aliases = view.aliases)
         fun project() = projectForm(first.rawText, first.blockSeed, root, live, events.aliases, events::keyAllowed)
-        fun fill() = events.fillDraft { project() }
+        fun fill() = events.fillDraft(root, root.children.last() as Element, events.revision)
         fun choose(value: Any?) = events.choose(key, value, events.revision)
     }
 

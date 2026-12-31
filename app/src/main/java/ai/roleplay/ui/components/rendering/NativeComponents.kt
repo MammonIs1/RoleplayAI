@@ -28,14 +28,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -88,9 +87,11 @@ import ai.roleplay.domain.rendering.JsxAttrValue
 import ai.roleplay.domain.rendering.JsxGrid
 import ai.roleplay.domain.rendering.JsxPlan
 import ai.roleplay.domain.rendering.JsxTableGridModel
+import ai.roleplay.domain.rendering.ScalarField
 import ai.roleplay.domain.rendering.extractTableSpec
 import ai.roleplay.domain.rendering.fmt
 import ai.roleplay.domain.rendering.isTrueAttr
+import ai.roleplay.domain.rendering.scalarFieldTags
 import ai.roleplay.ui.theme.RSpacing
 
 /**
@@ -148,7 +149,7 @@ private val LocalEachPath = compositionLocalOf<List<Int>> { emptyList() }
 val LocalBlockRevision = compositionLocalOf<Long> { 0L }
 
 /** 只有验证通过的本地表单才能提供「填入草稿」动作；无动作时必须遮蔽外层表单。 */
-private val LocalFillDraft = compositionLocalOf<((Long) -> Unit)?> { null }
+private val LocalReadyForm = compositionLocalOf<Element?> { null }
 
 /** 非循环、单层旧键不变。层间加分隔符，例如 @1@23 与 @12@3 不会混同。 */
 internal fun controlKey(source: String, blockSeed: String, eachPath: List<Int>, c: ComponentNode): String {
@@ -188,6 +189,23 @@ private fun renderContentNode(source: String, node: ExpandedNode) {
 
 @Composable
 private fun renderComponent(source: String, c: Element) {
+    if (c.tag in scalarFieldTags && c.original.scalar == null) {
+        val reason = when (c.tag) {
+            "input" -> "输入声明或类型不支持。请勿在消息表单中填写密码或验证码。"
+            "slider" -> "滑块声明、范围或步长无效。"
+            else -> "字段声明无效，无法编辑。"
+        }
+        Text(reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        return
+    }
+    val scalar = c.original.scalar
+    if (scalar != null) {
+        val scope = LocalBlockEvents.current.scope
+        val key = controlKey(source, LocalBlockSeed.current, c.eachPath, c.original)
+        if (scope?.has(key) == true && scalar.normalize(scope.peek(key)) == null) {
+            Text("原值已失效，请重新填写。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
     when (c.tag) {
         "badge" -> renderBadge(c, source)
         "text" -> renderStyledText(c, source, MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurface)
@@ -205,8 +223,7 @@ private fun renderComponent(source: String, c: Element) {
         "form" -> renderForm(source, c) // AR-31：仅提供经验证的本地回填动作
         "button" -> renderButton(c)
         "checkbox" -> renderCheckbox(source, c.original)
-        "input" -> renderInput(source, c.original)
-        "textarea" -> renderTextarea(source, c.original)
+        "input", "textarea" -> renderInput(source, c.original)
         "radio-group" -> renderRadioGroup(source, c.original)
         "segmented-control", "select", "date-picker" -> {
             val events = LocalBlockEvents.current
@@ -714,41 +731,37 @@ private fun ReadOnlyCarousel(items: List<ComponentNode>) {
 
 // ---- PART 9 交互控件（N-4-2 首批六件；受控接线 specs/05 §3.2/3.3） ----
 
-/**
- * button（9.2）——v1 诚实边界：回调执行基础设施未就绪（9.12 #8 外部行为走授权接口=v3+ 议题；
- * 表达式子集无函数支持=模型回调不可执行）→ **禁用态呈现**（9.12 #5/#7：禁装饰性控件、不假装可操作）。
- * variant=outlined → OutlinedButton；余 filled Button。label 属性优先，子文本兜底。
- */
 /** AR-31：组合时声明可用性，点击时再次读取当前值并重验；绝不自动发送。 */
 @Composable
 private fun renderForm(source: String, c: Element) {
     val events = LocalBlockEvents.current
-    val blockSeed = LocalBlockSeed.current
-    fun project() = projectForm(source, blockSeed, c, events.scope, events.aliases, events::keyAllowed)
-    val projection = if (events.offersDraft) project() else null
-    val fillDraft: ((Long) -> Unit)? = if (projection is FormProjection.Ready) {
-        { revision -> events.fillDraft(revision, ::project) }
-    } else null
-    Column(Modifier.fillMaxWidth()) {
-        CompositionLocalProvider(LocalFillDraft provides fillDraft) {
+    val projection = if (events.offersDraft && events.offersChoice) events.draftProjection(c) else null
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RSpacing.x2)) {
+        CompositionLocalProvider(LocalReadyForm provides c.takeIf { projection is FormProjection.Ready }) {
             c.children.forEach { renderContentNode(source, it) }
         }
         if (projection is FormProjection.Blocked) {
             Text(projection.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if ("onSubmit" in c.attrs) {
+            Text("不执行表单回调，仅支持手动填入本地草稿。", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
 
 @Composable
 private fun renderButton(c: Element) {
-    // 不允许模型标签把本地回填伪装成外部操作；未授权的任意回调保持禁用。
-    val label = if (isTrueAttr(c.attrs["submit"])) "填入草稿" else staticText(c.attrs["label"])
-        ?: textContent(c.children)?.ifBlank { null } ?: "Button"
-    val fillDraft = LocalFillDraft.current
+    // 未支持动作只显示说明，不画没有行为的可点击按钮，也不把模型文字显示为操作结果。
+    if (!isTrueAttr(c.attrs["submit"])) {
+        val label = staticText(c.attrs["label"]) ?: textContent(c.children)?.ifBlank { null }
+        Text(label?.let { "暂不支持此操作：$it" } ?: "暂不支持此操作。",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val form = LocalReadyForm.current
+    val events = LocalBlockEvents.current
     val revision = LocalBlockRevision.current
-    val enabled = offersDraftAction(c.original) && fillDraft != null &&
-        LocalBlockEvents.current.offersDraft && LocalEachPath.current.isEmpty()
-    val onClick: () -> Unit = if (enabled) ({ fillDraft?.invoke(revision) }) else ({})
+    val enabled = form != null && events.ownsDraftAction(form, c)
+    val onClick: () -> Unit = { if (enabled && form != null) events.fillDraft(form, c, revision) }
     val variant = staticText(c.attrs["variant"])?.lowercase()
     // pill 默认胶囊（percent 50）；pill="false" → 8dp 方角（Dp/percent 类型分立，if 分支）
     val shape = if (staticText(c.attrs["pill"])?.lowercase() == "false") {
@@ -757,7 +770,12 @@ private fun renderButton(c: Element) {
         RoundedCornerShape(percent = 50)
     }
     val content: @Composable () -> Unit = {
-        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        val title = when {
+            !offersDraftAction(c.original) -> "回填不可用"
+            form != null && !enabled -> "此处不可回填"
+            else -> "填入草稿"
+        }
+        Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
     if (variant == "outlined" || variant == "outline") {
         OutlinedButton(onClick = onClick, enabled = enabled, shape = shape) { content() }
@@ -777,36 +795,35 @@ private fun renderCheckbox(source: String, c: ComponentNode) {
     val events = LocalBlockEvents.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c)
     val revision = LocalBlockRevision.current
-    val label = staticText(c.attrs["label"])
+    val label = staticText(c.attrs["label"]) ?: staticText(c.attrs["name"]) ?: staticText(c.attrs["id"]) ?: "勾选"
     val initial = controlInitial(c) as Boolean
-    val checked = (events.scope?.current(key, initial) as? Boolean) ?: initial
+    val checked = if (events.scope == null) initial else events.scope.current(key, initial) as? Boolean ?: false
     val disabled = controlDisabled(key, events) || !events.offersChoice
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = checked, onCheckedChange = { if (!disabled) events.choose(key, it, revision) }, enabled = !disabled)
-        if (label != null) {
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(start = 4.dp),
-            )
-        }
+    Row(Modifier.heightIn(min = 48.dp).toggleable(
+        value = checked, enabled = !disabled, role = Role.Checkbox,
+        onValueChange = { if (!disabled) events.choose(key, it, revision) },
+    ), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = !disabled)
+        Text(
+            if (c.flag("required")) "$label（必选）" else label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (disabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 8.dp),
+        )
     }
 }
 
-/** input（9.3）——value/defaultValue 初值；scope 受控（9.12 #2）；inputType 键盘映射（v1 基础五型）。 */
+/** 9.3/4：同一受控输入路径。textarea 多行自增高，rows / maxRows 仅登记。 */
 @Composable
 private fun renderInput(source: String, c: ComponentNode) {
-    if (blockedInput(c)) {
-        Text("此输入类型不可用。请勿在消息表单中填写密码或验证码。", style = MaterialTheme.typography.bodySmall)
-        return
-    }
     val events = LocalBlockEvents.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c)
     val revision = LocalBlockRevision.current
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = controlInitial(c) as String
-    val value = (events.scope?.current(key, initial) as? String) ?: initial
+    val value = if (events.scope == null) initial else events.scope.current(key, initial) as? String ?: ""
+    val title = staticText(c.attrs["label"]) ?: staticText(c.attrs["name"]) ?: staticText(c.attrs["id"])
+    val label = if (c.flag("required")) "${title.orEmpty()}（必填）" else title
     val disabled = controlDisabled(key, events)
     val keyboard = when (staticText(c.attrs["inputType"])?.lowercase()) {
         "number", "numeric", "decimal" -> KeyboardType.Number
@@ -819,42 +836,15 @@ private fun renderInput(source: String, c: ComponentNode) {
         value = value,
         onValueChange = { if (!disabled) events.edit(key, it, revision) },
         enabled = !disabled,
+        label = label?.let { text -> { Text(text) } },
+        isError = c.flag("invalid"),
         placeholder = placeholder?.let { p -> { Text(p, style = MaterialTheme.typography.bodySmall) } },
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
+        singleLine = c.tag == "input",
+        minLines = if (c.tag == "textarea") 2 else 1,
         textStyle = MaterialTheme.typography.bodyMedium,
     )
-}
-
-/** textarea（9.4）——BasicTextField 自增高（rows/maxRows v1 呈现忽略=如实登记）；placeholder 空值叠层。 */
-@Composable
-private fun renderTextarea(source: String, c: ComponentNode) {
-    val events = LocalBlockEvents.current
-    val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c)
-    val revision = LocalBlockRevision.current
-    val placeholder = staticText(c.attrs["placeholder"])
-    val initial = controlInitial(c) as String
-    val value = (events.scope?.current(key, initial) as? String) ?: initial
-    val disabled = controlDisabled(key, events)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-            .padding(8.dp),
-    ) {
-        BasicTextField(
-            value = value,
-            onValueChange = { if (!disabled) events.edit(key, it, revision) },
-            enabled = !disabled,
-            textStyle = MaterialTheme.typography.bodyMedium,
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (value.isEmpty() && placeholder != null) {
-            Text(placeholder, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
 }
 
 /** 9.6：整行一个可选择语义节点，子按钮不另加点击入口；只执行本地受控写入。 */
@@ -866,7 +856,7 @@ private fun renderRadioGroup(source: String, c: ComponentNode) {
     val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c)
     val revision = LocalBlockRevision.current
     val disabled = controlDisabled(key, events) || !events.offersChoice
-    val raw = events.scope?.current(key, group.initial) ?: group.initial
+    val raw = if (events.scope == null) group.initial else events.scope.current(key, group.initial)
     val selected = group.selection(raw)
     val label = staticText(c.attrs["label"]) ?: staticText(c.attrs["name"]) ?: staticText(c.attrs["id"])
     val choices: @Composable () -> Unit = {
@@ -911,17 +901,14 @@ private fun renderSlider(source: String, c: ComponentNode) {
     val events = LocalBlockEvents.current
     val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c)
     val revision = LocalBlockRevision.current
-    val spec = sliderSpec(c)
-    if (spec == null) {
-        Text("滑块范围或步长无效，无法显示。", style = MaterialTheme.typography.bodySmall)
-        return
-    }
+    val spec = c.scalar as ScalarField.Slider
     val disabled = controlDisabled(key, events)
-    val clamped = spec.displayed(events.scope?.peek(key))
+    val clamped = if (events.scope == null) spec.initial.toFloat()
+        else spec.normalize(events.scope.current(key, spec.initial))?.toFloat() ?: spec.low
     Column(Modifier.fillMaxWidth()) {
         Slider(
             value = clamped,
-            onValueChange = { if (!disabled) events.edit(key, spec.displayed(it).toDouble(), revision) },
+            onValueChange = { if (!disabled) events.edit(key, it, revision) },
             enabled = !disabled,
             valueRange = spec.low..spec.high,
             steps = spec.steps,

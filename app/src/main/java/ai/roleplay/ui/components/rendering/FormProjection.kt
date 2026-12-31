@@ -6,74 +6,42 @@ import ai.roleplay.domain.rendering.ComponentNode
 import ai.roleplay.domain.rendering.ContentNode
 import ai.roleplay.domain.rendering.ExpandedNode
 import ai.roleplay.domain.rendering.ExpressionSession
-import ai.roleplay.domain.rendering.JsxAttrValue
 import ai.roleplay.domain.rendering.JsxLimit
+import ai.roleplay.domain.rendering.JsxPlan
 import ai.roleplay.domain.rendering.choiceDomain
 import ai.roleplay.domain.rendering.fmt
 import ai.roleplay.domain.rendering.isOptionField
 import ai.roleplay.domain.rendering.isTrueAttr
-import kotlin.math.abs
-import kotlin.math.round
+import ai.roleplay.domain.rendering.scalarFieldTags
 
-internal val formControlTags = setOf("input", "textarea", "checkbox", "radio-group", "segmented-control", "select", "slider", "date-picker")
+internal val formControlTags = scalarFieldTags + setOf("radio-group", "segmented-control", "select", "date-picker")
 private val fieldContainers = setOf("row", "col", "card")
-private val supportedInputTypes = setOf("text", "number", "numeric", "decimal", "email", "url", "tel", "phone")
 
-/** 来自消息的表单不是凭据输入界面。未知输入类型、动态类型和掩码字段也不开放输入。 */
-internal fun blockedInput(node: ComponentNode): Boolean {
-    if (node.tag != "input") return false
-    val type = node.attrs["inputType"]
-    return "mask" in node.attrs || (type != null && staticText(type)?.lowercase() !in supportedInputTypes)
-}
-
-/** 只接受裸 submit 或明确的静态 true；字符串乱码、表达式和 disabled 都不是授权。 */
+/** 只接受裸 submit 或静态 true；模型的回调不是授权，也不参与执行。 */
 internal fun offersDraftAction(button: ComponentNode): Boolean =
-    button.tag == "button" && isTrueAttr(button.attrs["submit"]) && !button.flag("disabled")
+    button.tag == "button" && button.issues.isEmpty() && isTrueAttr(button.attrs["submit"]) &&
+        !button.flag("disabled") && !button.flag("loading") && button.children.none { it is ContentNode.Component }
 
-/** 数值和步数须可由 Compose Float 滑块准确表示。无效刻度不能静默换成另一套步进。 */
-internal data class SliderSpec(val low: Float, val high: Float, val steps: Int, val initial: Float) {
-    fun displayed(value: Any?): Float {
-        val raw = (value as? Number)?.toFloat()?.takeIf { it.isFinite() } ?: initial
-        val bounded = raw.coerceIn(low, high)
-        if (steps == 0) return bounded
-        val fraction = (bounded - low) / (high - low)
-        val snapped = round(fraction * (steps + 1)) / (steps + 1)
-        return (low + (high - low) * snapped).coerceIn(low, high)
-    }
-}
-
-internal fun sliderSpec(node: ComponentNode): SliderSpec? {
-    fun number(key: String, default: Float): Float? {
-        val attr = node.attrs[key] ?: return default
-        val raw = when (attr) {
-            is JsxAttrValue.Static -> attr.text
-            is JsxAttrValue.Expr -> attr.raw
-            JsxAttrValue.Bare -> return null
+/** 只在实际展示树上授权。身份是本次展开的按钮及最近表单实例，不按 id、文本或结构位置借用。 */
+internal fun JsxPlan.Ready.draftOwners(): Map<ExpandedNode.Element, ExpandedNode.Element> = buildMap {
+    fun walk(nodes: List<ExpandedNode>, owner: ExpandedNode.Element?) {
+        for (node in nodes) {
+            if (node !is ExpandedNode.Element || node.conditional || node.eachPath.isNotEmpty()) continue
+            when (node.tag) {
+                "form" -> walk(node.children, node)
+                in fieldContainers -> walk(node.children, owner)
+                "button" -> if (owner != null && offersDraftAction(node.original)) put(node, owner)
+            }
         }
-        return raw.trim().toFloatOrNull()?.takeIf { it.isFinite() }
     }
-    val lo = number("min", 0f) ?: return null
-    val hi = number("max", 100f) ?: return null
-    val range = hi - lo
-    if (!range.isFinite() || range <= 0f) return null
-    val steps = if ("step" in node.attrs) {
-        val step = number("step", 0f) ?: return null
-        val intervals = range.toDouble() / step
-        val count = round(intervals)
-        if (!intervals.isFinite() || count !in 2.0..1001.0 || abs(intervals - count) > 0.0001) return null
-        count.toInt() - 1
-    } else 0
-    val initial = number(if ("value" in node.attrs) "value" else "defaultValue", lo) ?: return null
-    return SliderSpec(lo, hi, steps, initial)
+    walk(roots, null)
 }
 
 internal fun controlInitial(node: ComponentNode): Any? = when (node.tag) {
-    "checkbox" -> isTrueAttr(node.attrs["defaultChecked"]) || isTrueAttr(node.attrs["checked"])
-    "slider" -> sliderSpec(node)?.displayed(null)?.toDouble()
     "radio-group" -> node.radioGroup?.initial
     "date-picker" -> (node.dateDomain?.resolve(false, null) as? ChoiceState.Selected)?.value
     "segmented-control", "select" -> staticText(node.attrs["value"] ?: node.attrs["defaultValue"])
-    else -> staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"]) ?: ""
+    else -> node.scalar?.initial
 }
 
 /** 无效快照永远不携带半份结果。调用者只能把 Ready.values 填入草稿，不执行任何模型动作。 */
@@ -116,6 +84,7 @@ internal fun collectFormValues(
 ): FormProjection {
     if (scope == null) return FormProjection.Blocked("此处为只读预览。")
     if (eachInstance >= 0) return FormProjection.Blocked("循环内的表单暂不支持回填。")
+    if (form.tag != "form" || form.issues.isNotEmpty()) return FormProjection.Blocked("表单声明无效，无法回填。")
     val out = ProjectedFields()
     val expressions = ExpressionSession()
     val expressionScope by lazy(LazyThreadSafetyMode.NONE) { scope.snapshot(aliases) }
@@ -135,7 +104,9 @@ internal fun collectFormValues(
                 continue
             }
             if (!visible) return "有字段位于不支持的容器中，无法确认显示内容。"
-            if (blockedInput(node)) return "为保护隐私，含敏感或不支持的输入类型时不回填。"
+            if (node.issues.isNotEmpty() || (node.tag in scalarFieldTags && node.scalar == null)) {
+                return "含无效字段或不支持的输入类型，无法回填。"
+            }
             if (node.flag("disabled")) continue
             val id = staticText(node.attrs["id"])
             val name = id ?: staticText(node.attrs["name"]) ?: staticText(node.attrs["label"]) ?: "${node.tag}#${out.size}"
@@ -145,7 +116,7 @@ internal fun collectFormValues(
             if (!keyAllowed(key)) return "有字段在当前页面不可操作，无法回填。"
             val raw = scope.current(key, controlInitial(node))
             val value = when (node.tag) {
-                "slider" -> sliderSpec(node)?.displayed(raw)?.toDouble() ?: return "滑块范围或步长无效。"
+                in scalarFieldTags -> node.scalar?.normalize(raw) ?: return "字段值已失效，请重新填写。"
                 "date-picker" -> when (val date = node.dateDomain?.current(scope, key)) {
                     null, ChoiceState.Invalid -> return "请重新选择范围内的有效日期。"
                     ChoiceState.Cleared, ChoiceState.Unset -> {
@@ -156,7 +127,7 @@ internal fun collectFormValues(
                 }
                 "radio-group" -> {
                     val group = node.radioGroup ?: return "单选组声明无效。"
-                    if (raw == null) {
+                    if (raw == null && !scope.has(key)) {
                         if (group.required) return "请完成必选的单选组。"
                         null // 可选且未选择，草稿中明确标为空；不同于已失效的历史值。
                     } else group.selection(raw) ?: return "请重新选择有效的单选项。"
@@ -172,7 +143,7 @@ internal fun collectFormValues(
                         is ChoiceState.Selected -> selection.value
                     }
                 }
-                else -> raw
+                else -> return "字段类型不支持回填。"
             }
             if (node.flag("required") && (value == null || (node.tag == "checkbox" && value == false) || value is String && value.isBlank())) {
                 return "请填写或勾选所有必填项。"

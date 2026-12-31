@@ -37,7 +37,7 @@ class ComponentRegistryTest {
         // + N-3c：link/cite/codecite/filecite/filenavlist（PART 12 引用组件呈现端）
         // + N-3d：async-image-group（PART 8.2 图片组：bento 网格+只读轮播）
         // + N-4-2：button/checkbox/input/textarea/segmented-control/slider（PART 9 首批六控件）
-        // + N-4-3a/b/c：radio-group 与其结构子件 radio、select、date-picker
+        // + N-4-3a/b/c/d：radio-group 与其结构子件 radio、select、date-picker、form
         val expected = setOf(
             "badge", "text", "title", "caption", "row", "col", "card", "divider",
             "list", "list-item", "table", "table-section", "table-row", "table-cell",
@@ -45,10 +45,18 @@ class ComponentRegistryTest {
             "link", "cite", "codecite", "filecite", "filenavlist",
             "async-image-group",
             "button", "checkbox", "input", "textarea", "segmented-control", "slider",
-            "radio-group", "radio", "select", "date-picker",
+            "radio-group", "radio", "select", "date-picker", "form",
         )
-        assertEquals(31, expected.size)
+        assertEquals(32, expected.size)
         assertEquals(expected, ComponentRegistry.renderableV1Tags)
+    }
+
+    @Test fun formInheritsPart51AndOnlyAddsTheFivePart911Attributes() {
+        val common = setOf("align", "background", "border", "clip", "direction", "disableAutoSpacing", "flex", "flush",
+            "gap", "height", "id", "justify", "key", "maxHeight", "maxWidth", "minHeight", "minWidth", "padding",
+            "radius", "role", "scrollable", "theme", "width", "wrap")
+        assertEquals(common + setOf("aspectRatio", "maxSize", "minSize", "onSubmit", "size"),
+            ComponentRegistry.spec("form")!!.attrs.keys)
     }
 
     @Test fun datePickerWhitelistMatchesPart910WithoutName() {

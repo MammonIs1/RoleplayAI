@@ -88,7 +88,7 @@ object ComponentRegistry {
         put("popover-content", simpleSpec("popover-content", "align", "id", "showCloseButton", "side", "sideOffset")) // 5.14
         put("pressable", withCommon("pressable", "aspectRatio", "capture", "disabled", "inline", "maxSize", "minSize", "onClick", "size", "tooltip")) // 5.15
         put("reveal", simpleSpec("reveal", "id", "targetId")) // 5.16
-        put("form", withCommon("form")) // 5.1 提及（无独立小节 → 通用属性）
+        put("form", withCommon("form", "aspectRatio", "maxSize", "minSize", "onSubmit", "size", v1 = true)) // 5.1 + 9.11
 
         // ---- PART 8.1：async-image（N-3a 静态 src 渲染；query/ref 来源诚实占位=N-3b） ----
         // Schema v1 不设必填（src/query/ref 三来源互斥+至少其一的完整校验=N-3b 绑定层；
@@ -121,7 +121,7 @@ object ComponentRegistry {
         // ---- PART 9：交互控件（N-4-2 首批六件；属性白名单=A3 各节原文表） ----
         // 受控接线语义（specs/05 §3.2/3.3）：value/defaultValue/defaultChecked=声明初值；
         // onChange=受控声明（渲染器以 scope 键写实现受控语义——模型回调表达式不求值=函数支持未决，诚实边界）；
-        // button v1=禁用态呈现（回调执行基础设施未就绪——9.12 #5/#7 禁装饰性控件不假装可操作）。
+        // button 仅允许表单内明确 submit 的本地草稿动作；onClick / onSubmit 不执行模型代码。
         put("button", simpleSpec("button", "block", "color", "disabled", "id", "label", "loading", "onClick", "pill", "size", "submit", "uniform", "variant", v1 = true)) // 9.2（12 属性）
         put("checkbox", simpleSpec("checkbox", "checked", "defaultChecked", "disabled", "id", "label", "lineThrough", "name", "onChange", "required", "shape", "value", v1 = true)) // 9.5（11 属性）
         put("input", simpleSpec("input", "autoSelect", "defaultValue", "disabled", "fontSize", "id", "inputType", "invalid", "label", "mask", "name", "onChange", "pill", "placeholder", "required", "size", "value", "variant", v1 = true)) // 9.3（16 列+隐含 label=17）

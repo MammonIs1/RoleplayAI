@@ -117,6 +117,13 @@ data class ChatUiMessage(
 )
 data class ModelOption(val id: String, val title: String, val providerName: String, val spec: ReasoningSpecs.Spec, val configuredLevel: String? = null)
 
+/** 手动回填只追加到当前可编辑草稿，用户的空白和原文也不能被覆盖。 */
+internal fun appendFormDraft(current: String, values: Map<String, Any?>): String {
+    if (values.isEmpty()) return current
+    val summary = formatFormSummary(values)
+    return if (current.isEmpty()) summary else "$current\n\n$summary"
+}
+
 /** 表单批 · 提交值→结构化摘要（回填输入框供用户审阅——纯函数可测；不自动发送）。 */
 internal fun formatFormSummary(values: Map<String, Any?>): String {
     if (values.isEmpty()) return "【表单提交】（无字段值）"
@@ -126,6 +133,7 @@ internal fun formatFormSummary(values: Map<String, Any?>): String {
             (values as? ai.roleplay.ui.components.rendering.ProjectedFields)?.choiceText(k) ?: when (v) {
                 null -> "（空）"
                 is Boolean -> if (v) "已勾选" else "未勾选"
+                is Number -> ai.roleplay.domain.rendering.fmt(v) ?: "（无效数值）"
                 is List<*> -> if (v.isEmpty()) "（空列表）" else v.joinToString(", ") { formatFormInline(it) }
                 is Map<*, *> -> v.entries.joinToString(", ") { "${it.key}=${it.value}" }
                 else -> v.toString()
@@ -175,17 +183,6 @@ class ChatViewModel(private val container: AppContainer, private val conversatio
     // AR-34：消息和补齐后的引用快照同进同出，UI 不再另读一个易错位的 VM 缓存。
     private val chatHistory = ChatHistory(conversationId, container.messageStore, container.registryDao, ::mapRow)
     internal val window = chatHistory.window
-
-    // 表单批：提交回路——form submit → 结构化摘要 → 回填输入框 → 用户明确发送（不自动发送，Astra 裁决）。
-    // seq 包装：连续提交相同值时 StateFlow 同值 confla 不发射 → 序号单调递增保证每次提交都触发回填桥。
-    private val _formDraftInsert = MutableStateFlow<Pair<Long, String>?>(null)
-    val formDraftInsert = _formDraftInsert.asStateFlow()
-    private var formInsertSeq = 0L
-    fun consumeFormInsert() { _formDraftInsert.value = null } // 应用一次即清（防重组重复回填）
-    fun submitFormValues(values: Map<String, Any?>) {
-        formInsertSeq++
-        _formDraftInsert.value = formInsertSeq to formatFormSummary(values)
-    }
 
     // AR-27b：会话级 Agent 绑定（specs/07 §3.2，settingsJson.agentId 零迁移）——null=未绑定（普通生成）。
     private val _agentBinding = MutableStateFlow<String?>(null)
@@ -1472,7 +1469,7 @@ fun ChatScreen(
     val savingAgent by vm.savingAgent.collectAsStateWithLifecycle()
     val activeAgent = if (mode == ConversationMode.CHAT) allAgents.firstOrNull { it.id == agentBinding } else null
     // A1-P0-4：草稿按会话保留（缓存初始化+键入即存）；rememberSaveable 兜底进程死亡
-    var input by rememberSaveable { mutableStateOf(vm.getDraft()) }
+    var input by rememberSaveable(conversationId) { mutableStateOf(vm.getDraft()) }
     fun sendInput() {
         if (searchBlocked) return
         val text = input
@@ -1484,15 +1481,10 @@ fun ChatScreen(
             }
         }
     }
-    // 表单批：form submit → 摘要回填输入框（用户明确发送——不自动发送；应用一次即清防重复回填）。
-    // GPT-6.3 Astra④：非空草稿**追加不覆盖**（无撤销保护缺口关闭——用户发送前可改可删）。
-    val formInsert by vm.formDraftInsert.collectAsStateWithLifecycle()
-    LaunchedEffect(formInsert) {
-        formInsert?.let { (_, text) ->
-            input = if (input.isBlank()) text else input + "\n\n" + text
-            vm.saveDraft(input)
-            vm.consumeFormInsert()
-        }
+    // 点击和追加在同一 UI 事件完成；不用可合并的 StateFlow 单槽转发，不排队到下次进页。
+    val fillFormDraft: (Map<String, Any?>) -> Unit = { values ->
+        input = appendFormDraft(input, values)
+        vm.saveDraft(input)
     }
     var showModelPicker by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) } // T-CONFARCH UI：右侧滑出对话设置
@@ -1750,7 +1742,7 @@ fun ChatScreen(
                         onOpenCanvas = if (!msg.isUser) ({ onOpenCanvas(msg.messageId) }) else null,
                         citationLookup = if (regen) null else window::lookup,
                         messageScope = if (msg.agentNotice == null) vm.messageScopeFor(msg, regen) else null,
-                        onFormSubmit = if (regen || msg.agentNotice != null) null else vm::submitFormValues,
+                        onFormSubmit = if (regen || msg.agentNotice != null) null else fillFormDraft,
                         avatarUri = msg.speakerId?.let { characterAvatars[it] },
                         posRecorder = { id, y, h -> bubblePos[id] = y to h },
                         highlighted = msg.id == highlightedMsgId,
