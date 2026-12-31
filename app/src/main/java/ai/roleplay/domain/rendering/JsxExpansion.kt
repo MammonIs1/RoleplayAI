@@ -126,6 +126,15 @@ internal class Expansion {
         instance: List<Int>,
         conditional: Boolean,
     ): ExpandedNode.Element {
+        // 合法 radio 只会由组一次性消费。单独到达这里的是孤儿或错父项，不能递归激活其内容。
+        if (node.tag == "radio") throw JsxLimit("单选项必须直接位于单选组内，保留原文")
+        if (node.tag == "radio-group") {
+            val group = node.radioGroup ?: throw JsxLimit("单选组无效、含动态选项或选项过多，保留原文")
+            // 不再展开标签文本，但每次迭代都要按全部子节点及完整组原文记账。
+            chargeNodes(group.contentNodes)
+            chargeChars(node.end - node.start)
+            return ExpandedNode.Element(node, emptyList(), instance, conditional, null, emptyList())
+        }
         // 叶节点按整个标签计费，含未知/不可渲染组件的源码回退；容器只收自身属性，不重计子树。
         if (node.children.isEmpty()) chargeChars(node.end - node.start)
         else for (attr in node.attrs.values) when (attr) {

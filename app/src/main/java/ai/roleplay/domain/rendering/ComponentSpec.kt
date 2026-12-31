@@ -13,8 +13,8 @@ package ai.roleplay.domain.rendering
  *   ① 属性名白名单（未知属性忽略+报告）② 必填属性（缺失报告错误态）
  *   ③ 枚举值（仅规范明示例举的属性，如 stack-item placement；表达式值静态不可判，放行）。
  *   规范未给出类型定义的值域不做臆造类型校验（宁可宽松放行，不误杀合法输出）。
- * - allowedParent 仅对规范明写「必须」的约束生效（PART 5.8「StackItem 必须是 Stack 的直接子组件」）；
- *   「子组件：X」属描述性预期，v1 不强制（避免误伤合法嵌套）。
+ * - allowedParent 对明写「必须」的约束（PART 5.8）及 D-N4-6（radio 直属 radio-group）生效；
+ *   其他「子组件：X」不一概强制。
  * - renderableV1 = N-1b 静态渲染子集成员（MASTER_TASKS 承诺子集
  *   badge/card/row/col/text/title/caption/divider/list/table + 其结构子件 list-item/table-section/table-row/table-cell）。
  *   非成员 = 注册表认识但渲染器暂不画——N-1b 按此标志决定渲染或安全降级，注册表与渲染能力一一对账。

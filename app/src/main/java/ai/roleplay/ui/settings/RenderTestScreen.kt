@@ -50,8 +50,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import ai.roleplay.di.AppContainer
+import ai.roleplay.ui.chat.formatFormSummary
 import ai.roleplay.ui.components.rendering.FoldableMarkdown
 import ai.roleplay.ui.components.rendering.LocalSaver
+import ai.roleplay.ui.components.rendering.MessageScope
 import ai.roleplay.ui.components.rendering.PngResult
 import ai.roleplay.ui.components.rendering.backgroundPng
 import ai.roleplay.ui.components.rendering.foregroundExport
@@ -74,6 +76,9 @@ fun RenderTestScreen(container: AppContainer, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var capturing by remember { mutableStateOf(false) }
     var captureMsg by remember { mutableStateOf<String?>(null) }
+    // 仅本页固定单选样本授权交互，跨列表回收保留；不绑定聊天、存储、网络或自动发送。
+    val sampleScope = remember { MessageScope() }
+    var sampleDraft by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(captureMsg) {
         if (captureMsg != null) { kotlinx.coroutines.delay(5000); captureMsg = null }
@@ -127,6 +132,15 @@ fun RenderTestScreen(container: AppContainer, onBack: () -> Unit) {
                 items(RenderSamples.samples.size) { i ->
                     val (title, content) = RenderSamples.samples[i]
                     SampleCard(title, content, "rt$i")
+                }
+                item {
+                    SampleCard("组件 · 单选与本地草稿", "", "radio") {
+                        Text("只在测试间预览，不写入对话，也不会发送。", style = MaterialTheme.typography.bodySmall)
+                        FoldableMarkdown(RenderSamples.radioForm, seed = "render-test:radio", messageScope = sampleScope,
+                            onFormSubmit = { sampleDraft = formatFormSummary(it) })
+                        Text(sampleDraft?.let { "上次填入的测试草稿：\n$it" } ?: "测试草稿为空。",
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
                 item { SampleCard("音频消息（形态示意）", "", "audio-mock", extra = { AudioMockCard() }) }
                 item { SampleCard("视频消息（形态示意）", "", "video-mock", extra = { VideoMockCard() }) }
@@ -269,6 +283,10 @@ private fun VideoMockCard() {
 
 /** 样本集：覆盖表格/代码/结构化数据/富文本/链接/特殊内容/混排。 */
 object RenderSamples {
+    internal const val radioForm = "<form><radio-group id='period' label='出发时间' direction='horizontal' defaultValue='清晨' required>" +
+        "<radio value='清晨'/><radio value='午后'/><radio disabled value='深夜'/></radio-group><button submit/></form>\n" +
+        "<text>当前选择：{period}</text>"
+
     val samples: List<Pair<String, String>> = buildList {
         add("表格 · 基础" to """
 | 角色 | 阵营 | 好感度 |

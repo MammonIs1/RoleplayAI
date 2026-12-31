@@ -126,6 +126,9 @@ object ComponentRegistry {
         put("checkbox", simpleSpec("checkbox", "checked", "defaultChecked", "disabled", "id", "label", "lineThrough", "name", "onChange", "required", "shape", "value", v1 = true)) // 9.5（11 属性）
         put("input", simpleSpec("input", "autoSelect", "defaultValue", "disabled", "fontSize", "id", "inputType", "invalid", "label", "mask", "name", "onChange", "pill", "placeholder", "required", "size", "value", "variant", v1 = true)) // 9.3（16 列+隐含 label=17）
         put("textarea", simpleSpec("textarea", "autoResize", "autoSelect", "defaultValue", "disabled", "id", "invalid", "label", "maxRows", "name", "onChange", "placeholder", "required", "rows", "size", "value", "variant", v1 = true)) // 9.4（15 列+隐含 label=16）
+        // 9.6：状态只属于组；radio 只由直接父组消费，不是独立表单字段。
+        put("radio-group", simpleSpec("radio-group", "defaultValue", "direction", "disabled", "id", "label", "name", "onChange", "required", "value", v1 = true))
+        put("radio", simpleSpec("radio", "disabled", "id", "required", "value", parent = setOf("radio-group"), v1 = true))
         put("segmented-control", simpleSpec("segmented-control", "defaultValue", "disabled", "id", "label", "onChange", "options", "pill", "size", "value", "variant", v1 = true)) // 9.8（10 属性）
         put("slider", simpleSpec("slider", "defaultValue", "disabled", "id", "label", "marks", "max", "min", "name", "onChange", "required", "sliderStyle", "step", "value", v1 = true)) // 9.9（12 列+label=13）
 

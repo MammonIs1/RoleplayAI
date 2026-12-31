@@ -1,6 +1,7 @@
 package ai.roleplay.ui.components.rendering
 
 import ai.roleplay.domain.rendering.ExprEvalScope
+import ai.roleplay.domain.rendering.RadioGroupSpec
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -30,7 +31,11 @@ class MessageScope : ExprEvalScope {
     fun writtenKeys(): Set<String> = map.keys.toSet()
 }
 
-internal data class ControlAlias(val canonicalKey: String?, val initial: Any?)
+internal data class ControlAlias(
+    val canonicalKey: String?,
+    val initial: Any?,
+    val radioGroup: RadioGroupSpec? = null,
+)
 internal typealias ControlAliases = Map<String, ControlAlias>
 
 internal fun ControlAliases.isAmbiguous(id: String): Boolean = get(id)?.let { it.canonicalKey == null } == true
@@ -53,6 +58,7 @@ internal data class MessageScopeSnapshot(
         if (hasDirect(name)) return true
         val entry = aliases[name] ?: return false
         val canonical = entry.canonicalKey ?: return false
+        if (entry.radioGroup != null) return get(name) != null
         return values.containsKey(canonical) || entry.initial != null
     }
 
@@ -60,6 +66,7 @@ internal data class MessageScopeSnapshot(
         if (hasDirect(name)) return values[name]
         val entry = aliases[name] ?: return null
         val canonical = entry.canonicalKey ?: return null
+        if (entry.radioGroup != null) return entry.radioGroup.selection(values[canonical] ?: entry.initial)
         return if (values.containsKey(canonical)) values[canonical] else entry.initial
     }
 

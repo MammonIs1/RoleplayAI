@@ -48,6 +48,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ai.roleplay.domain.rendering.ComponentNode
 import ai.roleplay.domain.rendering.JsxBlock
 import ai.roleplay.domain.rendering.JsxPlan
 import ai.roleplay.ui.theme.RSpacing
@@ -193,7 +194,7 @@ internal class BlockEvents(
     private var displayedRevision = scope?.revision ?: 0L
     var aliases: ControlAliases = page.value.scope?.aliases.orEmpty()
         private set
-    private var activeKeys: Set<String> = controlKeys(displayed, source, blockSeed)
+    private var controls = controlsOf(displayed)
     private var sendToDraft = submit
     // A discrete choice invalidates the currently displayed plan immediately. Continuous
     // text/slider updates are allowed to arrive before Compose has had a chance to call
@@ -203,6 +204,13 @@ internal class BlockEvents(
     private var generationPending = false
     val editable = scope != null && block.complete
     val offersDraft: Boolean get() = editable && !generationPending && sendToDraft != null
+    /** UI 与回调共用发布检查。pending 可以保留旧树供连续输入，但不能继续显示为可选择。 */
+    val offersChoice: Boolean get() {
+        val snapshot = page.value
+        return editable && !generationPending && !discretePlanInvalidated &&
+            scope?.revision == displayedRevision && snapshot.ready && snapshot.revision == displayedRevision &&
+            snapshot.plans[block] === displayedPlan && aliases == snapshot.scope?.aliases
+    }
 
     val revision: Long get() = displayedRevision
 
@@ -219,7 +227,7 @@ internal class BlockEvents(
     ) {
         if (displayedPlan !== displayed || this.aliases !== aliases) {
             this.aliases = aliases
-            activeKeys = controlKeys(displayed, source, blockSeed)
+            controls = controlsOf(displayed)
         }
         displayedPlan = displayed
         displayedRevision = revision
@@ -229,12 +237,7 @@ internal class BlockEvents(
         lastWriteRevision = revision
     }
 
-    private fun current(expectedRevision: Long?): Boolean =
-        active && editable &&
-            (expectedRevision == null || expectedRevision == displayedRevision) &&
-            page.value.plans[block] === displayedPlan
-
-    fun keyAllowed(key: String): Boolean = key in activeKeys
+    fun keyAllowed(key: String): Boolean = key in controls
 
     private fun revisionAllowed(expectedRevision: Long?): Boolean {
         if (expectedRevision != null && expectedRevision != displayedRevision) return false
@@ -244,10 +247,10 @@ internal class BlockEvents(
 
     /** 连续 IME/滑块事件允许沿用同一帧旧代次，但已移除的控件键不能写回。 */
     fun edit(key: String, value: Any?, expectedRevision: Long? = null) {
-        // 连续输入不因同帧重算而丢失；activeKeys 仍会阻止已从当前计划移除的旧控件。
+        // 单选组只接受离散选择，不能用连续编辑路径绕过选项和代次校验。
         if (active && editable &&
             revisionAllowed(expectedRevision) &&
-            keyAllowed(key)
+            keyAllowed(key) && controls[key]?.radioGroup == null
         ) {
             scope?.set(key, value)
             lastWriteRevision = scope?.revision ?: displayedRevision
@@ -256,12 +259,12 @@ internal class BlockEvents(
 
     /** 离散点击与连续键入不同：若条件/选项已变化，即使尚未重组，也不要写回旧选择。 */
     fun choose(key: String, value: Any?, expectedRevision: Long? = null) {
-        if (generationPending || discretePlanInvalidated || scope?.revision != displayedRevision) return
-        if (current(expectedRevision) && keyAllowed(key)) {
-            scope?.set(key, value)
-            lastWriteRevision = scope?.revision ?: displayedRevision
-            discretePlanInvalidated = true
-        }
+        if (!active || (expectedRevision != null && expectedRevision != displayedRevision) || !offersChoice) return
+        val field = controls[key] ?: return
+        if (field.radioGroup != null && field.radioGroup.selection(value) == null) return
+        scope?.set(key, value)
+        lastWriteRevision = scope?.revision ?: displayedRevision
+        discretePlanInvalidated = true
     }
 
     fun fillDraft(project: () -> FormProjection) {
@@ -280,13 +283,13 @@ internal class BlockEvents(
         sendToDraft?.invoke(form.values)
     }
 
-    private fun controlKeys(plan: JsxPlan.Ready, source: String, blockSeed: String): Set<String> {
-        if (source.isEmpty() || blockSeed.isEmpty()) return emptySet()
-        return buildSet {
+    private fun controlsOf(plan: JsxPlan.Ready): Map<String, ComponentNode> {
+        if (source.isEmpty() || blockSeed.isEmpty()) return emptyMap()
+        return buildMap {
             plan.forEachControl { node ->
                 val id = staticText(node.attrs["id"])
                 if (id == null || !aliases.isAmbiguous(id)) {
-                    add(controlKey(source, blockSeed, emptyList(), node))
+                    put(controlKey(source, blockSeed, emptyList(), node), node)
                 }
             }
         }

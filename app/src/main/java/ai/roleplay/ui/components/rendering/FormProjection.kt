@@ -13,7 +13,7 @@ import ai.roleplay.domain.rendering.segmentOptions
 import kotlin.math.abs
 import kotlin.math.round
 
-internal val formControlTags = setOf("input", "textarea", "checkbox", "segmented-control", "slider")
+internal val formControlTags = setOf("input", "textarea", "checkbox", "radio-group", "segmented-control", "slider")
 private val fieldContainers = setOf("row", "col", "card")
 private val supportedInputTypes = setOf("text", "number", "numeric", "decimal", "email", "url", "tel", "phone")
 
@@ -23,9 +23,6 @@ internal fun blockedInput(node: ComponentNode): Boolean {
     val type = node.attrs["inputType"]
     return "mask" in node.attrs || (type != null && staticText(type)?.lowercase() !in supportedInputTypes)
 }
-
-internal fun ComponentNode.flag(name: String): Boolean =
-    attrs[name]?.let { staticText(it)?.equals("false", ignoreCase = true) != true } ?: false
 
 /** 只接受裸 submit 或明确的静态 true；字符串乱码、表达式和 disabled 都不是授权。 */
 internal fun offersDraftAction(button: ComponentNode): Boolean =
@@ -71,6 +68,7 @@ internal fun sliderSpec(node: ComponentNode): SliderSpec? {
 internal fun controlInitial(node: ComponentNode): Any? = when (node.tag) {
     "checkbox" -> isTrueAttr(node.attrs["defaultChecked"]) || isTrueAttr(node.attrs["checked"])
     "slider" -> sliderSpec(node)?.displayed(null)?.toDouble()
+    "radio-group" -> node.radioGroup?.initial
     "segmented-control" -> staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"])
     else -> staticText(node.attrs["value"]) ?: staticText(node.attrs["defaultValue"]) ?: ""
 }
@@ -88,8 +86,9 @@ internal fun projectForm(
     form: ExpandedNode.Element,
     scope: MessageScope?,
     aliases: ControlAliases = emptyMap(),
+    keyAllowed: (String) -> Boolean = { true },
 ): FormProjection = if (form.conditional) FormProjection.Blocked("条件内的表单暂不支持回填。")
-else collectFormValues(source, blockSeed, form.eachInstance, form.original, scope, aliases)
+else collectFormValues(source, blockSeed, form.eachInstance, form.original, scope, aliases, keyAllowed)
 
 internal fun collectFormValues(
     source: String,
@@ -98,6 +97,7 @@ internal fun collectFormValues(
     form: ComponentNode,
     scope: MessageScope?,
     aliases: ControlAliases = emptyMap(),
+    keyAllowed: (String) -> Boolean = { true },
 ): FormProjection {
     if (scope == null) return FormProjection.Blocked("此处为只读预览。")
     if (eachInstance >= 0) return FormProjection.Blocked("循环内的表单暂不支持回填。")
@@ -111,6 +111,9 @@ internal fun collectFormValues(
             }
             val node = (content as? ContentNode.Component)?.node ?: continue
             if (node.tag == "form") continue // 独立的提交边界，由内层按钮处理
+            if (node.tag == "radio" || (node.tag == "radio-group" && node.radioGroup == null)) {
+                return "单选组声明无效，无法回填。"
+            }
             if (node.tag !in formControlTags) {
                 walk(node.children, visible && node.tag in fieldContainers)?.let { return it }
                 continue
@@ -123,9 +126,17 @@ internal fun collectFormValues(
             if (name in out || (id != null && aliases.isAmbiguous(id))) return "字段名称重复，无法区分。"
             if (node.flag("invalid")) return "请先检查无效字段。"
             val key = controlKey(source, blockSeed, emptyList(), node)
+            if (!keyAllowed(key)) return "有字段在当前页面不可操作，无法回填。"
             val raw = scope.current(key, controlInitial(node))
             val value = when (node.tag) {
                 "slider" -> sliderSpec(node)?.displayed(raw)?.toDouble() ?: return "滑块范围或步长无效。"
+                "radio-group" -> {
+                    val group = node.radioGroup ?: return "单选组声明无效。"
+                    if (raw == null) {
+                        if (group.required) return "请完成必选的单选组。"
+                        null // 可选且未选择，草稿中明确标为空；不同于已失效的历史值。
+                    } else group.selection(raw) ?: return "请重新选择有效的单选项。"
+                }
                 "segmented-control" -> {
                     val options = expressions.segmentOptions(node, expressionScope) ?: return "选项无法解析。"
                     if (raw == null) return "请先选择一项。"

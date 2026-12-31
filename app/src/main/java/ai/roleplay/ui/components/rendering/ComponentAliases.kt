@@ -14,7 +14,8 @@ import ai.roleplay.domain.rendering.extractTableSpec
 private val containers = setOf("badge", "text", "title", "caption", "row", "col", "card", "list", "list-item", "form")
 
 private fun ComponentNode.canDeclare(): Boolean = tag in formControlTags && !blockedInput(this) &&
-    !flag("disabled") && (tag != "slider" || sliderSpec(this) != null)
+    !flag("disabled") && (tag != "slider" || sliderSpec(this) != null) &&
+    (tag != "radio-group" || radioGroup != null)
 
 /** 与渲染器一致，只遍历能到达的字段。不能把按钮的标签、图片组或表格中被忽略的子节点当控件。 */
 internal fun JsxPlan.Ready.forEachControl(visit: (ComponentNode) -> Unit) {
@@ -45,7 +46,7 @@ private class PageBlock(val segment: FoldParser.Segment, val block: JsxBlock.Par
     private fun MutableMap<String, ControlAlias>.add(node: ComponentNode) {
         val name = staticText(node.attrs["id"]) ?: return
         val key = controlKey(segment.rawText, segment.blockSeed, emptyList(), node)
-        declare(name, ControlAlias(key, controlInitial(node)))
+        declare(name, ControlAlias(key, controlInitial(node), node.radioGroup))
     }
 
     /** 只用无条件声明引导同块和向前引用，不能把候选表直接交给 UI。 */

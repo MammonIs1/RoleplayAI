@@ -58,7 +58,16 @@ data class ComponentNode(
     val end: Int,
     /** 本节点校验问题（空 = 完全合法）；父级约束等问题同时汇总到 BuildResult.issues。 */
     val issues: List<JsxIssue>,
-)
+) {
+    /** 禁用、必填等保护位仅在未声明或明确静态 false 时关闭，动态表达式不提供授权。 */
+    internal fun flag(name: String): Boolean {
+        val value = attrs[name] ?: return false
+        return value !is JsxAttrValue.Static || !value.text.trim().equals("false", ignoreCase = true)
+    }
+
+    /** 在建树时一次解析；计划、重组、事件和原树投影均不得再解释子标签。 */
+    internal val radioGroup = if (tag == "radio-group") parseRadioGroup(this) else null
+}
 
 class BuildResult(
     val roots: List<ContentNode>,

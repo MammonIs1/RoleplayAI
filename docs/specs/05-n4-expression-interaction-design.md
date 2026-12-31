@@ -74,7 +74,7 @@ path      := IDENT ('.' IDENT | '[' NUMBER ']')*     ← 绑定路径引用（§
 | input | 17 | OutlinedTextField | inputType 枚举映射；invalid/required 视觉态 |
 | textarea | 16 | BasicTextField+autoResize | rows/maxRows |
 | checkbox | — | Checkbox | checked+onChange |
-| radio-group / radio | 10+4 | 自组选择状态 | **radio allowedParent=radio-group**（stack-item 先例） |
+| radio-group / radio | 9+4 | RadioButton + 整行单选 | **radio allowedParent=radio-group**（按 PART 9.6 原文校正；现行子集见 §10） |
 | select | 17 | ExposedDropdownMenu（或自组） | options 数据协议；popover 词表共享 align/side |
 | segmented-control | 10 | SegmentedButton | 直接对应 |
 | slider | 13 | Slider+marks | min/max/step |
@@ -167,3 +167,17 @@ path      := IDENT ('.' IDENT | '[' NUMBER ']')*     ← 绑定路径引用（§
 3. **一次消息计划**：各块、条件、循环、内联、选项共享 10,000 步、524,288 单元处理量。节点、链运算、路径段、集合构造和选项项数计步，非随机访问 List 下标另计遍历。处理量计入路径、键、字符串读入、中间拼接以及选项键和标签检查。单标量和每次求值的累计拼接各限 65,536，分配前预留；不是只看最终长度。失败不退款，未选分支不求值；同一快照按模板缓存内联及选项语法结果，不缓存求值结果。与 specs/06 §9～10 的分段、节点、访问和展示量独立计量。
 4. **降级与点击**：超限时只读整块原文并提示原因，不激活已展开的局部控件。不超预算的非法内联式保留字面，条件/循环未决按原契约只读，普通无效选项保留占位。只格式化有限标量；集合限于路径、迭代等结构化消费，不拼接、不递归转文字；失败原因不插入原文、变量名及值。选项先检查 100 项上限再取项，字符串先计量再判空、去重。静态表单复核在单次检查内共用独立同限额度，点击还须通过当前消息计划校验，拒绝部分回填；动态回填依然不开放。
 5. 以上是本地规则，不是设备性能保证。完整绑定注册、跨块别名与实例身份（AR-26）、异步解析和流式计算（AR-15d）、真实 Compose 与设备验收分开追踪。
+
+## 10. N-4-3a：单选组（2026-12-31，PART 9.6 与 9.12）
+
+```jsx
+<form><radio-group id="period" label="出发时间" direction="horizontal" defaultValue="清晨" required><radio value="清晨"/><radio value="午后"/><radio disabled value="深夜"/></radio-group><button submit/></form>
+<text>当前选择：{period}</text>
+```
+
+1. `radio-group` 九属性按原文，`radio` 四属性且必须直属。只有组是字段，子项 id 不产生控件键、表达式别名或额外草稿字段。建树时由 `RadioGroupSpec` 一次分析**原始**子树，组内仅容许空白及 1～100 个静态单选项；子项文字只作纯文本，缺省显示值。标签和值不同则同时展示，避免用户只能看到别名而看不到要填入的实际值。横向 `horizontal` / `row` 自动换行，默认纵向；整行一个单选语义与点击入口。
+2. 本地协议取去首尾空白的非空静态字符串；组的 id/name/label/value/defaultValue 及子项 value 不接受表达式、裸属性或含控制字符的值。大小写有别，禁用项也参与去重。`value` 优先于 `defaultValue`，显式初选必须命中可选项。`disabled`、`required` 只有缺省或静态 `false` 才关闭；禁用子项不可点击，不触发必选；组或任一可用子项声明必选，则必须选中某个可用项。禁用组不进入草稿，启用组须至少有一个可用项。
+3. 孤儿项、错父、未知或重复属性、组内指令、嵌套标签、表达式标签、非法值域等到达展开器时整块保留原文，不能激活其中的按钮或导出局部别名。每份展开按组原文长度和实际全部节点记账，不能通过重复单选绕过消息额度。普通条件可控制整组可见性；循环内仍只读，涉及条件/循环的原树表单不回填。
+4. 遵守 specs/06 §14：`onChange` 不执行模型代码，交互是本地 `BlockEvents.choose` 写唯一组键，不能经 `edit` 注入；单选、分段、勾选共用当前页 Ready、编辑代次及别名检查。在途展示旧树不允许离散写入。只有有效选项进入表达式、选中态及草稿；同一结构键若残存旧选项，值域外或已禁用时不回落为默认选择、不公布别名值、不能回填，须手动重选。可选且从未选择时不造表达式值，显式草稿记为“（空）”，与旧值失效区分。
+5. 回填仍是用户点击“填入草稿”才执行的本地动作，不自动发送。生产投影额外按当前块准入键核对每个非禁用字段，避免不支持的外层容器使控件禁用却能填入其初值。渲染测试间增加单选专用、本页内存态样本，点击后仅在卡片内预览上次填入的测试草稿；不读写任何聊天。JVM 核实原树、计划、事件、表达式及草稿，不替代真实 Compose 与设备验收（specs/03）。
+6. 此批不覆盖 `select`、`date-picker`、所有控件的八原则复核或 N-4-4。PART 9.12 #8 不因此放开外部操作；不识别 DIL Hook、不执行任意模型回调、不新增持久化。

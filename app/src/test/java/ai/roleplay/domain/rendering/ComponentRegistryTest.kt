@@ -37,6 +37,7 @@ class ComponentRegistryTest {
         // + N-3c：link/cite/codecite/filecite/filenavlist（PART 12 引用组件呈现端）
         // + N-3d：async-image-group（PART 8.2 图片组：bento 网格+只读轮播）
         // + N-4-2：button/checkbox/input/textarea/segmented-control/slider（PART 9 首批六控件）
+        // + N-4-3a：radio-group 与其结构子件 radio
         val expected = setOf(
             "badge", "text", "title", "caption", "row", "col", "card", "divider",
             "list", "list-item", "table", "table-section", "table-row", "table-cell",
@@ -44,9 +45,22 @@ class ComponentRegistryTest {
             "link", "cite", "codecite", "filecite", "filenavlist",
             "async-image-group",
             "button", "checkbox", "input", "textarea", "segmented-control", "slider",
+            "radio-group", "radio",
         )
-        assertEquals(27, expected.size)
+        assertEquals(29, expected.size)
         assertEquals(expected, ComponentRegistry.renderableV1Tags)
+    }
+
+    @Test fun radioGroupWhitelistUsesPart96AndDirectParentOnly() {
+        assertEquals(setOf("defaultValue", "direction", "disabled", "id", "label", "name", "onChange", "required", "value"),
+            ComponentRegistry.spec("radio-group")!!.attrs.keys)
+        val radio = ComponentRegistry.spec("radio")!!
+        assertEquals(setOf("disabled", "id", "required", "value"), radio.attrs.keys)
+        assertEquals(setOf("radio-group"), radio.allowedParent)
+        val source = "<radio-group><radio value='a'/><row><radio value='b'/></row></radio-group><radio value='c'/>"
+        val tree = ComponentTreeBuilder.build(source, JsxScanner.scan(source, ComponentRegistry.classifier()))
+        assertEquals(listOf(source.indexOf("<radio value='b'"), source.indexOf("<radio value='c'")),
+            tree.issues.filter { it.kind == IssueKind.PARENT_CONSTRAINT }.map { it.at })
     }
 
     @Test

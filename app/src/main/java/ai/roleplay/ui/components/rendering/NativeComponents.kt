@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -201,6 +207,7 @@ private fun renderComponent(source: String, c: Element) {
         "checkbox" -> renderCheckbox(source, c.original)
         "input" -> renderInput(source, c.original)
         "textarea" -> renderTextarea(source, c.original)
+        "radio-group" -> renderRadioGroup(source, c.original)
         "segmented-control" -> renderSegmented(source, c.original, c.options)
         "slider" -> renderSlider(source, c.original)
         // PART 12 引用组件（N-3c）
@@ -711,7 +718,7 @@ private fun ReadOnlyCarousel(items: List<ComponentNode>) {
 private fun renderForm(source: String, c: Element) {
     val events = LocalBlockEvents.current
     val blockSeed = LocalBlockSeed.current
-    fun project() = projectForm(source, blockSeed, c, events.scope, events.aliases)
+    fun project() = projectForm(source, blockSeed, c, events.scope, events.aliases, events::keyAllowed)
     val projection = if (events.offersDraft) project() else null
     val fillDraft: ((Long) -> Unit)? = if (projection is FormProjection.Ready) {
         { revision -> events.fillDraft(revision, ::project) }
@@ -767,7 +774,7 @@ private fun renderCheckbox(source: String, c: ComponentNode) {
     val label = staticText(c.attrs["label"])
     val initial = controlInitial(c) as Boolean
     val checked = (events.scope?.current(key, initial) as? Boolean) ?: initial
-    val disabled = controlDisabled(key, events)
+    val disabled = controlDisabled(key, events) || !events.offersChoice
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = checked, onCheckedChange = { if (!disabled) events.choose(key, it, revision) }, enabled = !disabled)
         if (label != null) {
@@ -844,6 +851,54 @@ private fun renderTextarea(source: String, c: ComponentNode) {
     }
 }
 
+/** 9.6：整行一个可选择语义节点，子按钮不另加点击入口；只执行本地受控写入。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun renderRadioGroup(source: String, c: ComponentNode) {
+    val group = c.radioGroup ?: return // 无效声明已在计划阶段整体降级
+    val events = LocalBlockEvents.current
+    val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c)
+    val revision = LocalBlockRevision.current
+    val disabled = controlDisabled(key, events) || !events.offersChoice
+    val raw = events.scope?.current(key, group.initial) ?: group.initial
+    val selected = group.selection(raw)
+    val label = staticText(c.attrs["label"]) ?: staticText(c.attrs["name"]) ?: staticText(c.attrs["id"])
+    val choices: @Composable () -> Unit = {
+        for (option in group.options) {
+            val checked = option.value == selected
+            val enabled = !disabled && !option.disabled
+            Row(
+                Modifier.heightIn(min = 48.dp).selectable(
+                    selected = checked, enabled = enabled, role = Role.RadioButton,
+                    onClick = { if (enabled) events.choose(key, option.value, revision) },
+                ).padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = checked, onClick = null, enabled = enabled)
+                Column(Modifier.padding(start = 8.dp)) {
+                    Text(option.label, style = MaterialTheme.typography.bodyMedium,
+                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (option.label != option.value) {
+                        Text(option.value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth().selectableGroup()) {
+        if (label != null || group.required) {
+            Text((label ?: "单选") + if (group.required) "（必选）" else "", style = MaterialTheme.typography.labelLarge)
+        }
+        when (staticText(c.attrs["direction"])?.lowercase()) {
+            "horizontal", "row" -> FlowRow { choices() }
+            else -> choices()
+        }
+        if (raw != null && selected == null) {
+            Text("原选择已失效。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
 /**
  * segmented-control（9.8）——options JS 数组/对象字面量求值（N-4-2 字面量前提）；
  * 自组分段控件（M3 SegmentedButton API 版本敏感——自定义等价实现，版本确认后回访=如实登记）。
@@ -866,7 +921,7 @@ private fun renderSegmented(source: String, c: ComponentNode, entries: List<Pair
     val currentVal = events.scope?.current(key, initial) ?: initial
     val currentKey = currentVal?.let(::fmt)
     val selectedIdx = if (currentKey == null) -1 else entries.indexOfFirst { fmt(it.second) == currentKey }
-    val disabled = controlDisabled(key, events)
+    val disabled = controlDisabled(key, events) || !events.offersChoice
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         entries.forEachIndexed { i, (label, value) ->
             val selected = i == selectedIdx
