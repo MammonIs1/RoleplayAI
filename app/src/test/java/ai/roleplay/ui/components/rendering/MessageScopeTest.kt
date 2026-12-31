@@ -65,9 +65,7 @@ class MessageScopeTest {
 
     @Test
     fun aliasResolvesWithInitialFallback() {
-        val s = MessageScope()
-        // 注册别名（canonical=控件位置键，initial=声明初值）——未交互时 {temp} 显示 defaultValue（9.12 #4 完整闭环）
-        s.registerAlias("temp", "bs:input@5", "hello")
+        val s = MessageScope().snapshot(mapOf("temp" to ControlAlias("bs:input@5", "hello")))
         assertTrue(s.has("temp"))
         assertEquals("hello", s.get("temp"))
         // 表达式集成：{temp} → Ok("hello")
@@ -79,10 +77,10 @@ class MessageScopeTest {
 
     @Test
     fun aliasInteractionValueWinsOverInitial() {
-        val s = MessageScope()
-        s.registerAlias("temp", "bs:input@5", "hello")
+        val live = MessageScope()
         // 控件交互写 canonical 键 → 别名解析交互值优先
-        s.set("bs:input@5", "world")
+        live.set("bs:input@5", "world")
+        val s = live.snapshot(mapOf("temp" to ControlAlias("bs:input@5", "hello")))
         assertEquals("world", s.get("temp"))
         val node = parseExpression("temp + \"!\"")!!
         assertEquals("world!", (evaluateExpression(node, s) as EvalOutcome.Ok).value)
@@ -90,27 +88,24 @@ class MessageScopeTest {
 
     @Test
     fun duplicateAliasBecomesAmbiguous() {
-        val s = MessageScope()
-        s.registerAlias("temp", "bs:input@5", "a")
-        assertFalse("首次注册非歧义", s.isAliasAmbiguous("temp"))
-        // 同 id 不同 canonical（重复 id 模式/#each）→ 歧义
-        s.registerAlias("temp", "bs:input@9", "b")
-        assertTrue(s.isAliasAmbiguous("temp"))
+        val declarations = buildMap {
+            declare("temp", ControlAlias("bs:input@5", "a"))
+            assertFalse("首次注册非歧义", isAmbiguous("temp"))
+            declare("temp", ControlAlias("bs:input@9", "b"))
+            declare("temp", ControlAlias("bs:input@5", "a"))
+        }
+        val s = MessageScope().snapshot(declarations)
+        assertTrue(s.aliases.isAmbiguous("temp"))
         assertFalse("歧义别名 has=false（表达式 Err→字面量降级）", s.has("temp"))
         assertNull(s.get("temp"))
-        // 显式歧义注册（canonicalKey=null，#each 内 id 控件）
-        val s2 = MessageScope()
-        s2.registerAlias("loop-id", null, null)
-        assertTrue(s2.isAliasAmbiguous("loop-id"))
-        assertFalse(s2.has("loop-id"))
     }
 
     @Test
     fun aliasRegistrationIdempotent() {
-        val s = MessageScope()
-        s.registerAlias("temp", "bs:input@5", "hello")
-        s.registerAlias("temp", "bs:input@5", "hello") // 同条目重复注册（每组合期执行）
-        assertFalse("幂等注册不得误判歧义", s.isAliasAmbiguous("temp"))
+        val s = MessageScope().snapshot(buildMap {
+            repeat(2) { declare("temp", ControlAlias("bs:input@5", "hello")) }
+        })
+        assertFalse("幂等注册不得误判歧义", s.aliases.isAmbiguous("temp"))
         assertEquals("hello", s.get("temp"))
     }
 
@@ -126,18 +121,13 @@ class MessageScopeTest {
     @Test
     fun pageSnapshotFreezesValuesAndAliasesArePageScoped() {
         val s = MessageScope()
-        val pageA = Any()
-        s.beginAliasPage(pageA)
-        s.registerAlias("temp", "block-a:input@1", "初值")
         s.set("block-a:input@1", "A")
-        val first = s.snapshot()
+        val first = s.snapshot(mapOf("temp" to ControlAlias("block-a:input@1", "初值")))
 
         s.set("block-a:input@1", "B")
         assertEquals("A", first.get("temp"))
         assertTrue(first.revision < s.snapshot().revision)
 
-        val pageB = Any()
-        s.beginAliasPage(pageB)
         val second = s.snapshot()
         assertFalse("换页不得复用旧别名声明", second.has("temp"))
         // 交互值可以保留，但没有本页别名时不能通过旧 id 读取。

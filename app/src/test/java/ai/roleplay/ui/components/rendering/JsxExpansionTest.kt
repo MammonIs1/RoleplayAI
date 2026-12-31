@@ -263,7 +263,7 @@ class JsxExpansionTest {
         val input = (plans.value.values.last() as JsxPlan.Ready).roots.single() as Element
         assertEquals("start", textContent(first().children))
         val second = segments.last()
-        data.set(controlKey(second.rawText, second.blockSeed, -1, input.original), "")
+        data.set(controlKey(second.rawText, second.blockSeed, emptyList(), input.original), "")
         assertEquals("none", textContent(first().children))
     }
 

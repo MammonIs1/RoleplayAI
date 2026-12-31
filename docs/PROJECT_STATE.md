@@ -1,7 +1,11 @@
 # PROJECT_STATE —— 项目恢复状态（每轮执行结束前必须更新）
 
 > 总指令§9 要求：上下文压缩/中断/换轮后，先读本文件恢复，不得从头研究。
-> 最后更新：2026-12-31 06:54:33 +0800（执行时 `date`）；新恢复入口为 LEAD_RULES → LEAD_STATE → EXPERT_HANDOFF → 本文 → MASTER_TASKS。
+> 最后更新：2026-12-31 07:41:35 +0800（最终验证执行时 `date`）；新恢复入口为 LEAD_RULES → LEAD_STATE → EXPERT_HANDOFF → 本文 → MASTER_TASKS。
+>
+> **专家 #15｜AR-26：页级别名、嵌套身份与事件准入**。接任实核 main、跟踪、远端同 `5101ff8`，核实 AR-15d2 的 070131 APK 已交付，隔离复验 842 测。本批从 VM 移除可变别名表，按完整循环路径派生控件键。后台对照真实可用字段检查引用；仅修正变化的读者一次，沿用整条消息总额度，不一致则连带退回原文。跨块重复 id 禁读写和回填，切回唯一声明后恢复；同帧过期点击与未发布计划的草稿拒绝。详见 specs/06 §14。
+>
+> **验证**：07:41:35 `--offline --no-build-cache :app:testDebugUnitTest :app:assembleDebug` 成功，82 套 **858 测（+16）**零错败跳。APK 20,180,158 字节，MD5 `12ad6a2c022cb70062da419e66dd07d6`，CRC 通过、19 DEX；待 lead 按清单常规提交推送和复制交付，未装机。下一优先 N-4-3，N-4-4 另核契约，AR-37 另记文本导出。循环编辑、动态回填和持久化继续关闭，不冒签真实 Compose 焦点、回收、字库、文件与性能。以下为历史快照。
 >
 > **专家 #14｜AR-15d2：动态页快照、后台纯展开与编辑代次**。接任时核实 HEAD/local main/tracking/远端均 `d6cb301`（sha256），#13 因 INVALID_REQUEST/400 未留交接，四个源码/测试文件为未提交在途。保留并补全：`MessageScopeSnapshot`/`ComponentPlanSnapshot` 只读页快照与 revision；生产 `rememberComponentPlanState` 只在组合侧登记别名，后台 `Dispatchers.Default` 仅接快照执行纯 `expandJsx`；同一页 pending 保留旧树，连续 IME/Slider 写入不离组合，旧代/未发布代的离散点击与草稿被拒绝；`blockSeed`/节点起始偏移 Compose key 稳定同页控件子树与焦点；A→B→A 页别名清理，循环编辑、动态回填、持久化继续关闭。
 >

@@ -75,7 +75,7 @@ class FormSubmitTest {
         val form = firstForm(source)
         val fields = form.children.filterIsInstance<ContentNode.Component>()
         val scope = MessageScope()
-        fun write(index: Int, value: Any) = scope.set(controlKey(source, "block", -1, fields[index].node), value)
+        fun write(index: Int, value: Any) = scope.set(controlKey(source, "block", emptyList(), fields[index].node), value)
         write(0, "draft")
         assertTrue(collectFormValues(source, "block", -1, form, scope) is FormProjection.Blocked)
         write(1, true)
@@ -94,9 +94,7 @@ class FormSubmitTest {
     @Test fun aliasesCannotExposeProtectedOrRepeatedContainerInputs() {
         val source = """<card><input id="p" inputType="password" value="example"/>
             {#each [1,2] as i}<input id="item" value="x"/>{/each}<input id="normal" value="ok"/></card>"""
-        val scope = MessageScope()
-        val block = FoldParser.parse(source, "b").single().jsx as JsxBlock.Parsed
-        registerControlAliases(source, "b", scope, block)
+        val scope = componentPlanState(FoldParser.parse(source, "b"), MessageScope()).value.scope!!
         assertFalse(scope.has("p"))
         assertFalse(scope.has("item"))
         assertEquals("ok", scope.get("normal"))

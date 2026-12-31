@@ -76,15 +76,12 @@ import java.io.File
 import java.net.URL
 import java.util.Base64
 import ai.roleplay.domain.rendering.ComponentNode
-import ai.roleplay.domain.rendering.ContentNode
 import ai.roleplay.domain.rendering.ExpandedNode
 import ai.roleplay.domain.rendering.ExpandedNode.Element
 import ai.roleplay.domain.rendering.JsxAttrValue
 import ai.roleplay.domain.rendering.JsxGrid
-import ai.roleplay.domain.rendering.JsxBlock
 import ai.roleplay.domain.rendering.JsxPlan
 import ai.roleplay.domain.rendering.JsxTableGridModel
-import ai.roleplay.domain.rendering.RenderPart
 import ai.roleplay.domain.rendering.extractTableSpec
 import ai.roleplay.domain.rendering.fmt
 import ai.roleplay.domain.rendering.isTrueAttr
@@ -138,8 +135,8 @@ private val LocalBlockEvents = compositionLocalOf<BlockEvents> { error("组件�
  *  控件键结构派生优先（流式稳定）；空=未传（v1 过渡，controlKey 兼用 source 指纹）。 */
 val LocalBlockSeed = compositionLocalOf<String> { "" }
 
-/** 当前仅保留最内层迭代索引。嵌套路径待 AR-26；循环控件一律只读。 */
-val LocalEachInstance = compositionLocalOf<Int> { -1 }
+/** 索引路径只区分本次显示的实例，不作为可编辑数据的业务身份。 */
+private val LocalEachPath = compositionLocalOf<List<Int>> { emptyList() }
 
 /** 页级只读快照的编辑代次；离散回调必须匹配，连续 IME 由 BlockEvents 按当前控件键放行。 */
 val LocalBlockRevision = compositionLocalOf<Long> { 0L }
@@ -147,42 +144,9 @@ val LocalBlockRevision = compositionLocalOf<Long> { 0L }
 /** 只有验证通过的本地表单才能提供「填入草稿」动作；无动作时必须遮蔽外层表单。 */
 private val LocalFillDraft = compositionLocalOf<((Long) -> Unit)?> { null }
 
-/** AR-26 · 别名注册遍历（specs/06 §3.2 修订版；GPT-6.3 Astra④）。
- *  #each 外控件 id → canonicalKey（instance=-1，与控件渲染一致）+初值；
- *  #each 内 id 控件 → 歧义（重复 id 模式——禁用；实例级别名隔离待身份层迭代穿透，如实登记）。
- *  由 componentPlans 在整条消息首次展开前注册；跨版本撤销和作用域隔离仍属 AR-26。 */
-internal fun registerControlAliases(
-    source: String,
-    blockSeed: String,
-    scope: MessageScope,
-    block: JsxBlock.Parsed,
-) {
-    fun walkParts(parts: List<RenderPart>, inEach: Boolean) {
-        for (p in parts) when (p) {
-            is RenderPart.Nodes -> for (child in p.nodes) {
-                val node = (child as? ContentNode.Component)?.node ?: continue
-                val id = staticText(node.attrs["id"])
-                if (id != null && node.tag in formControlTags) {
-                    if (inEach || blockedInput(node)) scope.registerAlias(id, null, null)
-                    else scope.registerAlias(id, controlKey(source, blockSeed, -1, node), controlInitial(node))
-                }
-                // 和容器渲染使用相同的指令配对，不可把子树 #each 当成普通兄弟节点。
-                if (node.children.isNotEmpty()) walkParts(block.partsOf(node), inEach)
-            }
-            is RenderPart.Degraded -> walkParts(p.children, inEach)
-            is RenderPart.IfBlock -> p.branches.forEach { walkParts(it.parts, inEach) }
-            is RenderPart.EachBlock -> walkParts(p.body, true) // body 恒按 #each 内处理
-        }
-    }
-    walkParts(block.roots, false)
-}
-
-/** 控件状态键（N-5A-3，specs/06 §3.2/3.3）：blockSeed 优先（结构派生，流式稳定）→ source 指纹（过渡）→ tag@start 兜底。
- *  #each 实例段：eachInstance≥0 时拼入（同节点多实例独立状态）；-1=不在 #each 内（无实例段）。
- *  实例索引经参数传入（非 @Composable 属性读取——controlKey 非 @Composable 上下文）。
- *  局限如实登记：重复显式 id 歧义检测待 N-5A-2b（本批先落实例身份，重复 id 行为不变）。 */
-internal fun controlKey(source: String, blockSeed: String, eachInstance: Int, c: ComponentNode): String {
-    val instanceSeg = if (eachInstance >= 0) "@$eachInstance" else ""
+/** 非循环、单层旧键不变。层间加分隔符，例如 @1@23 与 @12@3 不会混同。 */
+internal fun controlKey(source: String, blockSeed: String, eachPath: List<Int>, c: ComponentNode): String {
+    val instanceSeg = eachPath.joinToString("") { "@$it" }
     return when {
         blockSeed.isNotEmpty() -> "$blockSeed:${c.tag}@${c.start}$instanceSeg"
         else -> "${c.tag}@${c.start}:${source.hashCode()}$instanceSeg"
@@ -206,10 +170,10 @@ private fun renderContentNode(source: String, node: ExpandedNode) {
             )
             else -> Text(node.value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         }
-        is Element -> CompositionLocalProvider(LocalEachInstance provides node.eachInstance) {
+        is Element -> key(controlKey(source, LocalBlockSeed.current, node.eachPath, node.original)) {
             // Keep the same control subtree when a conditional sibling appears/disappears
             // or a new snapshot is published; node start + block seed is stable for a page.
-            key(controlKey(source, LocalBlockSeed.current, node.eachInstance, node.original)) {
+            CompositionLocalProvider(LocalEachPath provides node.eachPath) {
                 renderComponent(source, node)
             }
         }
@@ -381,7 +345,9 @@ private fun renderList(c: Element, source: String) {
         c.children.forEach { child ->
             if (child is Element && child.tag == "list-item") {
                 n++
-                renderListItem(child, source, numbered, n)
+                key(controlKey(source, LocalBlockSeed.current, child.eachPath, child.original)) {
+                    renderListItem(child, source, numbered, n)
+                }
             } else {
                 renderContentNode(source, child)
             }
@@ -745,7 +711,7 @@ private fun ReadOnlyCarousel(items: List<ComponentNode>) {
 private fun renderForm(source: String, c: Element) {
     val events = LocalBlockEvents.current
     val blockSeed = LocalBlockSeed.current
-    fun project() = projectForm(source, blockSeed, c, events.scope)
+    fun project() = projectForm(source, blockSeed, c, events.scope, events.aliases)
     val projection = if (events.offersDraft) project() else null
     val fillDraft: ((Long) -> Unit)? = if (projection is FormProjection.Ready) {
         { revision -> events.fillDraft(revision, ::project) }
@@ -768,7 +734,7 @@ private fun renderButton(c: Element) {
     val fillDraft = LocalFillDraft.current
     val revision = LocalBlockRevision.current
     val enabled = offersDraftAction(c.original) && fillDraft != null &&
-        LocalBlockEvents.current.offersDraft && LocalEachInstance.current < 0
+        LocalBlockEvents.current.offersDraft && LocalEachPath.current.isEmpty()
     val onClick: () -> Unit = if (enabled) ({ fillDraft?.invoke(revision) }) else ({})
     val variant = staticText(c.attrs["variant"])?.lowercase()
     // pill 默认胶囊（percent 50）；pill="false" → 8dp 方角（Dp/percent 类型分立，if 分支）
@@ -787,22 +753,21 @@ private fun renderButton(c: Element) {
     }
 }
 
-/** 未具备完整实例路径的循环先只读（D-N5A-3），不让用户输入落入另一个实例。 */
+/** 循环索引不能证明重排前后的业务身份，继续只读。 */
 @Composable
-private fun controlDisabled(c: ComponentNode, events: BlockEvents): Boolean =
-    !events.editable || LocalEachInstance.current >= 0 || c.flag("disabled") ||
-        staticText(c.attrs["id"])?.let { events.scope?.isAliasAmbiguous(it) } == true
+private fun controlDisabled(key: String, events: BlockEvents): Boolean =
+    !events.editable || LocalEachPath.current.isNotEmpty() || !events.keyAllowed(key)
 
 /** checkbox（9.5）——checked/defaultChecked 初值；scope 读写（9.12 #3）；无 scope/禁用属性 → 禁用态。 */
 @Composable
 private fun renderCheckbox(source: String, c: ComponentNode) {
     val events = LocalBlockEvents.current
-    val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
+    val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c)
     val revision = LocalBlockRevision.current
     val label = staticText(c.attrs["label"])
     val initial = controlInitial(c) as Boolean
     val checked = (events.scope?.current(key, initial) as? Boolean) ?: initial
-    val disabled = controlDisabled(c, events)
+    val disabled = controlDisabled(key, events)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = checked, onCheckedChange = { if (!disabled) events.choose(key, it, revision) }, enabled = !disabled)
         if (label != null) {
@@ -824,12 +789,12 @@ private fun renderInput(source: String, c: ComponentNode) {
         return
     }
     val events = LocalBlockEvents.current
-    val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
+    val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c)
     val revision = LocalBlockRevision.current
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = controlInitial(c) as String
     val value = (events.scope?.current(key, initial) as? String) ?: initial
-    val disabled = controlDisabled(c, events)
+    val disabled = controlDisabled(key, events)
     val keyboard = when (staticText(c.attrs["inputType"])?.lowercase()) {
         "number", "numeric", "decimal" -> KeyboardType.Number
         "email" -> KeyboardType.Email
@@ -853,12 +818,12 @@ private fun renderInput(source: String, c: ComponentNode) {
 @Composable
 private fun renderTextarea(source: String, c: ComponentNode) {
     val events = LocalBlockEvents.current
-    val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
+    val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c)
     val revision = LocalBlockRevision.current
     val placeholder = staticText(c.attrs["placeholder"])
     val initial = controlInitial(c) as String
     val value = (events.scope?.current(key, initial) as? String) ?: initial
-    val disabled = controlDisabled(c, events)
+    val disabled = controlDisabled(key, events)
     Box(
         Modifier
             .fillMaxWidth()
@@ -887,7 +852,7 @@ private fun renderTextarea(source: String, c: ComponentNode) {
 @Composable
 private fun renderSegmented(source: String, c: ComponentNode, entries: List<Pair<String, Any>>?) {
     val events = LocalBlockEvents.current
-    val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
+    val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c)
     val revision = LocalBlockRevision.current
     if (entries == null) {
         Text(
@@ -901,7 +866,7 @@ private fun renderSegmented(source: String, c: ComponentNode, entries: List<Pair
     val currentVal = events.scope?.current(key, initial) ?: initial
     val currentKey = currentVal?.let(::fmt)
     val selectedIdx = if (currentKey == null) -1 else entries.indexOfFirst { fmt(it.second) == currentKey }
-    val disabled = controlDisabled(c, events)
+    val disabled = controlDisabled(key, events)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         entries.forEachIndexed { i, (label, value) ->
             val selected = i == selectedIdx
@@ -936,14 +901,14 @@ private fun renderSegmented(source: String, c: ComponentNode, entries: List<Pair
 @Composable
 private fun renderSlider(source: String, c: ComponentNode) {
     val events = LocalBlockEvents.current
-    val key = controlKey(source, LocalBlockSeed.current, LocalEachInstance.current, c)
+    val key = controlKey(source, LocalBlockSeed.current, LocalEachPath.current, c)
     val revision = LocalBlockRevision.current
     val spec = sliderSpec(c)
     if (spec == null) {
         Text("滑块范围或步长无效，无法显示。", style = MaterialTheme.typography.bodySmall)
         return
     }
-    val disabled = controlDisabled(c, events)
+    val disabled = controlDisabled(key, events)
     val clamped = spec.displayed(events.scope?.peek(key))
     Column(Modifier.fillMaxWidth()) {
         Slider(

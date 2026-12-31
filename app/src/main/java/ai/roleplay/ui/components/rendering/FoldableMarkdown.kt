@@ -48,10 +48,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ai.roleplay.domain.rendering.EmptyExprScope
 import ai.roleplay.domain.rendering.JsxBlock
 import ai.roleplay.domain.rendering.JsxPlan
-import ai.roleplay.domain.rendering.expandJsx
 import ai.roleplay.ui.theme.RSpacing
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -109,33 +107,15 @@ internal data class ComponentPlanSnapshot(
     val ready: Boolean get() = computedRevision == revision
 }
 
-/** 所有块先声明静态别名，随后在同一个只读值快照中展开。 */
+/** 同步适配只用于 JVM 验证，规划和生产走同一入口。 */
 internal fun componentPlanState(
     segments: List<FoldParser.Segment>,
     scope: MessageScope?,
-    pageKey: Any = segments,
-): State<ComponentPlanSnapshot> {
-    val blockSegments = segments.mapNotNull { seg ->
-        val block = seg.jsx as? JsxBlock.Parsed ?: return@mapNotNull null
-        seg to block
-    }
-    val blocks = blockSegments.map { it.second }
-    scope?.beginAliasPage(pageKey)
-    if (scope != null) {
-        // beginAliasPage 先清理本页之外的声明，再以同一页快照注册全部块。
-        blockSegments.forEach { (seg, block) ->
-            registerControlAliases(seg.rawText, seg.blockSeed, scope, block)
-        }
-    }
-    return derivedStateOf {
-        val snapshot = scope?.snapshot()
-        ComponentPlanSnapshot(expandJsx(blocks, snapshot ?: EmptyExprScope), snapshot, snapshot?.revision ?: 0L)
-    }
-}
+): State<ComponentPlanSnapshot> = derivedStateOf { expandComponentPage(segments, scope?.snapshot()) }
 
 /**
- * Production plan loader. Alias registration stays on the Compose side, but expansion only
- * receives the immutable [MessageScopeSnapshot] and runs on Default. While a new generation
+ * Production plan loader. Alias resolution and expansion only receive the immutable
+ * [MessageScopeSnapshot] and run on Default. While a new generation
  * is pending, the previous tree remains mounted so IME/slider callbacks do not lose focus;
  * [BlockEvents] rejects discrete actions until the matching plan is published.
  */
@@ -145,45 +125,30 @@ internal fun rememberComponentPlanState(
     scope: MessageScope?,
     pageKey: Any,
 ): State<ComponentPlanSnapshot> {
-    val blockSegments = remember(segments) {
-        segments.mapNotNull { segment ->
-            val block = segment.jsx as? JsxBlock.Parsed ?: return@mapNotNull null
-            segment to block
-        }
-    }
-    val blocks = remember(blockSegments) { blockSegments.map { it.second } }
-
-    scope?.beginAliasPage(pageKey)
-    if (scope != null) {
-        blockSegments.forEach { (segment, block) ->
-            registerControlAliases(segment.rawText, segment.blockSeed, scope, block)
-        }
-    }
-    val snapshot = scope?.snapshot()
-    val snapshotRevision = snapshot?.revision ?: 0L
+    val snapshotRevision = scope?.revision ?: 0L
+    val snapshot = remember(scope, snapshotRevision) { scope?.snapshot() }
     val holder = remember(pageKey, scope) {
         mutableStateOf(ComponentPlanSnapshot(emptyMap(), snapshot, null))
     }
-    val exposed = remember(holder, snapshotRevision) {
+    val exposed = remember(holder, scope) {
         derivedStateOf {
             val current = holder.value
-            if (current.computedRevision == snapshotRevision) current
-            else ComponentPlanSnapshot(current.plans, snapshot, null)
+            if (current.computedRevision == (scope?.revision ?: 0L)) current
+            else ComponentPlanSnapshot(current.plans, scope?.snapshot(current.scope?.aliases.orEmpty()), null)
         }
     }
-    androidx.compose.runtime.LaunchedEffect(pageKey, snapshotRevision) {
+    androidx.compose.runtime.LaunchedEffect(holder, snapshotRevision) {
         val requested = snapshot
-        holder.value = ComponentPlanSnapshot(holder.value.plans, requested, null)
         val result = withContext(Dispatchers.Default) {
             currentCoroutineContext().ensureActive()
-            val plans = expandJsx(blocks, requested ?: EmptyExprScope)
+            val page = expandComponentPage(segments, requested)
             currentCoroutineContext().ensureActive()
-            ComponentPlanSnapshot(plans, requested, requested?.revision ?: 0L)
+            page
         }
         // LaunchedEffect cancellation normally rejects stale work; recheck the live
         // revision at the UI boundary as a second guard for a non-cooperative pure
         // planner that happened to finish in the same frame as another edit.
-        val liveRevision = scope?.snapshot()?.revision ?: 0L
+        val liveRevision = scope?.revision ?: 0L
         if (liveRevision == snapshotRevision) {
             holder.value = result
         }
@@ -191,7 +156,7 @@ internal fun rememberComponentPlanState(
     return exposed
 }
 
-/** 兼容纯 JVM 测试的旧 map 入口；生产 UI 使用 [componentPlanState] 携带代次和快照。 */
+/** 兼容纯 JVM 测试的旧 map 入口；生产 UI 使用 [rememberComponentPlanState] 携带代次和快照。 */
 internal fun componentPlans(
     segments: List<FoldParser.Segment>,
     scope: MessageScope?,
@@ -212,20 +177,22 @@ internal fun guardDraft(
 
 /**
  * 一份已显示的块计划持有一次交互权限。组合提交后才启用；计划替换或气泡离开时旧回调失效。
- * 输入允许同帧连续的 IME 事件，不在每个字符到达时强制重算整条消息；提交另由 guardDraft 复核。
+ * 输入允许同帧连续的 IME 事件，不在每个字符到达时强制重算整条消息；回填复核本页已发布的代次及别名。
  */
 internal class BlockEvents(
     val scope: MessageScope?,
     private val block: JsxBlock.Parsed,
-    private val plans: State<Map<JsxBlock.Parsed, JsxPlan>>,
-    private val displayed: JsxPlan.Ready,
+    private val page: State<ComponentPlanSnapshot>,
+    displayed: JsxPlan.Ready,
     submit: ((Map<String, Any?>) -> Unit)?,
-    private val source: String = "",
-    private val blockSeed: String = "",
+    private val source: String,
+    private val blockSeed: String,
 ) {
     private var active = false
     private var displayedPlan: JsxPlan.Ready = displayed
-    private var displayedRevision = scope?.snapshot()?.revision ?: 0L
+    private var displayedRevision = scope?.revision ?: 0L
+    var aliases: ControlAliases = page.value.scope?.aliases.orEmpty()
+        private set
     private var activeKeys: Set<String> = controlKeys(displayed, source, blockSeed)
     private var sendToDraft = submit
     // A discrete choice invalidates the currently displayed plan immediately. Continuous
@@ -248,10 +215,14 @@ internal class BlockEvents(
         revision: Long,
         submit: ((Map<String, Any?>) -> Unit)? = sendToDraft,
         readyForRevision: Boolean = true,
+        aliases: ControlAliases = this.aliases,
     ) {
+        if (displayedPlan !== displayed || this.aliases !== aliases) {
+            this.aliases = aliases
+            activeKeys = controlKeys(displayed, source, blockSeed)
+        }
         displayedPlan = displayed
         displayedRevision = revision
-        activeKeys = controlKeys(displayed, source, blockSeed)
         sendToDraft = submit
         generationPending = !readyForRevision
         if (readyForRevision) discretePlanInvalidated = false
@@ -261,13 +232,13 @@ internal class BlockEvents(
     private fun current(expectedRevision: Long?): Boolean =
         active && editable &&
             (expectedRevision == null || expectedRevision == displayedRevision) &&
-            plans.value[block] === displayedPlan
+            page.value.plans[block] === displayedPlan
 
-    private fun keyAllowed(key: String): Boolean = source.isEmpty() || key in activeKeys
+    fun keyAllowed(key: String): Boolean = key in activeKeys
 
     private fun revisionAllowed(expectedRevision: Long?): Boolean {
         if (expectedRevision != null && expectedRevision != displayedRevision) return false
-        val scopeRevision = scope?.snapshot()?.revision ?: displayedRevision
+        val scopeRevision = scope?.revision ?: displayedRevision
         return scopeRevision == displayedRevision || scopeRevision == lastWriteRevision
     }
 
@@ -279,16 +250,16 @@ internal class BlockEvents(
             keyAllowed(key)
         ) {
             scope?.set(key, value)
-            lastWriteRevision = scope?.snapshot()?.revision ?: displayedRevision
+            lastWriteRevision = scope?.revision ?: displayedRevision
         }
     }
 
     /** 离散点击与连续键入不同：若条件/选项已变化，即使尚未重组，也不要写回旧选择。 */
     fun choose(key: String, value: Any?, expectedRevision: Long? = null) {
-        if (generationPending) return
+        if (generationPending || discretePlanInvalidated || scope?.revision != displayedRevision) return
         if (current(expectedRevision) && keyAllowed(key)) {
             scope?.set(key, value)
-            lastWriteRevision = scope?.snapshot()?.revision ?: displayedRevision
+            lastWriteRevision = scope?.revision ?: displayedRevision
             discretePlanInvalidated = true
         }
     }
@@ -300,24 +271,25 @@ internal class BlockEvents(
     fun fillDraft(expectedRevision: Long?, project: () -> FormProjection) {
         if (!active || !offersDraft || discretePlanInvalidated || generationPending) return
         if (!revisionAllowed(expectedRevision)) return
+        // IME 写入到下次重组之前也可能出现重复 id，或由相邻块消耗额度使整个表单降级。
+        // 仅同步重算已确认同一声明表时才可沿用同帧投影；异步计划 pending 必须拒绝。
+        val current = page.value
+        if (!current.ready || current.revision != scope?.revision || current.plans[block] !is JsxPlan.Ready ||
+            aliases != current.scope?.aliases) return
         val form = project() as? FormProjection.Ready ?: return
         sendToDraft?.invoke(form.values)
     }
 
     private fun controlKeys(plan: JsxPlan.Ready, source: String, blockSeed: String): Set<String> {
         if (source.isEmpty() || blockSeed.isEmpty()) return emptySet()
-        val out = mutableSetOf<String>()
-        fun walk(nodes: List<ai.roleplay.domain.rendering.ExpandedNode>) {
-            nodes.forEach { node ->
-                val element = node as? ai.roleplay.domain.rendering.ExpandedNode.Element ?: return@forEach
-                if (element.tag in formControlTags) {
-                    out += controlKey(source, blockSeed, element.eachInstance, element.original)
+        return buildSet {
+            plan.forEachControl { node ->
+                val id = staticText(node.attrs["id"])
+                if (id == null || !aliases.isAmbiguous(id)) {
+                    add(controlKey(source, blockSeed, emptyList(), node))
                 }
-                walk(element.children)
             }
         }
-        walk(plan.roots)
-        return out
     }
 }
 
@@ -358,7 +330,6 @@ private fun FoldContent(
 ) {
     val segments = page.segments
     val planState = rememberComponentPlanState(segments, messageScope, page)
-    val plans = remember(planState) { derivedStateOf { planState.value.plans } }
     // 用户显式展开/折叠覆盖（null=跟随自动规则）
     // blockSeed 已含消息和版本，独立区分自动折叠卡与卡内代码块。
     fun foldKey(seg: FoldParser.Segment) = "fold:${seg.blockSeed}"
@@ -450,9 +421,9 @@ private fun FoldContent(
                 }
                 val ready = plan as JsxPlan.Ready
                 val events = remember(page, parsed, messageScope) {
-                    BlockEvents(messageScope, parsed, plans, ready, onFormSubmit, seg.rawText, seg.blockSeed)
+                    BlockEvents(messageScope, parsed, planState, ready, onFormSubmit, seg.rawText, seg.blockSeed)
                 }
-                events.update(ready, pageSnapshot.revision, onFormSubmit, pageSnapshot.ready)
+                events.update(ready, pageSnapshot.revision, onFormSubmit, pageSnapshot.ready, pageSnapshot.scope?.aliases.orEmpty())
                 DisposableEffect(events) {
                     events.attach()
                     onDispose { events.dispose() }

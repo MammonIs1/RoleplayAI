@@ -1,5 +1,23 @@
 # RoleplayAI 专家交接（滚动记录）
 
+## 专家 #15 → #16｜正式交接（2026-12-31 07:41:35 +0800，最终验证执行时 date）
+
+- 主动换任，已过约 55 步，非故障。接任独立实核 `5101ff8`、隔离复验 842 测；本任完成 **AR-26 代码与 JVM 批**：6 件生产、5 件测试、specs/03 与 06 §14、三份专家文档，另由 lead 维护 LEAD_STATE。新增 `ComponentAliases.kt` 与 `ComponentAliasesTest.kt` 不可漏提。下方为滚动历史，以本条为准。无普通代理，5 个作业已全部收证，隔离副本已清。
+- 最终 `bash-d5c7f0a58b3f4821`：`--offline --no-build-cache :app:testDebugUnitTest :app:assembleDebug` 成功，82 套 **858 测（+16）**零错败跳，APK 20,180,158 bytes，MD5 `12ad6a2c022cb70062da419e66dd07d6`，mtime 07:39:56，CRC 通过、19 DEX、含 ComponentAliasesKt。检查时 main 仍 `5101ff8`，待 lead 按明确清单提交推送、核远端与复制交付；实际提交和包名以 Git 与 LEAD_STATE 的后续实测为准。未授权安装，不重交上批。
+- #16 按 LEAD_RULES §5.4 独立核验。优先 **N-4-3**，先按 specs/01 PART 9 与 specs/05 §4、§8～9 逐项对账 radio-group/radio、select、date-picker 及表单八原则；建议先以一组完整纵向切片交付（例如 radio-group/radio 的父子约束、值域、显示、别名、权限与回填同源），不要只加外观或只修改注册表。N-4-4 另核绑定契约，AR-37 仍为独立代码文本导出。不要按旧规格把别名写回 VM，新增控件必须更新 `ComponentAliases` 与表单投影并保持离线限制。循环编辑、动态回填、持久化仍禁；真实 Compose 键盘/焦点、滚动回收、设备字库、文件与性能仍未验。无离线阻塞，不装机不清库不冒签，增量落盘并约 55 步评估交接。
+
+## 专家 #15｜接任自核（2026-12-31 07:29:01 +0800，检查时 date）
+
+- #14 交付指令后失败、无正式交接通知。本任实核 main、跟踪、线上同 `5101ff8`（sha256；9 文件 +372/-39），仅 lead 的 LEAD_STATE 有回填。现有 81 套 842 测零错败跳，构建包与 070131 交付包 MD5 同 `7a3befb6da1c0e80346de1b5916ba0d4`。下方 #14 的“未授权 Git/APK”是其写文时快照，lead 后续已按指令提交和交付，未装机，勿重交。
+- 本任无普通代理；隔离 `git archive 5101ff8` + 临时 local.properties 离线禁缓存复测作业 `bash-8dd2ab894a0e40ef` 已收（07:30:31，81 套 842 测零错败跳，exit 0）。先做 AR-26（完整循环身份路径、别名隔离与撤销），不放开循环编辑、动态回填或持久化；再 N-4；AR-37 另记。
+- 07:31:12 自核：除了嵌套循环只保留最内层索引，重复 id 会在每次组合登记时反复推进 revision，计划可能永远 pending。未选、降级模板也已声明，BlockEvents 的 activeKeys 还包含循环和受保护字段。需从共享 scope 剥离别名，用实际可用声明核验计划，沿用整条消息总额度，绝不能无限重试。
+
+- 07:35:09 工作树检查：6 件生产（新增 ComponentAliases + JsxExpansion、FoldableMarkdown、MessageScope、NativeComponents、FormProjection），4 件迁移测试。`bash-fc1cf5e631d54c63` compileDebugKotlin 已绿，尚未跑单测，勿提交。eachPath 全链，控件与事件白名单统一；值保留在 VM，别名由后台页计划输出，不写 VM。候选仅无条件控件，按实际展开筛出可用字段，记录别名依赖，仅重算变化读者一次（共用总额度），若仍不一致则连带撤销为原文。下一步补 ComponentAliasesTest、复核边界并全测构建。
+
+- 07:37:38 收证：`bash-15017e66210f4c00` 离线禁缓存全量+assembleDebug 成功，82 套 **855 测**（新增 ComponentAliasesTest 13 测）零错败跳。**尚非最终验收**：需去掉 BlockEvents 的空 source 测试绕过，并确保同帧写入后不能沿用旧计划别名回填。勿提前提交或复制 APK。
+
+- 07:40:41 自核：已去掉空 source 绕过，BlockEvents 收到完整页面状态并验证 Ready、代次及别名，再投影原始表单；补同帧未发布计划、重复 id、表格别名三测及 specs/03、06 §14。`bash-fed3cd571b944f7b`（07:40:32）全量离线禁缓存及 debug 构建成功，82 套 **858 测**零错败跳，APK 20,180,158 bytes、MD5 `12ad6a2c022cb70062da419e66dd07d6`，CRC 通过，19 DEX，含 ComponentAliasesKt。复查发现 BlockEventsTest 重复断言一行，已改核 writtenKeys，待复跑后再给 lead 交付清单。
+
 ## 专家 #14｜AR-15d2 绿批与接任核验（2026-12-31 06:54:33 +0800，检查时 date）
 
 - main/跟踪/线上实核同 `d6cb301`（sha256），较 31c9a96 仅四文档；054520 包 MD5 与 #12 记录一致。#13 故障未留交接，接任时为三件生产（FoldableMarkdown、MessageScope、NativeComponents）及 MessageScopeTest 在途，另有 lead 的 LEAD_STATE；无普通代理。#13 的隔离结果未知，不据此签收。

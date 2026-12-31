@@ -87,8 +87,9 @@ internal fun projectForm(
     blockSeed: String,
     form: ExpandedNode.Element,
     scope: MessageScope?,
+    aliases: ControlAliases = emptyMap(),
 ): FormProjection = if (form.conditional) FormProjection.Blocked("条件内的表单暂不支持回填。")
-else collectFormValues(source, blockSeed, form.eachInstance, form.original, scope)
+else collectFormValues(source, blockSeed, form.eachInstance, form.original, scope, aliases)
 
 internal fun collectFormValues(
     source: String,
@@ -96,11 +97,13 @@ internal fun collectFormValues(
     eachInstance: Int,
     form: ComponentNode,
     scope: MessageScope?,
+    aliases: ControlAliases = emptyMap(),
 ): FormProjection {
     if (scope == null) return FormProjection.Blocked("此处为只读预览。")
     if (eachInstance >= 0) return FormProjection.Blocked("循环内的表单暂不支持回填。")
     val out = linkedMapOf<String, Any?>()
     val expressions = ExpressionSession()
+    val expressionScope by lazy(LazyThreadSafetyMode.NONE) { scope.snapshot(aliases) }
     fun walk(nodes: List<ContentNode>, visible: Boolean): String? {
         for (content in nodes) {
             if (content is ContentNode.Expr && BlockDirective.directiveKind(content.raw) != null) {
@@ -117,14 +120,14 @@ internal fun collectFormValues(
             if (node.flag("disabled")) continue
             val id = staticText(node.attrs["id"])
             val name = id ?: staticText(node.attrs["name"]) ?: staticText(node.attrs["label"]) ?: "${node.tag}#${out.size}"
-            if (name in out || (id != null && scope.isAliasAmbiguous(id))) return "字段名称重复，无法区分。"
+            if (name in out || (id != null && aliases.isAmbiguous(id))) return "字段名称重复，无法区分。"
             if (node.flag("invalid")) return "请先检查无效字段。"
-            val key = controlKey(source, blockSeed, eachInstance, node)
+            val key = controlKey(source, blockSeed, emptyList(), node)
             val raw = scope.current(key, controlInitial(node))
             val value = when (node.tag) {
                 "slider" -> sliderSpec(node)?.displayed(raw)?.toDouble() ?: return "滑块范围或步长无效。"
                 "segmented-control" -> {
-                    val options = expressions.segmentOptions(node, scope) ?: return "选项无法解析。"
+                    val options = expressions.segmentOptions(node, expressionScope) ?: return "选项无法解析。"
                     if (raw == null) return "请先选择一项。"
                     val keyText = fmt(raw) ?: return "请重新选择有效选项。"
                     options.firstOrNull { fmt(it.second) == keyText }?.second ?: return "请重新选择有效选项。"

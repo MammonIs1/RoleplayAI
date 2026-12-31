@@ -23,13 +23,13 @@ class BlockEventsTest {
         val segments = FoldParser.parse(source, seed)
         val last = segments.last { it.jsx is JsxBlock.Parsed }
         val block = last.jsx as JsxBlock.Parsed
-        val plans = componentPlans(segments, scope)
-        val displayed = plans.value.getValue(block) as JsxPlan.Ready
-        val events = BlockEvents(scope, block, plans, displayed, submit)
+        val page = componentPlanState(segments, scope)
+        val displayed = page.value.plans.getValue(block) as JsxPlan.Ready
+        val events = BlockEvents(scope, block, page, displayed, submit, last.rawText, last.blockSeed)
         val root get() = displayed.roots.single() as ExpandedNode.Element
-        val fieldKey get() = controlKey(last.rawText, last.blockSeed, -1,
+        val fieldKey get() = controlKey(last.rawText, last.blockSeed, emptyList(),
             (root.children.first() as ExpandedNode.Element).original)
-        fun fill() = events.fillDraft { projectForm(last.rawText, last.blockSeed, root, scope) }
+        fun fill() = events.fillDraft { projectForm(last.rawText, last.blockSeed, root, scope, events.aliases) }
     }
 
     @Test fun abandonedCompositionCannotMutateOrEvenProject() {
@@ -111,25 +111,26 @@ class BlockEventsTest {
     @Test fun noSubmitHandlerStillAllowsLocalChanges() {
         val d = Display(submit = null)
         d.events.attach()
-        d.events.choose("flag", true)
+        d.events.choose(d.fieldKey, "选择")
+        assertEquals("选择", d.scope!!.peek(d.fieldKey))
         d.events.edit(d.fieldKey, "本地")
         d.events.fillDraft { error("没有回填处理器") }
-        assertEquals(true, d.scope!!.peek("flag"))
         assertEquals("本地", d.scope.peek(d.fieldKey))
+        assertEquals(setOf(d.fieldKey), d.scope.writtenKeys())
         assertTrue(sent.isEmpty())
     }
 
     @Test fun changedBranchBlocksPriorChoiceAndSubmitEvenBeforeDisposal() {
-        val scope = MessageScope().apply { set("flag", false) }
-        val source = "<text>{flag}</text>\n$form"
+        val scope = MessageScope()
+        val source = "<text>{flag}</text>\n<form><checkbox id='flag'/><button submit/></form>"
         val d = Display(scope, source)
         d.events.attach()
-        d.events.choose("flag", true)
-        assertEquals(true, scope.peek("flag"))
-        d.events.choose("flag", false)
+        d.events.choose(d.fieldKey, true)
+        assertEquals(true, scope.peek(d.fieldKey))
+        d.events.choose(d.fieldKey, false)
         d.fill()
         assertTrue(sent.isEmpty())
-        assertEquals(true, scope.peek("flag"))
+        assertEquals(true, scope.peek(d.fieldKey))
         d.events.dispose()
         val next = Display(scope, source)
         next.events.attach()

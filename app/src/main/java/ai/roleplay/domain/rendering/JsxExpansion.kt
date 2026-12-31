@@ -7,13 +7,15 @@ internal sealed interface ExpandedNode {
     class Element(
         val original: ComponentNode,
         val children: List<ExpandedNode>,
-        val eachInstance: Int,
+        /** 从最外层到最内层；同一节点在不同父迭代下不能共享实例键。 */
+        val eachPath: List<Int>,
         val conditional: Boolean,
         val options: List<Pair<String, Any>>?,
         val fileNames: List<String>,
     ) : ExpandedNode {
         val tag get() = original.tag
         val attrs get() = original.attrs
+        val eachInstance get() = eachPath.lastOrNull() ?: -1
     }
 }
 
@@ -34,7 +36,7 @@ internal fun expandJsx(
     return blocks.associateWith { block -> planner.plan(block, scope) }
 }
 
-private class Expansion {
+internal class Expansion {
     private val iterations = EachBudget(RenderBudgets.maxEachTotal)
     private val expressions = ExpressionSession()
     private var visits = RenderBudgets.maxDirectiveVisits
@@ -65,7 +67,7 @@ private class Expansion {
     fun plan(block: JsxBlock.Parsed, scope: ExprEvalScope): JsxPlan = try {
         nodes = RenderBudgets.maxExpandedNodes
         chars = RenderBudgets.maxExpandedChars
-        JsxPlan.Ready(buildList { appendParts(block, block.roots, scope, -1, false) })
+        JsxPlan.Ready(buildList { appendParts(block, block.roots, scope, emptyList(), false) })
     } catch (limit: JsxLimit) {
         JsxPlan.Literal(limit.reason)
     }
@@ -74,7 +76,7 @@ private class Expansion {
         block: JsxBlock.Parsed,
         parts: List<RenderPart>,
         scope: ExprEvalScope,
-        instance: Int,
+        instance: List<Int>,
         conditional: Boolean,
     ) {
         for (part in parts) when (part) {
@@ -110,7 +112,7 @@ private class Expansion {
                     is BlockDirective.EachResolution.Degrade -> throw JsxLimit("循环数据不可用，保留原文")
                     is BlockDirective.EachResolution.Items -> r.items.forEachIndexed { i, item ->
                         val child = ChildScope(scope, part.itemName, item, part.indexName, i)
-                        appendParts(block, part.body, child, i, conditional)
+                        appendParts(block, part.body, child, instance + i, conditional)
                     }
                 }
             }
@@ -121,7 +123,7 @@ private class Expansion {
         block: JsxBlock.Parsed,
         node: ComponentNode,
         scope: ExprEvalScope,
-        instance: Int,
+        instance: List<Int>,
         conditional: Boolean,
     ): ExpandedNode.Element {
         // 叶节点按整个标签计费，含未知/不可渲染组件的源码回退；容器只收自身属性，不重计子树。
