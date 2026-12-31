@@ -35,7 +35,8 @@ class VersionBindingsTest {
     private fun write(run: String, step: String, value: String): String {
         runs.upsert(AgentRunEntity(run, "c", "agent", "success", loopCount = 1))
         runs.upsertStep(RunStepEntity(step, run, "tool_call", "success"))
-        val registered = registry.register("c", run, step, "web_search", 1, """[{"name":"$value"}]""")
+        val raw = """[{"kind":"url","name":"$value","uri":"https://example.test","snippet":""}]"""
+        val registered = registry.register("c", run, step, "web_search", 1, raw)
         return target.append(insert, AgentReply("{$ref.name}", null, runId = run, loops = 1,
             bindingSteps = listOf(checkNotNull(registered.receipt))))
     }
@@ -50,6 +51,15 @@ class VersionBindingsTest {
     private fun lookup(name: String = ref, message: String = mid, version: String = vid) =
         reader.lookup("c", message, version, name)
 
+    @Test fun oversizedRegistrationsMustNotLoadEvenWhenOwnershipMatches() {
+        dao.upsertBinding(row.copy(payloadJson = "界".repeat(21_845) + "a"))
+        assertTrue(lookup() is BindingLookup.Matched) // 65,536 UTF-8 bytes
+        dao.upsertBinding(row.copy(payloadJson = "界".repeat(21_845) + "ab"))
+        assertEquals(BindingLookup.Oversized, lookup())
+        runs.steps.clear()
+        assertEquals(BindingLookup.UnknownSource, lookup()) // 仍先核准来源
+    }
+
     @Test fun sameConversationSameRefAndTimestampUseFullIdsNotCitationPrefixes() {
         val other = write("same-run-two", "same-key-two", "second")
         val otherVid = store.versionsOf(other).single().id
@@ -60,8 +70,12 @@ class VersionBindingsTest {
             assertEquals(runId, first.runId)
             assertEquals(stepId, first.step.stepId)
             assertEquals("web_search", first.step.toolName)
-            assertEquals("""[{"name":"first"}]""", first.payloadJson)
-            assertEquals("""[{"name":"second"}]""", second.payloadJson)
+            fun name(hit: BindingLookup.Matched): String {
+                val fields = hit.projection as BindingProjection.Ready
+                return (fields.read("$ref[0].name", BindingUse.TEXT) as BindingRead.Text).value
+            }
+            assertEquals("first", name(first))
+            assertEquals("second", name(second))
             assertFalse(first.toString().contains("first"))
             dao.bindings.reverse()
         }

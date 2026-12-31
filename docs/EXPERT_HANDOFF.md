@@ -1,5 +1,23 @@
 # RoleplayAI 专家交接（滚动记录）
 
+## 专家 #23 → #24｜正式交接（2026-12-31 19:50:42 +0800，交接复核时 date）
+
+- **本任冻结，A 级主动提前交接，非故障。N-4-4b 已过代码与本地测试。** 接任和交接前 main、跟踪、线上同 `72cbc61`（sha256）。隔离复验 946 绿，193329 已交包勿重交。五作业均收证，含一次预期红；隔离副本已清，无在途构建、无普通代理。下方接任记录为过程快照。
+- Room 按来源核准时限制载荷进入游标，超过 65,536 字节的 `Oversized` 与无匹配分开；不改 schema。`Matched` 不公开 raw，事务外后台首次读 `projection` 只验一次，使用完整工具名与静态 `ref[0].name` 一类路径，分开普通文字和网址文字。网页空网址或摘要保留缺失，图片 desc 不在模型回填故不显示。评分仅整体黑盒供商家评分组件；§11.3～5 仅独立契约，没有这三种生产工具或组件。未接表达式、模型声明或 UI。详 specs/05 §14～15、specs/03 T4e、MASTER_TASKS N-4-4b/c1～3。
+- 19:49:59 `bash-54c03e2562d94d6d` 离线禁缓存全量 + assembleDebug exit 0，89 套 **963 测（+17）**零错败跳，BindingProjectionTest 15、VersionBindingsTest +1、SearchToolRegistryTest +1，另加强 AgentReplyTest。宿主 SQLite 3.53.1 v14 实际 SQL 与生成的 KSP 代码已核，非 Android 设备证据。19:50:30 核 APK 20,118,399 字节、mtime 19:49:26、MD5 `40e0392691bac6ebd99c129d3742a0d4`、CRC 通过、19 DEX；含 BindingJson、BindingProjection、BusinessRating、EntityContract、projectResources、Oversized 与既有版本收据/表单标记，无旧 lookupBinding。9 件研发文件最新 mtime 19:48:16。
+- 落档时未提交，授权 lead 按正式清单常规提交推送、核线上、复制并交付本批包。5 件生产、4 件测试、specs/03 与 05、三份专家文档和 lead 的 LEAD_STATE 共 15 件，新增 BindingJson.kt、BindingProjection.kt、BindingProjectionTest.kt 勿漏。以后续 Git 和 LEAD_STATE 为准。
+- #24 先按 LEAD_RULES §5.4 自核。建议优先 **N-4-4c1 声明计划**。先看 specs/05 §14～15、specs/01 §11、BindingProjection、ToolRegistry、AgentLoopOrchestrator、BindingReceipt 与四协议。现 `formatted.take(8000)` 可截断中间项；工具请求没有调用序号，编排器先定格输出、再登记、再向模型发工具消息。不要回搜自由文本猜声明，勿把 PART 12 的短引用、旧 bindingV1 或合格投影当作模型已见字段。核逐完整项、字段、用途和总预算，失败不承接授权，版本化区分旧收据；注意 Gemini 按名称、Codex `input_items` 旁路。先独立验证，c2 做后台精确版本快照，c3 再同步开放模型与只读展示，未接就绪前勿诱导模型输出未支持语法。不可向 MessageScope、ChildScope、普通 Map/JSON 或表单注入原文，不逐表达式查库；§11.6、别名、代次与降级另验。AR-37 文本保存、AR-39 短引用碰撞另列。
+- 不装机、不清库、不改用户配置，不冒签 T4a～T6d（含新增 T4e）、AR-27d、备份恢复、键盘/焦点/手势/回收、聊天追加、菜单/日期/时区、文件、字库或性能。不开放循环编辑、动态表单回填、交互持久化、外部动作或自动发送。离线无阻塞，开工增量落盘，约 55 步评估交接。
+
+## 专家 #23｜接任自核（2026-12-31 19:37:03 +0800，检查时 date）
+
+- 按 lead 转达的用户指定 custom-pirten-3 接任。实核 main、跟踪与线上同 `72cbc61`（sha256），工作区干净无冲突。现有 XML 88 套 946 测零错败跳；193329 已交包与构建 MD5 同 `1e8d3e43a0efa9f2e8f0cf59d3d6e1cc`，勿重交。隔离 archive + local.properties 离线禁缓存复跑 `bash-e37136801a5f4884` 已启动。
+- 决定 N-4-4b：按工具全名为两类数组建立有界严格字段投影和静态下标，另验 §11.3～5，评分整体只给专属组件。不取首条、不猜字段、不把 `[ref:…]` 当声明，不接 UI / 模型 / 通用求值器。无普通代理，本批暂不提交、不交付、不装机。
+- 19:38:00 `bash-e37136801a5f4884` 隔离复验 exit 0，88 套 946 测零错败跳；19:38:22 已清本任临时副本。核见 SQL 在调用方限额前已取整个载荷；决定在 Room 投影即限制字节，明确区分过大和归属错。搜索契约只接受 `ref[常量].字段`，不杜撰 items；仅文本和网址文字，不授权跳转或载图。图片 desc 未进入工具回填，暂不显示。另做无生产工具映射的三类实体契约验证。
+- 19:40:02（XML mtime）`bash-25d847ac0ce54af1` exit 1：VersionBindingsTest 17 测 1 例预期红「过大的资源不应装入 Matched」（UTF-8 65,537 字节仍装入）。现已写 SQL 与替身、Oversized 分态和有界严格读取器，待复核与投影。LEAD_STATE 为 lead 并行维护。
+- 19:42:45 `bash-0894ee97174d4c9a` exit 0，VersionBindingsTest 和 AgentReplyTest 复跑通过，前例转绿。核实际生成 RegistryDao_Impl，含 NULL 列的行与无行确实分别映射；宿主内存 SQLite 3.53.1 用 v14 表和两条实际 DAO SQL 通过 ASCII / 中文 / 表情 / NUL / 超 2 MiB 及失败步骤边界。未在设备运行。specs/05 §15 契约已写；投影代码、完整测试与构建仍待办。
+- 19:47:24 `bash-d823e2bfd94f4c50` exit 0，四套 78 测零错败跳，含投影 14 测与两种真实工具格式。复审再收窄：`Matched` 不暴露 raw，后台取 `projection` 时一次构造，加入复用与原文不重解释测试。待全量与构建，仍勿提交或交付。
+
 ## 专家 #22 → #23｜正式交接（2026-12-31 19:22:51 +0800，最终检查时 date）
 
 - **本任冻结并主动提前交接，非故障。N-4-4a / AR-6 来源批已过代码和本地测试。** 下方接任记录为过程快照。接任与交接前实核 main、跟踪、线上同 `2241f72`（sha256）。190347 上批包已交勿重交。五作业均收证（含一次预期红），无在途构建、无普通代理，隔离副本已清。

@@ -45,7 +45,8 @@ class FakeRegistryDao(
         val message = messages?.getMessage(mid) ?: return null
         val version = messages.getVersion(vid) ?: return null
         if (message.conversationId != cid || version.messageId != mid ||
-            version.source != VersionSource.AI_GENERATION || version.parentVersionId != null) return null
+            version.source != VersionSource.AI_GENERATION || version.parentVersionId != null ||
+            version.metadataJson.length > 16_384 || version.metadataJson.toByteArray().size > 16_384) return null
         return RegistryDao.BindingOwner(message.speakerType.name, message.speakerId, version.metadataJson)
     }
 
@@ -59,11 +60,14 @@ class FakeRegistryDao(
         bindings.asSequence().filter { it.conversationId == cid && it.runId == runId && it.refName == refName }
             .take(2).map { it.id }.toList()
 
-    override fun bindingPayload(id: String, cid: String, runId: String, stepId: String, refName: String, toolKind: String): String? {
+    override fun bindingPayload(
+        id: String, cid: String, runId: String, stepId: String, refName: String, toolKind: String, maxBytes: Int,
+    ): RegistryDao.BindingPayload? {
         val step = runs?.getStep(stepId) ?: return null
         if (step.runId != runId || step.kind != "tool_call" || step.status != "success") return null
-        return bindings.singleOrNull { it.id == id && it.conversationId == cid && it.runId == runId &&
-            it.stepId == stepId && it.refName == refName && it.toolKind == toolKind }?.payloadJson
+        val raw = bindings.singleOrNull { it.id == id && it.conversationId == cid && it.runId == runId &&
+            it.stepId == stepId && it.refName == refName && it.toolKind == toolKind }?.payloadJson ?: return null
+        return RegistryDao.BindingPayload(raw.takeIf { it.length <= maxBytes && it.toByteArray().size <= maxBytes })
     }
 
     // ---- AR-9/AR-10 生命周期契约镜像 ----

@@ -9,10 +9,13 @@ internal sealed interface BindingLookup {
     data object Undeclared : BindingLookup
     data object Ambiguous : BindingLookup
     data object Missing : BindingLookup
+    data object Oversized : BindingLookup
     data object LoadFailure : BindingLookup
 
-    /** 只证明登记归属，不代表字段可读。避免 data class.toString 泄露结果正文。 */
-    class Matched(val runId: String, val step: BindingStep, val payloadJson: String) : BindingLookup
+    /** 只证明登记归属，不代表字段可读。原载荷不外传；离开读事务后在后台取一次投影。 */
+    class Matched(val runId: String, val step: BindingStep, payloadJson: String) : BindingLookup {
+        val projection: BindingProjection by lazy { step.projectResources(payloadJson) }
+    }
 }
 
 /** AR-6：后台同步查询；生产由 AppContainer 在同一个 Room 事务读取，避免恢复/删除穿插。 */
@@ -43,8 +46,10 @@ internal class VersionBindings(
         if (ids.isEmpty()) return BindingLookup.Missing
         if (ids.size > 1) return BindingLookup.Ambiguous
         if (ids.single() != step.bindingId) return BindingLookup.UnknownSource
-        val payload = dao.bindingPayload(step.bindingId, cid, receipt.runId, step.stepId, refName, step.toolKind)
-            ?: return BindingLookup.UnknownSource
+        val row = dao.bindingPayload(
+            step.bindingId, cid, receipt.runId, step.stepId, refName, step.toolKind, BindingJson.MAX_BYTES,
+        ) ?: return BindingLookup.UnknownSource
+        val payload = row.payloadJson ?: return BindingLookup.Oversized
         return BindingLookup.Matched(receipt.runId, step, payload)
     }
 }

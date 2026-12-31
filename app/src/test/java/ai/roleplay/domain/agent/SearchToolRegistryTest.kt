@@ -298,6 +298,20 @@ class SearchToolRegistryTest {
     private fun imageCall(args: String = """{"query":"猫","count":3}""", runId: String? = "run-img123", stepId: String? = "step-img456") =
         ToolCallRequest("i1", "image_search", args, runId = runId, stepId = stepId)
 
+    @Test fun realResourceFormatsMatchOnlyTheirOwnBindingContracts() = runBlocking {
+        val tools = SearchToolRegistry(listOf(FakeProvider("p")), okFetch, listOf(FakeImageProvider()))
+        for ((index, request) in listOf(search(), imageCall()).withIndex()) {
+            val result = tools.execute(request)
+            val step = BindingStep(index + 1, request.name, "step$index")
+            val projection = step.projectResources(result.resourcesJson!!) as BindingProjection.Ready
+            val field = projection.read("${step.refName}[0].name", BindingUse.TEXT) as BindingRead.Text
+            assertEquals(if (index == 0) "标题A" else "图A", field.value)
+            assertFalse(result.content.contains(step.refName)) // PART 12 ref 不等于 PART 11 声明
+            assertFalse(result.content.contains("描述A"))
+        }
+        assertNull(tools.execute(fetchCall()).resourcesJson)
+    }
+
     @Test
     fun imageSearchSuccessFormatsAndRegisters() = runBlocking {
         val reg = imageRegistry(FakeImageProvider())

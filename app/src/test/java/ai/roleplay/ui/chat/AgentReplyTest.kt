@@ -8,6 +8,9 @@ import ai.roleplay.domain.agent.AgentReply
 import ai.roleplay.domain.agent.AgentReplyTarget
 import ai.roleplay.domain.agent.AgentRunUseCase
 import ai.roleplay.domain.agent.BindingLookup
+import ai.roleplay.domain.agent.BindingProjection
+import ai.roleplay.domain.agent.BindingRead
+import ai.roleplay.domain.agent.BindingUse
 import ai.roleplay.domain.agent.CitationRegistry
 import ai.roleplay.domain.agent.FakeAgentRunDao
 import ai.roleplay.domain.agent.FakeRegistryDao
@@ -77,7 +80,10 @@ class AgentReplyTest {
         val registry = FakeRegistryDao(store, db)
         val registered = AgentLoopOrchestrator(
             AgentRunUseCase(db), ToolExecutor {
-                ToolResult(it.id, "原始工具结果", isError = it.id == "bad", resourcesJson = """[{"name":"私有资源"}]""")
+                val raw = if (it.id == "ok") {
+                    """[{"name":"私有资源","kind":"url","uri":"https://example.test","snippet":"摘要"}]"""
+                } else """[{"name":"私有资源"}]"""
+                ToolResult(it.id, "原始工具结果", isError = it.id == "bad", resourcesJson = raw)
             }, citationRegistry = CitationRegistry(registry),
         )
         val p = provider { req, _ ->
@@ -106,7 +112,11 @@ class AgentReplyTest {
             assertEquals(entity.stepId, step.getString(2))
             val hit = bindings.lookup("c", row.messageId, row.versionId, entity.refName) as BindingLookup.Matched
             assertEquals(entity.stepId, hit.step.stepId)
-            assertEquals(entity.payloadJson, hit.payloadJson)
+            val projection = hit.projection
+            if (i == 0) {
+                val field = (projection as BindingProjection.Ready).read("turn2websearch0[0].name", BindingUse.TEXT)
+                assertEquals("私有资源", (field as BindingRead.Text).value)
+            } else assertEquals(BindingProjection.InvalidPayload, projection) // 已登记且归属正确也不等于字段可用
         }
         assertEquals(BindingLookup.Undeclared, bindings.lookup("c", row.messageId, row.versionId, "turn1websearch0"))
         assertFalse(listOf("原始工具结果", "思考", "私有资源").any { row.metadataJson.contains(it) })

@@ -45,6 +45,7 @@ interface RegistryDao {
         FROM messages m JOIN message_versions v ON v.messageId = m.id
         WHERE m.conversationId = :cid AND m.id = :mid AND v.id = :vid
           AND v.source = 'AI_GENERATION' AND v.parentVersionId IS NULL
+          AND length(CAST(v.metadataJson AS BLOB)) <= 16384
     """)
     fun bindingOwner(cid: String, mid: String, vid: String): BindingOwner?
 
@@ -58,12 +59,18 @@ interface RegistryDao {
     @Query("SELECT id FROM bindings WHERE conversationId = :cid AND runId = :runId AND refName = :refName LIMIT 2")
     fun bindingCandidateIds(cid: String, runId: String, refName: String): List<String>
 
+    // 无匹配行和已匹配但过大分开；不能先把大字段放进 CursorWindow 才在 Kotlin 判限。
+    class BindingPayload(val payloadJson: String?)
+
     @Query("""
-        SELECT b.payloadJson FROM bindings b JOIN run_steps s ON s.id = b.stepId AND s.runId = b.runId
+        SELECT CASE WHEN length(CAST(b.payloadJson AS BLOB)) <= :maxBytes THEN b.payloadJson END AS payloadJson
+        FROM bindings b JOIN run_steps s ON s.id = b.stepId AND s.runId = b.runId
         WHERE b.id = :id AND b.conversationId = :cid AND b.runId = :runId AND b.stepId = :stepId
           AND b.refName = :refName AND b.toolKind = :toolKind AND s.kind = 'tool_call' AND s.status = 'success'
     """)
-    fun bindingPayload(id: String, cid: String, runId: String, stepId: String, refName: String, toolKind: String): String?
+    fun bindingPayload(
+        id: String, cid: String, runId: String, stepId: String, refName: String, toolKind: String, maxBytes: Int,
+    ): BindingPayload?
 
     @Query("SELECT * FROM bindings WHERE runId = :runId ORDER BY createdAt ASC")
     fun bindingsOfRun(runId: String): List<BindingEntity>
