@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-Hans"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>折口 · 阅读与任务联排实验（离线模拟）</title>
+<style>
+:root{--page:#faf7ee;--ink:#272723;--note:#58574c;--proof:#006258;--change:#923813;--rule:#b5aea1;--wash:#e9e6da;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--page:#171918;--ink:#f4efe4;--note:#cbc2b4;--proof:#8edfc9;--change:#ffb389;--rule:#686a64;--wash:#2a2b27}}
+*{box-sizing:border-box;overflow-wrap:anywhere}
+body{margin:0 auto;max-width:42rem;background:var(--page);color:var(--ink);font:1rem/1.55 sans-serif}
+button,input{min-width:48px;min-height:48px;font:inherit;border:0;color:inherit;padding:2px 6px;background:transparent}
+button{cursor:pointer;color:var(--proof);text-decoration:underline;text-underline-offset:.23em;text-decoration-thickness:1px}
+button:disabled{color:var(--note);text-decoration:none}button:active{background:var(--wash)}button:focus-visible,input:focus-visible{outline:2px solid var(--proof);outline-offset:-3px}
+#book{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+header,footer{display:flex;align-items:center;padding:4px 10px;gap:6px;flex:none}
+header{border-bottom:1px solid var(--rule);justify-content:space-between}
+#title{font:600 1.1rem/1.25 serif;margin:0}#task{font-weight:600;line-height:1.25}
+#task.alert{color:var(--change)}#task::before{content:'';display:inline-block;width:8px;height:1em;vertical-align:middle;margin-right:6px;background:currentColor;clip-path:polygon(0 0,100% 0,100% 100%,50% 70%,0 100%)}
+#task.alert::before{clip-path:polygon(0 0,100% 0,100% 38%,0 55%,0 68%,100% 51%,100% 100%,0 100%)}
+#strip{flex:none;max-height:27vh;max-height:27dvh;overflow:auto;padding:6px 16px;background:var(--wash);font-size:.92rem;color:var(--note)}
+#strip b,strong{color:var(--change)}#strip b{display:block}
+main{flex:1;min-height:0;overflow:auto;padding:12px 18px 48px;line-height:1.75;scrollbar-gutter:stable}
+article{max-width:32em;margin:auto}p{margin:.55em 0 1.1em}small{font:500 .85rem/1.55 sans-serif;color:var(--note)}
+article h2{font:600 1.38rem/1.4 serif;margin:.25em 0 .7em}article p{font-family:serif}article p.speech{font-family:inherit;border-left:1px solid var(--rule);margin-left:2em;padding-left:1em}
+#sentence{font-weight:600;color:var(--proof);background:linear-gradient(transparent 85%, var(--wash) 85%)}
+#ref{padding-inline:0}#annotation{color:var(--proof);display:block}footer{border-top:1px solid var(--rule)}
+input{min-width:0;flex:1 1 0;color:var(--ink)}footer button{flex:none}dialog{padding:14px 18px 26px;width:min(38rem,100%);max-width:100%;max-height:100%;margin:auto;background:var(--page);color:var(--ink);border:1px solid var(--rule);overflow:auto}
+dialog::backdrop{background:#161a1973}dialog h2{font:600 1.3rem/1.4 serif;margin:0}dialog nav{display:flex;gap:8px;flex-wrap:wrap}dialog nav button{border:1px solid var(--rule);padding:6px 10px}
+#notice:not(:empty){margin-top:.8em;color:var(--change)}#info{white-space:pre-line}
+@media(max-width:22em){main{padding-inline:12px}#title{font-size:1rem}}
+</style>
+<div id="book">
+<header><h1 id="title"></h1><button id="task" aria-haspopup="dialog"></button></header>
+<div id="strip" hidden><b id="result"></b><span id="route"></span></div>
+<main id="read" tabindex="0"><article><small id="edition"></small><h2 id="headline"></h2><p class="speech" id="ask"></p><div id="before"></div>
+<small id="speaker"></small><p><span id="sentence"></span><small id="annotation"></small><button id="ref">核原句与更正</button></p>
+<div id="after"></div><small>离线研究 · 预写文案 · 无网络和存储，刷新即失。点右上角推进模拟或换样本。</small></article></main>
+<footer><input id="draft" aria-label="试写下一句，刷新即失" placeholder="试写，不发送"><button id="address">去向</button></footer>
+</div>
+<dialog id="sheet" aria-labelledby="label"><small>研究模拟 · 不发送</small><h2 id="label" tabindex="-1"></h2><p id="info"></p><nav id="actions"></nav><p id="notice" role="status"></p><button id="back">返回阅读</button></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const samples=[{
+ title:'读书夜',line:'简报',headline:'入场之后，还要等多久？',ask:'复核读书夜通知，先拟更正，不要发出去。',speaker:'简报 · 上一次的答复',old:'周五读书夜，晚八点开场。',fix:'周五读书夜，八点入场，八点半开场。',source:'更正通知 · 第 2 段\n东门 20:00 开放，分享会 20:30 开始。',other:'海报',dest:'甲站 · 核读通知',alt:'乙站 · 重查通知',
+ before:['雨天请走东门。两扇玻璃门之间有个窄廊，带伞的读者可以在那里稍作停留。','志愿者按名单签到，不要把名单贴在入口。迟到的读者直接进后排就座，不必重新登记。','海报和报名页写的都是入场时间。要知道什么时候拉开帷幕，还得查后到的那份更正。'],
+ after:['入场和开场之间留给换书。桌面上有纸签，只写书名和想把书交给谁，不必写自己的名字。','主持人念完第一段，读者再围成一圈。一次只读一页，读到哪里停下来由自己决定。','回程的车站在街对面。若带来了无人认领的书，请把它留在服务台。']
+},{
+ title:'北渡',line:'初遇',headline:'一封还没拆的信',ask:'让阿芜和渡工各说一句。她还不知道归期，先拟更正。',speaker:'阿芜 · 初遇线旧稿',old:'“我知道他下月初一回来。”',fix:'“我只认得信封上的字。”',source:'渡工 · 初遇线，第三场\n她只看见信封。写着归期的信纸仍在我袖里。',other:'重逢',dest:'甲站 · 渡工读信',alt:'乙站 · 阿芜读信',
+ before:['那天的渡口还没有名字。水退到第三根缆桩下面，船从石阶旁轻轻擦过去。','阿芜把信封放在膝头，沿着折痕抚平。船头的老人不再摇橹，把一件蓑衣递给她。','“你从前来过？”她问。老人看着她手里的东西，半晌才说：“来过，也等过。”'],
+ after:['渡工侧过脸去：“若是等人，这岸上没有比茶棚更好的地方。”','她不作声，直到船沿磕到岸。茶棚里还有人在讲昨夜的风浪，白烟从屋顶上翻出去。','那一刻，他把袖口又拢紧了一点。']
+}];
+const steps=[['仅建议','建议先核原句，还没开始'],['核对中','正在核对原句'],['未查到','第二份材料未取到，不能核实'],['稿已拟','改用已给的更正，草稿已拟'],['待选择','新去向待选择，未交出资料'],['未转交','已放弃转交，保留更正草稿'],['本页用','已在本页采用，外部未交付']];
+let mode,index,item,step,revision,ticket,opener,prior;
+const htmlText=(id,v)=>{$(id).textContent=v};
+function display(n){
+ step=n;const [brief,detail]=steps[n],alert=n===2||n===4;
+ const route=(n===4?item.alt+'？':item.dest)+' · 仅拟稿，未发布';
+ $('task').classList.toggle('alert',alert);htmlText('task',['C','E'].includes(mode)?brief:'任务');
+ $('task').setAttribute('aria-label',$('task').textContent+' · 查看任务与模拟步骤');
+ $('strip').hidden=mode!=='A'&&!(['B','D','E'].includes(mode)&&alert);
+ htmlText('result',detail);htmlText('route',route);htmlText('annotation',n===6?'此线以后采用更正，旧稿保留。':'');
+ // E 只在任务事件到达时试排一次。用被核读句和入口作已知锚，不推断用户眼睛的位置。
+ if(mode==='E'&&alert){
+  const band=$('strip'),r=$('read').getBoundingClientRect(),s=$('sentence').getBoundingClientRect();
+  if(band.scrollHeight>band.clientHeight+1||s.top<r.top||$('ref').getBoundingClientRect().bottom>r.bottom)band.hidden=true;
+ }
+}
+function start(m,i){
+ mode=m;index=i;item=samples[i];revision=7;ticket=null;
+ $('book').insertBefore($('strip'),['D','E'].includes(m)?document.querySelector('footer'):$('read'));
+ for(const id of ['title','headline','ask','speaker'])htmlText(id,item[id]);
+ htmlText('edition','离线模拟　/　'+item.line+'线　/　方案 '+m);htmlText('sentence',item.old);
+ for(const section of ['before','after']){
+  const base=$(section);base.replaceChildren();for(const t of item[section]){
+   const p=document.createElement('p');p.textContent=t;base.appendChild(p);
+  }
+ }
+ $('read').scrollTop=0;$('draft').value='';display(0);
+}
+function openPanel(from,title,info,actions){
+ if(!$('sheet').open){opener=from;$('sheet').showModal()}
+ htmlText('label',title);htmlText('info',info);htmlText('notice','');$('actions').replaceChildren();
+ for(const [id,t,fn] of actions){const a=document.createElement('button');a.id=id;a.textContent=t;a.onclick=fn;$('actions').appendChild(a)}
+ $('sheet').scrollTop=0;$('label').focus({preventScroll:true});
+}
+function closePanel(){ $('sheet').close();opener.focus({preventScroll:true}) }
+$('back').onclick=closePanel;$('sheet').oncancel=e=>{e.preventDefault();closePanel()};
+function task(){
+ const controls=[];
+ if(step<4)controls.push(['next','模拟下一步',()=>{display(step+1);closePanel()}]);
+ if(step===4)controls.push(['decide','核去向',address]);
+ if(step>=3)controls.push(['preview','核原句',proof]);
+ controls.push(['switch','换样本并清空试写',()=>{closePanel();start(mode,1-index)}]);
+ for(const [m,t] of Object.entries({A:'上方常驻',B:'上方变化',C:'标题短签',D:'下方变化',E:'折口试排'})){
+  if(m!==mode)controls.push(['to'+m,t+' · 重新试验',()=>{closePanel();start(m,index)}]);
+ }
+ openPanel($('task'),steps[step][1],$('route').textContent+'\n'+(step>=3?'候选：'+item.fix:'尚无更正稿。')+'\n仅试布局。换方案会清空试写。',controls);
+}
+function address(){
+ const options=step===4?[['deny','不转交',()=>{display(5);closePanel()}]]:[];
+ openPanel($('address'),'这份材料给谁？',step===4?'原来：'+item.dest+'\n建议：'+item.alt+'\n收到的只是提议。未授权，不会自动继续。':item.dest+'\n仅作模拟，未向站点提交。',options);
+}
+function proof(){
+ ticket=revision;
+ const s=step===4?'先处理去向变化。':step<3?'还没有候选。':step===6?'以后采用了更正。':'可只改这条线以后的依据。';
+ const opts=step===3||step===5?[
+  ['use','只在本页采用',()=>{if(ticket!==revision||![3,5].includes(step)){htmlText('notice','稿件或去向变了，请重新核对。');$('use').disabled=true;return}prior=step;display(6);closePanel()}],
+  ['conflict','模拟原稿换版',()=>{revision++;htmlText('notice','模拟：原稿已有新版。')}]
+ ]:step===6?[['undo','撤回本页采用',()=>{display(prior);closePanel()}]]:[];
+ openPanel($('ref'),'原话保留，改以后？',item.source+'\n\n原答　'+item.old+'\n'+item.line+'以后　'+(step>=3?item.fix:'待核')+'\n'+item.other+'线　不改\n\n'+s,opts);
+}
+$('task').onclick=task;$('address').onclick=address;$('ref').onclick=proof;start('E',0);
+</script></html>
