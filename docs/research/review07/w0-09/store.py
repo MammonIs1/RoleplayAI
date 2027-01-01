@@ -1,6 +1,7 @@
 """Driver for the JVM observer, in its temporary git archive only."""
 
 import json
+from contextlib import closing
 from pathlib import Path
 import re
 import sqlite3
@@ -108,6 +109,20 @@ class Session:
                 self.trace.append(['rollback' if self.failed else 'commit'])
             else:
                 self.trace.append(['end', len(self.stack) + 1])
+        elif op == 'update':
+            sql, values = args
+            require(self.stack and not self.stack[-1])
+            match = re.match(r'UPDATE (?:OR \w+ )?`?(\w+)`? SET ', sql)
+            require(match and match[1] in self.tables)
+            event = [op, match[1], values, sql, 'ok']
+            self.trace.append(event)
+            try:
+                changed = self.db.execute(sql, values).rowcount
+                event[-1] = changed
+                return {'changed': changed}
+            except sqlite3.IntegrityError as exc:
+                event[-1] = str(exc)
+                return {'abort': str(exc)}
         elif op == 'insert':
             sql, values = args
             require(self.stack and not self.stack[-1])
@@ -144,6 +159,53 @@ class Session:
         return {}
 
 
+class EditSession(Session):
+    """No extra transaction around the VM. Read durable states via another connection."""
+
+    def prepare(self):
+        require('base' not in self.row and not self.stack and not self.db.in_transaction)
+        with closing(connect(self.path)) as other:
+            for sql, params in self.case['competing']:
+                require(other.execute(sql, params).rowcount == 1)
+            self.row['base'] = snapshot(other, self.tables)
+        if self.case['fault']:
+            verb, table = self.case['fault']
+            require(verb in ('INSERT', 'UPDATE') and table in self.tables)
+            self.db.execute(f"""CREATE TEMP TRIGGER fail_save BEFORE {verb} ON `{table}`
+                            BEGIN SELECT RAISE(ABORT, 'save fault'); END""")
+        self.trace.append(['ready'])
+
+    def handle(self, op, *args):
+        if op == 'arm':
+            require('attempts' not in self.row)
+            self.row.update(attempts=[], visible=[])
+            self.trace.append([op])
+            if not self.case['late']:
+                self.prepare()
+            return {}
+        if op == 'attempt':
+            require('base' in self.row and not self.stack)
+            self.row['attempts'].append(dict(error=args[0], refresh=args[1],
+                                             after=snapshot(self.db, self.tables)))
+            self.trace.append([op])
+            if self.case['retry'] and len(self.row['attempts']) == 1:
+                # Reconnect to remove the connection-local fault, preserving committed data.
+                self.db.close()
+                self.db = connect(self.path)
+            return {}
+        if op == 'begin' and 'base' not in self.row:
+            # Only valid for a VM which already read the target outside a transaction.
+            require(self.case['late'] and self.trace[-1][0] == 'select' and
+                    any(event[0] == 'arm' for event in self.trace))
+            self.prepare()
+        result = super().handle(op, *args)
+        if op == 'end' and not self.stack:
+            with closing(connect(self.path)) as reader:
+                reader.execute('PRAGMA query_only = ON')
+                self.row['visible'].append(snapshot(reader, self.tables))
+        return result
+
+
 def main():
     cases = json.loads(Path('cases.json').read_text())
     schema = json.loads(Path('app/schemas/ai.roleplay.data.db.AppDatabase/14.json').read_text())['database']
@@ -155,7 +217,8 @@ def main():
         if op == 'start':
             case = cases[len(events)]
             require(session is None and args == [case['id']])
-            session = Session(len(events), case, schema)
+            driver = EditSession if 'action' in case else Session
+            session = driver(len(events), case, schema)
         elif op == 'done':
             require(session is None and len(events) == len(cases))
             with Path('events.json').open('x') as out:

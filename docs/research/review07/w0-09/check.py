@@ -13,27 +13,43 @@ import oracle
 
 
 HERE = Path(__file__).resolve().parent
-TEST = 'ai.roleplay.ui.data.RestoreGateTest'
 
 
-def observer(root):
-    src = (root / 'app/src/main/java/ai/roleplay/ui/data/DataManageScreen.kt').read_text()
+def observer(root, edits):
+    ui = root / 'app/src/main/java/ai/roleplay/ui'
+    code = (HERE / 'probe.kt').read_text()
 
-    def block(start, end):
+    def block(src, start, end):
         if src.count(start) != 1 or src.count(end) != 1 or src.index(start) >= src.index(end):
             raise ValueError(f'review VM anchors: {start} .. {end}')
         return src[src.index(start):src.index(end)]
 
-    methods = '\n'.join([
-        block('    data class Counts(', '    init { refreshCounts() }'),
-        block('    fun previewImport(', '    // ---------- 导出'),
-        block('    private suspend fun importRoot(', '\n}\n\nclass DataViewModelFactory'),
-    ])
-    for call in ('fun confirmImport(', 'fun cancelImport(', 'fun importFrom(',
-                 'container.database.withTransaction {'):
+    if edits:
+        mem = (ui / 'memory/MemoryScreens.kt').read_text()
+        world = (ui / 'world/WorldScreens.kt').read_text()
+        people = (ui / 'characters/CharactersScreens.kt').read_text()
+        methods = '\n'.join([
+            block(mem, '    fun saveMemory(', '    fun deleteMemory('),
+            block(mem, '    fun togglePin(', '    /** 关系维度保存'),
+            block(world, '    fun saveState(', '    fun deleteState('),
+            block(people, '    fun saveField(', '    fun deleteField('),
+            block(people, '    fun toggleFieldFlag(', '\n}\n\nclass CharactersViewModelFactory'),
+        ])
+        calls = ('fun saveMemory(', 'fun togglePin(', 'fun saveState(', 'fun saveField(', 'fun toggleFieldFlag(')
+        code, _ = code.split('// Restore scenario follows.\n')
+        code += (HERE / 'edits.kt').read_text()
+    else:
+        src = (ui / 'data/DataManageScreen.kt').read_text()
+        methods = '\n'.join([
+            block(src, '    data class Counts(', '    init { refreshCounts() }'),
+            block(src, '    fun previewImport(', '    // ---------- 导出'),
+            block(src, '    private suspend fun importRoot(', '\n}\n\nclass DataViewModelFactory'),
+        ])
+        calls = ('fun confirmImport(', 'fun cancelImport(', 'fun importFrom(',
+                 'container.database.withTransaction {')
+    for call in calls:
         if methods.count(call) != 1:
             raise ValueError(f'review capture of {call}')
-    code = (HERE / 'probe.kt').read_text()
     for anchor, value in [('@@methods@@', methods), ('@@root@@', str(root)),
                           ('@@python@@', sys.executable)]:
         if code.count(anchor) != 1:
@@ -43,7 +59,7 @@ def observer(root):
     return code
 
 
-def capture(root, cases):
+def capture(root, cases, edits=False):
     repo = HERE.parents[3]
     if subprocess.check_output(['git', 'rev-parse', '--show-prefix'], cwd=repo).strip():
         raise ValueError('review project root')
@@ -54,18 +70,20 @@ def capture(root, cases):
         if archive.wait():
             raise RuntimeError('git archive failed')
     sdk = Path(os.environ.get('ANDROID_HOME') or '/root/android-sdk').resolve(strict=True)
-    test = root / 'app/src/test/java/ai/roleplay/ui/data/RestoreGateTest.kt'
+    name = 'EditGateTest' if edits else 'RestoreGateTest'
+    fqcn = 'ai.roleplay.ui.data.' + name
+    test = root / f'app/src/test/java/ai/roleplay/ui/data/{name}.kt'
     test.parent.mkdir(exist_ok=True, parents=True)
     if (root / '.git').exists() or (root / 'events.json').exists():
         raise ValueError('expected a fresh scratch tree')
-    for path, data in [(test, observer(root)), (root / 'local.properties', f'sdk.dir={sdk}\n'),
+    for path, data in [(test, observer(root, edits)), (root / 'local.properties', f'sdk.dir={sdk}\n'),
                        (root / 'store.py', (HERE / 'store.py').read_text()),
                        (root / 'cases.json', json.dumps(cases, ensure_ascii=False))]:
         with path.open('x', encoding='utf-8') as out:
             out.write(data)
     run = subprocess.run(['./gradlew', '-q', '--offline', '--no-build-cache', '--max-workers=2',
-                          ':app:testDebugUnitTest', '--tests', TEST], cwd=root, timeout=480)
-    report = root / f'app/build/test-results/testDebugUnitTest/TEST-{TEST}.xml'
+                          ':app:testDebugUnitTest', '--tests', fqcn], cwd=root, timeout=480)
+    report = root / f'app/build/test-results/testDebugUnitTest/TEST-{fqcn}.xml'
     if report.exists():
         suite = ET.parse(report).getroot()
         if ([t.get('name') for t in suite.findall('testcase')] != ['capture'] or
@@ -83,18 +101,23 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     for flag in ('self-test', 'observe', 'verify'):
         mode.add_argument('--' + flag, action='store_true')
+    parser.add_argument('--edits', action='store_true', help='manual edits instead of restore')
     parser.add_argument('--events', action='store_true', help='include synthetic snapshots and SQL')
     args = parser.parse_args()
-    oracle.self_test()
+    if args.edits:
+        import edits as suite
+    else:
+        suite = oracle
+    suite.self_test()
     if args.self_test:
         return 0
-    cases = oracle.vectors()
+    cases = suite.vectors()
     with tempfile.TemporaryDirectory(prefix='w0-09-') as tmp:
-        rows = capture(Path(tmp), cases)
+        rows = capture(Path(tmp), cases, args.edits)
     if args.events:
         for row in rows:
             print(json.dumps(row, sort_keys=True, ensure_ascii=False))
-    passed = oracle.evaluate(cases, rows)
+    passed = suite.evaluate(cases, rows)
     return 0 if args.observe or passed else 1
 
 

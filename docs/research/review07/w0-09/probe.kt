@@ -70,7 +70,7 @@ private class Statement(val wire: Wire, val sql: String) : SupportSQLiteStatemen
         return params
     }
     override fun executeInsert() = wire.call("insert", sql, parameters()).getLong("rowid")
-    override fun executeUpdateDelete(): Int = wire.unsupported("update")
+    override fun executeUpdateDelete() = wire.call("update", sql, parameters()).getInt("changed")
     override fun bindBlob(index: Int, value: ByteArray) = wire.unsupported("blob")
     override fun execute() = wire.unsupported("execute")
     override fun simpleQueryForLong(): Long = wire.unsupported("query")
@@ -118,6 +118,7 @@ private class Bridge(val wire: Wire) : RoomDatabase() {
     fun messageDao(): MessageDao = messages
 }
 
+// Restore scenario follows.
 private class Uri
 
 private class Container(private val wire: Wire) {
