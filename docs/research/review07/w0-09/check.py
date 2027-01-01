@@ -15,7 +15,7 @@ import oracle
 HERE = Path(__file__).resolve().parent
 
 
-def observer(root, edits):
+def observer(root, edits, auto=False):
     ui = root / 'app/src/main/java/ai/roleplay/ui'
     code = (HERE / 'probe.kt').read_text()
 
@@ -24,7 +24,15 @@ def observer(root, edits):
             raise ValueError(f'review VM anchors: {start} .. {end}')
         return src[src.index(start):src.index(end)]
 
-    if edits:
+    if auto:
+        src = (ui.parent / 'domain/memory/PostTurnUpdater.kt').read_text()
+        methods = block(src, '    data class Result(', '    companion object {')
+        calls = ('fun shouldRun(', 'fun run(', 'fun applyRelationships(', 'fun applyStates(',
+                 'provider.generate(', 'memoryEngine.commitExtracted(')
+        code, _ = code.split('// Restore scenario follows.\n')
+        imports, scenario = (HERE / 'auto.kt').read_text().split('// Automatic scenario follows.\n')
+        code = code.replace('private val root = ', imports + '\nprivate val root = ') + scenario
+    elif edits:
         mem = (ui / 'memory/MemoryScreens.kt').read_text()
         world = (ui / 'world/WorldScreens.kt').read_text()
         people = (ui / 'characters/CharactersScreens.kt').read_text()
@@ -59,7 +67,7 @@ def observer(root, edits):
     return code
 
 
-def capture(root, cases, edits=False):
+def capture(root, cases, edits=False, auto=False):
     repo = HERE.parents[3]
     if subprocess.check_output(['git', 'rev-parse', '--show-prefix'], cwd=repo).strip():
         raise ValueError('review project root')
@@ -70,13 +78,13 @@ def capture(root, cases, edits=False):
         if archive.wait():
             raise RuntimeError('git archive failed')
     sdk = Path(os.environ.get('ANDROID_HOME') or '/root/android-sdk').resolve(strict=True)
-    name = 'EditGateTest' if edits else 'RestoreGateTest'
+    name = 'AutoGateTest' if auto else 'EditGateTest' if edits else 'RestoreGateTest'
     fqcn = 'ai.roleplay.ui.data.' + name
     test = root / f'app/src/test/java/ai/roleplay/ui/data/{name}.kt'
     test.parent.mkdir(exist_ok=True, parents=True)
     if (root / '.git').exists() or (root / 'events.json').exists():
         raise ValueError('expected a fresh scratch tree')
-    for path, data in [(test, observer(root, edits)), (root / 'local.properties', f'sdk.dir={sdk}\n'),
+    for path, data in [(test, observer(root, edits, auto)), (root / 'local.properties', f'sdk.dir={sdk}\n'),
                        (root / 'store.py', (HERE / 'store.py').read_text()),
                        (root / 'cases.json', json.dumps(cases, ensure_ascii=False))]:
         with path.open('x', encoding='utf-8') as out:
@@ -101,10 +109,14 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     for flag in ('self-test', 'observe', 'verify'):
         mode.add_argument('--' + flag, action='store_true')
-    parser.add_argument('--edits', action='store_true', help='manual edits instead of restore')
+    path = parser.add_mutually_exclusive_group()
+    path.add_argument('--edits', action='store_true', help='manual edits instead of restore')
+    path.add_argument('--auto', action='store_true', help='offline post-turn updates instead of restore')
     parser.add_argument('--events', action='store_true', help='include synthetic snapshots and SQL')
     args = parser.parse_args()
-    if args.edits:
+    if args.auto:
+        import auto as suite
+    elif args.edits:
         import edits as suite
     else:
         suite = oracle
@@ -113,7 +125,9 @@ def main():
         return 0
     cases = suite.vectors()
     with tempfile.TemporaryDirectory(prefix='w0-09-') as tmp:
-        rows = capture(Path(tmp), cases, args.edits)
+        rows = capture(Path(tmp), cases, args.edits, args.auto)
+    if args.auto:
+        rows = [suite.stable(row) for row in rows]
     if args.events:
         for row in rows:
             print(json.dumps(row, sort_keys=True, ensure_ascii=False))

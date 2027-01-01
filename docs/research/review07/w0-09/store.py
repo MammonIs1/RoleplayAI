@@ -185,8 +185,8 @@ class EditSession(Session):
             return {}
         if op == 'attempt':
             require('base' in self.row and not self.stack)
-            self.row['attempts'].append(dict(error=args[0], refresh=args[1],
-                                             after=snapshot(self.db, self.tables)))
+            key = 'result' if 'auto' in self.case else 'refresh'
+            self.row['attempts'].append({'error': args[0], key: args[1], 'after': snapshot(self.db, self.tables)})
             self.trace.append([op])
             if self.case['retry'] and len(self.row['attempts']) == 1:
                 # Reconnect to remove the connection-local fault, preserving committed data.
@@ -206,6 +206,33 @@ class EditSession(Session):
         return result
 
 
+class AutoSession(EditSession):
+    def __init__(self, number, c, schema):
+        super().__init__(number, c, schema)
+        if c['reverse']:
+            self.db.execute('PRAGMA reverse_unordered_selects = ON')
+            require(self.db.execute('PRAGMA reverse_unordered_selects').fetchone()[0] == 1)
+
+    def handle(self, op, *args):
+        if op == 'receive':
+            require(not self.stack and 'attempts' in self.row and 'receiver' not in self.row)
+            self.row['receiver'] = args[0]
+            self.trace.append([op])
+            if self.case['during']:
+                with closing(connect(self.path)) as other:
+                    for sql, params in self.case['during']:
+                        require(other.execute(sql, params).rowcount == 1)
+                    self.row['changed'] = snapshot(other, self.tables)
+                self.trace.append(['during'])
+            return {}
+        result = super().handle(op, *args)
+        if op == 'select' and 'final' not in self.row:
+            require('id' in result['columns'])
+            index = result['columns'].index('id')
+            self.trace[-1].append([r[index] for r in result['rows']])
+        return result
+
+
 def main():
     cases = json.loads(Path('cases.json').read_text())
     schema = json.loads(Path('app/schemas/ai.roleplay.data.db.AppDatabase/14.json').read_text())['database']
@@ -217,7 +244,7 @@ def main():
         if op == 'start':
             case = cases[len(events)]
             require(session is None and args == [case['id']])
-            driver = EditSession if 'action' in case else Session
+            driver = AutoSession if 'auto' in case else EditSession if 'action' in case else Session
             session = driver(len(events), case, schema)
         elif op == 'done':
             require(session is None and len(events) == len(cases))
