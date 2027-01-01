@@ -1,0 +1,36 @@
+* { box-sizing:border-box }
+body { margin:0; line-height:1.55; font-family:sans-serif; color:#1c3139; background:#f8f6ef }
+main { max-width:42rem; margin:auto; padding:1rem clamp(12px,4vw,24px) }
+article, section, aside { min-width:0 }
+article { padding-bottom:1em }
+header { margin-bottom:.32em; font-weight:700 }
+p { margin:0 }
+aside { display:grid; grid-template-columns:max-content max-content 1fr; gap:.5em; align-items:baseline;
+  border-block:1px solid #8b9999; padding:.45em 0; margin-top:.7em }
+button,textarea { font:inherit; color:inherit }
+button { padding:.2em .3em; min-height:48px; border:0; font-weight:bold; background:#15585a; color:white }
+button:disabled { background:transparent; color:inherit; outline:1px solid currentColor; outline-offset:-1px }
+button:focus-visible { outline:3px double currentColor; outline-offset:-5px }
+label { display:block; margin-bottom:.28em }
+textarea { width:100%; display:block; resize:none; border:1px solid #607e80; background:#fff; padding:.4em }
+footer { text-align:end; margin-top:.5em; min-height:48px }
+[role=status] { display:block }
+[data-look=night] { color:#e8eef9; background:#101a2b }
+[data-look=night] main { max-width:27em }
+[data-look=night] aside { display:block; border:none; border-inline-start:.15em solid #95acca; padding:.1em .45em }
+[data-look=night] aside b { margin-left:.5em; color:#ffd790 }
+[data-look=night] textarea { background:#182b45; border-color:#92abc9 }
+[data-look=night] button:enabled { color:#13233a; background:#c1dcff }
+[data-look=press] { background:#fffbf2; color:#342928 }
+[data-look=press] article { display:grid; grid-template-columns:1.25fr 1fr; column-gap:1em; border-top:4px solid; padding-block:.6em 1.2em }
+[data-look=press] header, [data-look=press] label { letter-spacing:.1em; color:#852c1b }
+[data-look=press] p { font-family:serif; font-size:1.14em; line-height:1.65 }
+[data-look=press] aside { display:flex; flex-direction:column; margin:0; border:none; border-left:1px solid #975847; padding:0 0 0 .55em; gap:.28em }
+[data-look=press] button:enabled { background:#802d1b }
+[data-look=press] section { border-top:1px solid; padding-top:.5em }
+@media (max-width:360px) {
+  main { padding:12px }
+  aside { grid-template-columns:1fr; justify-items:start; gap:.22em }
+  [data-look=press] article { display:block }
+  [data-look=press] aside { border:0; border-top:1px solid; padding:.45em 0 0; margin-top:.45em }
+}
