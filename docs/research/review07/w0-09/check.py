@@ -68,6 +68,13 @@ def observer(root, edits, auto=False):
 
 
 def capture(root, cases, edits=False, auto=False):
+    name = 'AutoGateTest' if auto else 'EditGateTest' if edits else 'RestoreGateTest'
+    return capture_fixture(root, cases, 'ai.roleplay.ui.data.' + name,
+                           lambda path: observer(path, edits, auto))
+
+
+def capture_fixture(root, cases, fqcn, render):
+    """Run a local observer with the v14 driver. Shared by W0-09 and W0-03."""
     repo = HERE.parents[3]
     if subprocess.check_output(['git', 'rev-parse', '--show-prefix'], cwd=repo).strip():
         raise ValueError('review project root')
@@ -78,13 +85,11 @@ def capture(root, cases, edits=False, auto=False):
         if archive.wait():
             raise RuntimeError('git archive failed')
     sdk = Path(os.environ.get('ANDROID_HOME') or '/root/android-sdk').resolve(strict=True)
-    name = 'AutoGateTest' if auto else 'EditGateTest' if edits else 'RestoreGateTest'
-    fqcn = 'ai.roleplay.ui.data.' + name
-    test = root / f'app/src/test/java/ai/roleplay/ui/data/{name}.kt'
+    test = root / 'app/src/test/java' / (fqcn.replace('.', '/') + '.kt')
     test.parent.mkdir(exist_ok=True, parents=True)
     if (root / '.git').exists() or (root / 'events.json').exists():
         raise ValueError('expected a fresh scratch tree')
-    for path, data in [(test, observer(root, edits, auto)), (root / 'local.properties', f'sdk.dir={sdk}\n'),
+    for path, data in [(test, render(root)), (root / 'local.properties', f'sdk.dir={sdk}\n'),
                        (root / 'store.py', (HERE / 'store.py').read_text()),
                        (root / 'cases.json', json.dumps(cases, ensure_ascii=False))]:
         with path.open('x', encoding='utf-8') as out:
