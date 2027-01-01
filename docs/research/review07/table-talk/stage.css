@@ -1,0 +1,71 @@
+/* No portraits, initials, motion or colour-only completion marks. */
+* { box-sizing:border-box }
+:root { --paper:#fcf7e7; --ink:#193b36; --voice:#893615; --rule:#999877; --edge:clamp(14px,5vw,36px);
+  font:var(--size,18px)/1.46 system-ui,sans-serif; color:var(--ink); background:var(--paper) }
+body,h1,h2,p,blockquote { margin:0 }
+main { max-width:39rem; margin:auto; height:100dvh; overflow:auto; scroll-padding-block:10px;
+  padding:0 var(--edge) 1rem; overflow-wrap:anywhere }
+header,h2 { display:flex; align-items:baseline; gap:.28rem .7rem; flex-wrap:wrap }
+header { justify-content:space-between; padding:.55rem 0; border-bottom:1px solid var(--rule);
+  letter-spacing:.08em; font-size:.81rem; font-weight:650 }
+h1,blockquote,strong { font-family:'Noto Serif CJK SC',serif }
+h1 { font-size:1.35rem; line-height:1.3; padding:.62rem 0; outline:none }
+h2 { font-size:1rem; font-weight:560 }
+h2 strong { font-size:1.1rem }
+.part,.cue,.tag,.aux { color:var(--voice); font-weight:680 }
+.part,.tag,.aux { font-size:.9rem }
+.tag { margin-inline-start:auto }
+section { padding:.55rem 0 }
+.say,.why { margin-top:.2rem }
+blockquote { font-size:1.1rem }
+.cue { border-top:2px solid; padding:.48rem 0 }
+.tail { margin-top:1rem }
+button { padding:.42rem .56rem; min-height:48px; min-width:48px; font:inherit; font-weight:650; width:100%;
+  text-align:left; color:var(--paper); background:var(--ink); border:none; cursor:pointer }
+button:focus-visible { outline:3px solid var(--voice); outline-offset:2px }
+.back { color:inherit; background:none; margin-top:.35rem; padding-inline:0; border-top:1px solid var(--rule) }
+.contract { border-block:1px solid var(--rule); padding:.48rem 0 }
+.contract p { margin-bottom:.22rem }
+.alert { color:var(--voice); padding:.5rem 0; font-weight:700 }
+/* 晴昼：像校对分角本，台词比名字缩进一级，留白就是接下一句的地方。 */
+[data-mode=A] .seat { border-top:1px solid var(--rule) }
+[data-mode=A] .say { padding-left:1.25rem; text-decoration:underline; text-underline-offset:.27em;
+  text-decoration-color:var(--rule); text-decoration-thickness:1px }
+[data-mode=A] .gap { border-top:3px double var(--voice) }
+[data-mode=A] .gap .cue { padding-left:1.25rem; border:0 }
+/* 蓝夜：一盏在岸，一盏待靠。只有发过言的席位亮实灯。 */
+[data-mode=B] { --paper:#08172c; --ink:#ecf6ff; --rule:#54748e; --voice:#88ecde; color-scheme:dark }
+[data-mode=B] main { background:radial-gradient(ellipse 60% 14rem at 0 5rem,#164768,transparent) }
+[data-mode=B] .seat { position:relative; margin-left:.4rem; padding:.75rem 0 .75rem 1rem; border-left:1px solid var(--rule) }
+[data-mode=B] .seat::before { content:''; position:absolute; top:1.22rem; left:-.31rem; width:.42rem; height:.42rem;
+  border:1.5px solid #ffdc99; border-radius:50%; background:#ffdc99; box-shadow:0 0 .8rem #ffc969 }
+[data-mode=B] .gap::before { background:var(--paper); box-shadow:none }
+[data-mode=B] .gap .cue { border:0; padding:.25rem 0 .5rem }
+[data-mode=B] .say { text-align:right; color:#ffe0a6; letter-spacing:.08em; padding:.32rem .36rem .1rem 0 }
+[data-mode=B] .why { letter-spacing:.04em }
+/* 画报：姓名作版头，正文和编注分栏，大字窗不硬挤左右两列。 */
+[data-mode=C] { --paper:#ffecd0; --ink:#391b1d; --voice:#942326; --rule:#966353 }
+[data-mode=C] header { border-bottom:4px solid var(--voice) }
+[data-mode=C] .seat { border-top:2px solid var(--ink) }
+[data-mode=C] strong { font-size:1.6rem; letter-spacing:-.05em; font-weight:900 }
+[data-mode=C] .say { padding-inline-start:.6rem; border-left:5px solid var(--voice) }
+[data-mode=C] .gap .cue { border-top:1px dashed var(--voice); padding:.28rem 0 }
+[data-mode=C] .ask { text-align:end }
+@media(min-width:560px) {
+  [data-mode=C] .company { display:grid; grid-template-columns:1fr 1fr; gap:1rem }
+  [data-mode=C] .tag { margin-inline-start:0 }
+  .contract { display:flex; flex-wrap:wrap; gap:0 1rem }
+  .contract .aux { flex-basis:100% }
+}
+@media(min-aspect-ratio:3/2) {
+  header { padding:.35rem 0 }
+  h1 { padding:.34rem 0 }
+  [data-mode=A] .seat,[data-mode=B] .seat { display:grid; grid-template-columns:1fr 1fr; gap:.2rem .7rem; align-items:baseline;
+    padding-block:.4rem }
+  [data-mode=B] .seat::before { top:.9rem }
+  .tag { margin-inline-start:0 }
+  .cue,.why,.say { margin:0 }
+  .gap .cue { grid-column:2; padding:0 0 .2rem !important }
+  .gap button { grid-column:2 }
+  .tail { margin-top:.2rem }
+}
