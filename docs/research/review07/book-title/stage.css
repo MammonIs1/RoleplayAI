@@ -1,0 +1,45 @@
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:var(--paper); font:1rem/1.35 system-ui,sans-serif; overflow-wrap:anywhere }
+main { height:100dvh; overflow:auto; padding:.6rem clamp(12px,4vw,32px) 1rem; max-width:46rem; margin:auto }
+header { display:flex; justify-content:space-between; align-items:baseline; gap:.4em; font-size:.8rem; letter-spacing:.04em; padding-bottom:.28rem; border-bottom:1px solid }
+h1,p,h2 { margin:0; font-size:inherit }
+h1 { margin:.36rem 0 .16rem; font-size:1.12rem; font-weight:700 }
+h2 { font-weight:650; color:var(--accent) }
+small { font-size:.8rem }
+.verdict { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .4em }
+.verdict strong { color:var(--accent) }
+.pairs { margin:.44rem 0 }
+section { padding:.3rem 0 }
+section + section { border-top:1px solid var(--rule) }
+.fact { display:flex; flex-wrap:wrap; gap:0 .5em; align-items:baseline }
+.fact b { font-weight:500 }
+.fact i { font-style:normal; font-weight:650 }
+footer { display:flex; gap:.3rem; margin-top:.58rem; flex-wrap:wrap }
+button { cursor:pointer; font:inherit; background:none; color:inherit; border:1px solid; min-height:48px; min-width:48px; padding:.25em .45em }
+button:last-child { color:var(--paper); background:var(--ink) }
+:focus-visible { outline:3px double var(--accent); outline-offset:2px }
+main > small { display:block; padding:.4em 0; border-top:1px solid var(--rule) }
+/* Day: proof marks point from the heard phrase into the line below. */
+[data-skin=A] { --paper:#fff9ed; --ink:#23372d; --accent:#973919; --rule:#b7b3a3 }
+[data-skin=A] main { background:linear-gradient(90deg,transparent 6px,#b4563c55 6px 7px,transparent 7px) }
+[data-skin=A] section { padding-left:.56rem; border-left:2px solid var(--accent) }
+[data-skin=A] h1,[data-skin=A] h2 { font-family:serif }
+[data-skin=A] i { text-decoration:underline; text-underline-offset:.15em }
+/* Night: route lamp and dotted continuation through both checkpoints. */
+[data-skin=B] { --paper:#081f33; --ink:#d9f3ff; --accent:#91f6cd; --rule:#497489 }
+[data-skin=B] main { background:radial-gradient(ellipse at 95% -65%, #16445a 10%, transparent 68%) }
+[data-skin=B] .pairs { border-left:1px dashed var(--rule); margin-left:.25rem }
+[data-skin=B] section { padding-left:.65rem }
+[data-skin=B] h2::before { content:''; display:inline-block; margin:0 .36em .12em -.91em; width:.5em; height:.5em; background:var(--accent); transform:rotate(45deg) }
+[data-skin=B] i { color:#ffd282 }
+[data-skin=B] button { border-radius:4px }
+/* Press: horizontal proof spread becomes a single column when the line measure shrinks. */
+[data-skin=C] { --paper:#f6dfbf; --ink:#251d36; --accent:#83324b; --rule:#846657 }
+[data-skin=C] header { border-bottom:4px double }
+[data-skin=C] h1 { font:bold 1.2rem/1.25 serif }
+[data-skin=C] .pairs { border-top:2px solid }
+[data-skin=C] h2 { letter-spacing:.06em }
+@media (min-width:28rem) {
+  [data-skin=C] .pairs { display:grid; grid-template-columns:1fr 1fr }
+  [data-skin=C] section + section { border-top:0; border-left:1px solid var(--rule); padding-left:.5em }
+}
