@@ -1,0 +1,58 @@
+/* One script, three grammars for an edit and a continuation. No motion is required. */
+* {box-sizing:border-box}
+:root {--paper:#fff7e5; --ink:#17382f; --accent:#903d17; --rule:#9c977c;
+  font:var(--size,18px)/1.52 system-ui,sans-serif; background:var(--paper);color:var(--ink)}
+body,h1,h2,h3,p,blockquote {margin:0}
+main {max-width:39rem;height:100dvh;overflow:auto;overflow-wrap:anywhere;margin:auto;
+  padding:0 clamp(14px,5vw,36px) .6rem;scroll-padding-block:.5rem}
+header {display:flex;flex-wrap:wrap;justify-content:space-between;padding:.45rem 0;
+  border-bottom:1px solid var(--rule);font-size:.82rem;font-weight:650;letter-spacing:.08em}
+h1 {font:700 1.28rem/1.3 'Noto Serif CJK SC',serif;padding:.55rem 0}
+h2,h3 {font-size:1rem}
+h3 {margin-top:.45rem}
+blockquote {font:1.06rem/1.6 'Noto Serif CJK SC',serif}
+.next,.line,.prior,.replace,.append,.route {padding-block:.48rem}
+.note,.route h2,.joint {color:var(--accent);font-weight:710}
+.joint,.following {padding-block:.5rem}
+.item {padding-inline-start:1.1rem;text-indent:-1rem}
+.item::before {content:'— '}
+.choices {display:flex;flex-wrap:wrap;gap:.35rem}
+.choices button {flex:1 1 max-content;width:auto}
+button {border:none;min-width:48px;min-height:48px;font:inherit;font-weight:680;text-align:start;
+  background:var(--ink);color:var(--paper);width:100%;padding:.38rem .58rem;margin-top:.5rem;cursor:pointer}
+button:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+button.return,button[data-which=more] {color:var(--ink);background:none;border:1px solid var(--ink)}
+h1:focus,.joint:focus {outline:none}
+/* 晴昼：校样。换句用平行校改线，接句用带断口的续行。 */
+[data-mode=A] .line,[data-mode=A] .prior,[data-mode=A] .route {border-top:1px solid var(--rule)}
+[data-mode=A] blockquote {padding-inline-start:1.12rem;text-decoration:underline;text-underline-offset:.28em;
+  text-decoration-color:var(--rule);text-decoration-thickness:1px}
+[data-mode=A] .replace {border-inline-start:4px double var(--accent);padding-left:.35rem}
+[data-mode=A] .append .note,[data-mode=A] .joint,[data-mode=A] .next {border-top:2px dashed var(--accent);padding-top:.42rem}
+/* 蓝夜：旧句停在主航道，异稿从旁边落下，下一句与接点共用一束岸光。 */
+[data-mode=B] {--paper:#07192c;--ink:#e0f6ff;--rule:#4a7390;--accent:#ffdb8c;color-scheme:dark}
+[data-mode=B] main {background:radial-gradient(ellipse 70% 12rem at 0 10rem,#114760,transparent)}
+[data-mode=B] .line,[data-mode=B] .prior,[data-mode=B] .next,[data-mode=B] .append,[data-mode=B] .following {
+  border-left:1px solid var(--rule);padding-left:1rem;margin-left:.36rem}
+[data-mode=B] .replace {border-left:1px solid var(--accent);margin-left:1.35rem;padding-left:.65rem}
+[data-mode=B] .line h2,[data-mode=B] .joint,[data-mode=B] .prior h2 {position:relative;color:var(--accent)}
+[data-mode=B] .joint {padding-left:1.4rem;background:linear-gradient(90deg,#183d54,transparent)}
+[data-mode=B] .joint::before,[data-mode=B] .line h2::before,[data-mode=B] .prior h2::before {
+  content:'';position:absolute;top:calc(50% - .23rem);left:-1.24rem;width:.46rem;height:.46rem;
+  border-radius:50%;background:var(--accent);box-shadow:0 0 .9rem var(--accent)}
+[data-mode=B] .joint::before {left:.14rem}
+/* 画报：窄屏做续刊，横窗让两个人分栏，稿号落到栏间。 */
+[data-mode=C] {--paper:#ffebc9;--ink:#381b1c;--rule:#9f7060;--accent:#9c2622}
+[data-mode=C] header,[data-mode=C] .next,[data-mode=C] .joint {border-top:4px solid var(--accent)}
+[data-mode=C] .line,[data-mode=C] .route,[data-mode=C] .prior {border-top:2px solid var(--ink)}
+[data-mode=C] .line h2,[data-mode=C] .reference {font-size:1.24rem;font-weight:880;letter-spacing:-.04em}
+[data-mode=C] .replace {display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem 1rem}
+[data-mode=C] .append .note {padding-left:.7rem;border-left:5px solid var(--accent)}
+[data-mode=C] .following {font-weight:700;text-align:end}
+@media(min-aspect-ratio:3/2) {
+  header,h1 {padding-block:.32rem}
+  [data-mode=C] .script {display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+  [data-mode=C] .prior {display:grid;grid-template-columns:1fr 2fr;gap:.8rem}
+  [data-mode=C] .joint {text-align:end}
+  .return {width:auto}
+}
