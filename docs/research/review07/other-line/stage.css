@@ -1,0 +1,49 @@
+* { box-sizing:border-box }
+body { margin:0; font:1rem/1.32 system-ui,sans-serif; color:var(--ink); background:var(--base); overflow-wrap:anywhere }
+main { height:100dvh; overflow:auto; padding:.48rem clamp(10px,4vw,28px) 1rem; max-width:46rem; margin:auto }
+header { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:0 .5rem; font-size:.82rem; padding-bottom:.18rem; border-bottom:1px solid }
+h1,h2,p { margin:0; font-size:inherit }
+h1 { margin:.28rem 0 .15rem; font-size:1.1rem }
+b,strong { color:var(--mark) }
+section { padding:.28rem 0; display:grid; grid-template-columns:auto 1fr; align-items:baseline; gap:.16rem .52rem }
+section + section { border-top:1px solid var(--edge) }
+.score { margin:.26rem 0; border-block:1px solid var(--edge) }
+.row { display:flex; justify-content:space-between; gap:.12rem .48rem; flex-wrap:wrap; align-items:baseline }
+.row b { font-weight:620; font-variant-numeric:tabular-nums }
+.row span { font-size:.88rem }
+.line { font-size:.88rem }
+footer { display:flex; gap:.34rem; flex-wrap:wrap; margin:.4rem 0 }
+button { min-width:48px; min-height:48px; padding:.22rem .43rem; border:1px solid; background:none; color:inherit; cursor:pointer; font:inherit }
+button:last-child { background:var(--ink); color:var(--base) }
+:focus-visible { outline:3px double var(--mark); outline-offset:2px }
+/* Proofreader: line up the corrected digits with the setting above, on a fixed margin. */
+[data-skin=A] { --base:#fff8e7; --ink:#182e32; --mark:#983611; --edge:#998872 }
+[data-skin=A] main { background:linear-gradient(90deg,transparent 5px,#a3493059 5px 6px,transparent 6px) }
+[data-skin=A] h1,[data-skin=A] h2 { font-family:serif }
+[data-skin=A] .changed { text-decoration:underline double; text-underline-offset:.14em }
+/* Two stops: independent tracks terminate at each recipient, not at the reply text. */
+[data-skin=B] { --base:#071d32; --ink:#def5ff; --mark:#ffe19d; --edge:#527988 }
+[data-skin=B] main { background:radial-gradient(ellipse at 90% -60%,#135064,transparent 67%) }
+[data-skin=B] section { border-left:1px dashed var(--edge); padding-left:.58rem; margin-left:.16rem }
+[data-skin=B] h2::before { content:''; display:inline-block; width:.42rem; height:.42rem; margin:0 .32rem .1rem -.81rem; transform:rotate(45deg); background:#a6ebe3 }
+[data-skin=B] .changed { border-left:.14rem solid; padding-left:.18rem }
+/* Broadside: the same scene becomes a two- or three-column spread in landscape. */
+[data-skin=C] { --base:#f3debf; --ink:#282034; --mark:#842649; --edge:#856355 }
+[data-skin=C] header { border-bottom:4px double }
+[data-skin=C] h1 { font:bold 1.2rem/1.2 serif }
+[data-skin=C] .score { border-top:3px solid }
+[data-skin=C] .changed { background:var(--mark); color:var(--base); padding-inline:.14em }
+@media (min-width:28rem) {
+  [data-skin=C] .score { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr) }
+  [data-skin=C] section { grid-template-columns:auto; padding-inline:.24rem }
+  [data-skin=C] section + section { border-top:none; border-left:1px solid var(--edge) }
+}
+@media (min-width:16rem) {
+  [data-order=seat] .lane { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.15rem }
+  [data-order=seat] .row { display:grid; justify-content:center; justify-items:center }
+}
+@media (max-height:400px) and (min-width:600px) {
+  [data-skin=A] .proof,[data-skin=B] .proof { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:1rem; align-items:start }
+  aside { padding-top:.26rem }
+  .row b { word-break:keep-all }
+}
