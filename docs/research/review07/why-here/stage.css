@@ -1,0 +1,46 @@
+* { box-sizing:border-box }
+body { margin:0; font:1rem/1.45 system-ui,sans-serif; background:var(--paper); color:var(--ink) }
+main { height:100dvh; overflow:auto; padding:.6rem .7rem; overflow-wrap:anywhere; max-width:44rem; margin:auto }
+header { display:flex; justify-content:space-between; align-items:baseline; gap:.4em; font-size:.78rem; color:var(--accent) }
+h1,h2,p,blockquote { margin:0; font-weight:normal }
+h1 { padding:.35rem 0; font-weight:650; font-size:1rem }
+h2 { font-size:1.16rem; color:var(--accent); font-weight:650 }
+button { display:block; padding:.4rem .6rem; min-width:48px; min-height:48px; margin:.45rem 0;
+  width:100%; border:1px solid currentColor; background:transparent; color:var(--accent); font:inherit }
+button:focus-visible { outline:3px solid var(--accent); outline-offset:2px }
+.verdict,.trail { padding:.5rem 0 }
+.outcome,.note,.window { font-size:.86rem; color:var(--secondary) }
+.outcome,.note { margin-top:.3rem }
+.window { margin:.4rem 0 }
+.steps { display:flex; gap:3px; margin:.15rem 0 }
+.steps i { flex:1; text-align:center; font-style:normal; border-bottom:2px solid currentColor }
+.steps .outside { border-bottom-style:dashed }
+.steps .lit { background:var(--accent); color:var(--paper); font-weight:800 }
+.old { color:var(--secondary) }
+/* A red proofreader's mark beside one continuous vertical galley. */
+[data-edition=A] { --paper:#fff9e9; --ink:#242d26; --accent:#a52817; --secondary:#455950 }
+[data-edition=A] main { background:linear-gradient(90deg, transparent .34rem,#b73f264c .34rem .39rem,transparent .39rem) }
+[data-edition=A] .trail { border-block:1px solid #a8a895 }
+[data-edition=A] .change { text-decoration:underline #ab472b 2px; text-underline-offset:.2em }
+[data-edition=A] blockquote { padding:.1em .3em; background:linear-gradient(transparent 55%,#f8d998 55%) }
+/* A night channel with numbered range lights, a broken edge at the ninth position. */
+[data-edition=B] { --paper:#091933; --ink:#eaf7ff; --accent:#72f2d7; --secondary:#bdcceb }
+[data-edition=B] main { background:radial-gradient(ellipse at top left,#184762,transparent 17rem) }
+[data-edition=B] .trail { border-left:2px dashed #80cdbc; padding-left:.58rem }
+[data-edition=B] .verdict { border-block:1px solid #5f88b6; padding-inline:.15rem }
+[data-edition=B] .steps i { border-radius:50% 50% 0 0; padding-top:.35em }
+[data-edition=B] .change { color:#ffdc94 }
+/* The erratum uses a separate typesetting column at landscape widths. */
+[data-edition=C] { --paper:#f4e4cc; --ink:#201832; --accent:#832041; --secondary:#42385d }
+[data-edition=C] header { border-block:3px double var(--ink); text-transform:uppercase; letter-spacing:.08em }
+[data-edition=C] .trail { border-block:2px solid var(--ink) }
+[data-edition=C] .result,[data-edition=C] blockquote { font:700 1.25rem/1.4 serif }
+[data-edition=C] .change { background:var(--accent); color:var(--paper); padding:.15rem }
+@media(min-width:580px) {
+  [data-edition=C] .trail { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 .8rem }
+  [data-edition=C] .trail>:nth-child(-n+3) { grid-column:1; border-right:1px solid var(--ink) }
+  [data-edition=C] .trail>:nth-child(n+4) { grid-column:2 }
+  [data-edition=C] .trail>:nth-child(4) { grid-row:1 }
+  [data-edition=C] .trail>:nth-child(5) { grid-row:2 }
+  [data-edition=C] .trail>:nth-child(6) { grid-row:3 }
+}
