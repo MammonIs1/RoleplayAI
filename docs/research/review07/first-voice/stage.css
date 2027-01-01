@@ -1,0 +1,55 @@
+/* Three kinds of cast sheet. Deliberately no face, initial, or position as an identifier. */
+* { box-sizing:border-box }
+:root { --ink:#203936; --paper:#fbf7e9; --accent:#84401b; --edge:#9f9a7e; --side:clamp(15px,5vw,35px);
+  color:var(--ink); background:var(--paper); font:var(--body,18px)/1.45 system-ui,sans-serif }
+body,h1,p { margin:0 }
+main { width:min(100%,38rem); margin:auto; height:100dvh; overflow:auto; overflow-wrap:anywhere;
+  scroll-padding-block:12px; padding:0 var(--side) 1.5rem }
+.mast { display:flex; justify-content:space-between; align-items:center; padding:.65rem 0; letter-spacing:.12em;
+  border-bottom:1px solid var(--edge); font-weight:640; font-size:.8rem }
+.edition,.role,.part,.credit { color:var(--accent) }
+h1,strong,.dialogue,.feature { font-family:'Noto Serif CJK SC',serif }
+h1 { font-size:1.5rem; line-height:1.25; padding:.65rem 0; outline:none }
+button { color:inherit; font:inherit; text-align:start; background:none; border:0; padding:.55rem 0;
+  min-height:48px; min-width:48px; cursor:pointer; width:100% }
+button:disabled { cursor:default }
+button:focus-visible { outline:3px solid var(--accent); outline-offset:2px }
+.seat,.actor,.stanza { display:flex; align-items:baseline; flex-wrap:wrap; gap:0 .75rem }
+.actor { column-gap:.5rem }
+.seat,.stanza { border-top:1px solid var(--edge) }
+strong,.dialogue { font-size:1.14rem }
+.part,.role { font-size:.91rem; font-weight:630 }
+.feature { margin-inline-start:auto }
+.credit,.stanza,.dialogue,.note { padding:.45rem 0 }
+.note { line-height:1.58 }
+.back { color:var(--accent); border-top:2px solid; margin-top:.8rem; font-weight:700 }
+/* 晴昼：人名与台词分栏，签名落在开场之前。 */
+[data-mode=A] .seat { min-height:3.35rem }
+[data-mode=A] .role { min-width:4em }
+[data-mode=A] .feature { text-decoration:underline; text-decoration-color:var(--edge); text-underline-offset:.3em }
+/* 蓝夜：侧岸的灯位只烘托出场，字不压在波光上。 */
+[data-mode=B] { --paper:#07162c; --ink:#eff8ff; --accent:#81efd9; --edge:#416682; color-scheme:dark }
+[data-mode=B] main { background:radial-gradient(ellipse 75% 5rem at 8% 0,#153e5e,transparent) }
+[data-mode=B] .roles { border-left:1px solid var(--edge); margin-left:.35rem }
+[data-mode=B] .seat { border:0; padding-left:.95rem; position:relative; display:block }
+[data-mode=B] .seat::before { content:''; position:absolute; left:-.24rem; top:1.1rem; width:.42rem; height:.42rem;
+  background:#ffcf84; border-radius:50%; box-shadow:0 0 .7rem #ffcc76a0 }
+[data-mode=B] .feature { display:block; color:#ffddab }
+[data-mode=B] .stanza { display:block; text-align:center }
+[data-mode=B] .dialogue { letter-spacing:.08em; font-family:inherit }
+@media(min-width:34em) and (min-aspect-ratio:3/2) {
+  [data-mode=B].fit .seat { display:flex }
+  [data-mode=B].fit .feature { margin-inline-start:auto }
+}
+/* 画报：大字人名配窄图注，宽窗并排，不把序号当名字。 */
+[data-mode=C] { --paper:#fff0d6; --ink:#2f1719; --accent:#912328; --edge:#9e6253 }
+[data-mode=C] .mast { border-bottom:4px solid var(--accent) }
+[data-mode=C] strong { font-size:1.68rem; font-weight:900; letter-spacing:-.04em }
+[data-mode=C] .feature { font-weight:700; font-size:.96rem }
+[data-mode=C] .role { padding-inline-end:.55rem; border-right:3px solid var(--accent) }
+@media(min-width:28rem) {
+  [data-mode=C] .roles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.6rem }
+  [data-mode=C] .seat { display:block; border-block:1px solid var(--accent) }
+  [data-mode=C] .actor { display:grid }
+  [data-mode=C] .feature { display:block; margin-top:.45rem; text-align:end }
+}
