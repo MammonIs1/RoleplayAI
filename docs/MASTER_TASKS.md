@@ -1,7 +1,7 @@
 # Roleplay AI 总任务清单（唯一任务表）
 
 > **§0 研发总纲登记（2026-12-28）**：用户总指令已存档 docs/charters/01~05（项目总任务与研发蓝图/持续自主开发防停滞/强制执行自动接续/历史任务继承/既有交付文件落地）。
-> **当前阶段（2027-01-01 #41）**：[07](charters/07-全面产品审视跨行业研究与原创设计创新任务.md) 主线。通用 AI 客户端与智能体应用平台，角色扮演是重要场景之一。[跨页视觉与动态焦点](research/review07/32-light.md) 补 AR-45/47，登记 AR-124～126。下一优先 R07-2/3/4 文件与多模态：沿选取、可见、可读、请求、生成、保存和重开核同一对象；视觉上避免把一张文件卡画成已经交付。统一排程见 §3.8 H，新缺陷见 §3.12。
+> **当前阶段（2027-01-01 #42）**：[07](charters/07-全面产品审视跨行业研究与原创设计创新任务.md) 主线。通用 AI 客户端与智能体应用平台，角色扮演是重要场景之一。[文件、图片与口述更正](research/review07/34-parcel.md) 登记 AR-127～129。下一优先 R07-3/4 扩展与工具：分开配置、模型能提议、已准许、实际执行者与结果，比较只阅和有外部后果两条路。统一排程见 §3.8 H，新缺陷见 §3.12。
 > **阶段边界**：研究批不改项目源码/数据库/配置/用户资料；仅独立实验、读证和文档。04/05 历史义务保留，已授权工程按边界单独验证交付，不借研究无限推迟。设备与用户数据操作须另核授权。当前 AR-40/41、48/49/51、65、73、85、95、114、117 风险优先，不用真库验证，不导入或手动记下敏感材料，不在画像、作者注释、全局提示词加敏感内容，私密资料避用已开联网搜索的智能体，不依赖停止撤回，不为此升级或重交旧包。旧窄修征询不自动覆盖新增路径。
 > **状态模型**（采纳审计 §4 + 宪章 §11.3）：每项任务记 source_present / runtime_wired / unit_tested / device_tested / security_reviewed / evidence+known_gap；状态用：待研究/待设计/待开发/进行中/等待集成/等待测试/部分完成/已完成并验证/已阻塞/已取消。
 > **恢复协议**（宪章 06、LEAD_RULES §11）：先读 LEAD_RULES / LEAD_STATE，再读 PROJECT_STATE、本表 §3.8/§3.10/§3.11、DECISIONS、HANDOFF、ENVIRONMENT、MODEL_IDENTITY，并核实 Git 与实际源码。历史轮次不替代当前条目。
@@ -248,7 +248,7 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 - 04§8 18 张新表分批（见 A-3）。
 - 能力声明 capability_source 字段（provider 声明/手动/探测/推断四态，推断降为低可信 fallback）——W1 顺带。
 
-### H. 07 产品重审与历史工程统一排程（#41，2027-01-01 08:47:09 +0800，核 Git 与作业清单时）
+### H. 07 产品重审与历史工程统一排程（#42，2027-01-01 09:15:26 +0800，核任务表与项目状态时）
 
 旧 §4、U-1～10 和既有视觉/产品决策是可质疑的输入，不是验收答案。证据分 P 规划 / D 设计 / S 实现 / W 生产接线 / J 局部实验 / R 标明构建的实际运行；无 R 不能宣称体验已验证。保留 §3.8 六字段，另按 [首轮审计 §1](research/review07/01-evidence.md) 的十个问题逐场景判断。建议、权限、代码和验收分开记录。
 
@@ -256,9 +256,9 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 |---|---|---|
 | R07-0 | 07 §一、二、十一及补充；**基线初查完成，非全域完成** | [首轮审计](research/review07/01-evidence.md)：18 路由，聊天七问、角色、备份与色彩样本；AR-40～47。JVM 和 SQL 可复现，真机、整库往返、体验仍缺。 |
 | R07-1 | 07 §三、四、十及补充，**隔离审计批完成，非验收** | [恢复预检与拒绝条件](research/review07/03-recovery.md)、[角色/世界/后台请求](research/review07/04-identity.md)、[复现附录](research/review07/06-probes.md)；AR-48～55。明确授权后才另拆窄保护批。单卡往返、真实 Room 与配置切换、界面动态状态、真机可用性仍缺，待许可及可观察版本，不等用户才推进其他研究。 |
-| R07-2 | 07 §五、六、九；**跨路由初查，非验收** | [四协议与固定稿件](research/review07/08-wire.md)、[探针](research/review07/09-wire-probes.md)：复评 c1 未实施，AR-56～59。[分格式、六出口和三份历史交付](research/review07/12-route.md)、[12 JVM 与 3 SQL 对照](research/review07/13-route-probes.md)：AR-37 提级、60～64。[同图两稿](research/review07/30-media.md)、[18 JVM 与宿主 SQL](research/review07/31-media-probes.md)：AR-39 补证、120～123 新登记未修。继续核原文范围、编辑/分享目的地、实际读回、媒体持久性、图表语义和预览成本。AR-55 提示预算不等于工具回填预算。 |
-| R07-3 | 07 §五、九、十；**六批初查，非验收** | [资料问答](research/review07/14-document.md)、[11 例和宿主 SQL](research/review07/15-disclosure-probes.md)，AR-65～72。[去向与参数](research/review07/17-attempts.md)、[20 个路由与中断反例](research/review07/18-attempt-probes.md)，AR-73～84。[记忆和更正](research/review07/20-corrections.md)、[25 项 JVM × 宿主 SQL](research/review07/21-memory-probes.md)，AR-85～94。[智能体、群聊与任务](research/review07/23-reviewer.md)、[34 项 JVM](research/review07/24-reviewer-probes.md)，AR-95～106。[正则、宏、分层与协议](research/review07/28-layers.md)、[33 项 JVM，含 3 项补验](research/review07/29-layer-probes.md)，AR-114～119。[配图与工作区](research/review07/30-media.md) 同上，创作稿与回复、显示与模型文本分开。仍缺文件与多模态全链、扩展、网络与后台、生命周期、Android 体验和实际成本等。应用对照仅隔离合成，不用真工具或外部服务。 |
-| R07-4 | 07 §三、七、八、十；**进行中，新反馈优先** | [首组](research/review07/02-mechanisms.md)、[第二组](research/review07/05-focus.md)、[四案](research/review07/07-proposals.md)、[固定稿件](research/review07/08-wire.md)。静态三批未获认可，原因未指明，不重发。#31 [字距](research/review07/11-spacing.html) 与 [代价](research/review07/11-spacing.md) 是预写文案。#32 [核读](research/review07/16-proofreading.md)、#33 [改址](research/review07/19-address.md)、#34 [复写校样](research/review07/22-proof.md) 测局部。#36 [折口](research/review07/25-fold.md) 联排任务进度与完整阅读；#37 [对页](research/review07/26-return.md) 比较跨页回程；#38～39 [校条](research/review07/28-layers.md) 分改稿、临时要求与长期规则，另分留空和重新排满、试算失效和草稿读权。#40 [按句取景](research/review07/30-media.md) 双主体几何合格仍可反义。#41 [跨页视觉](research/review07/32-light.md)、[8 项 JVM](research/review07/33-light-probes.md) 核库与配色、遮罩、返回和句位，分整页、定句、只动接缝。非实际体验或审美认同。下一步联查文件输入、成品辨认与持续编辑；不密集发图。 |
+| R07-2 | 07 §五、六、九；**跨路由初查，非验收** | [四协议与固定稿件](research/review07/08-wire.md)、[探针](research/review07/09-wire-probes.md)：复评 c1 未实施，AR-56～59。[分格式、六出口和三份历史交付](research/review07/12-route.md)、[12 JVM 与 3 SQL 对照](research/review07/13-route-probes.md)：AR-37 提级、60～64。[同图两稿](research/review07/30-media.md)、[18 JVM 与宿主 SQL](research/review07/31-media-probes.md)：AR-39 补证、120～123。[文件与多模态](research/review07/34-parcel.md)、[13 JVM、静音字幕、合成稿与几何](research/review07/35-parcel-probes.md)：AR-127～129，缺件不能拼成另一句话。继续核原文范围、编辑/分享目的地、实际读回、媒体持久性、图表语义和预览成本。AR-55 提示预算不等于工具回填预算。 |
+| R07-3 | 07 §五、九、十；**七批初查，非验收** | [资料问答](research/review07/14-document.md)、[11 例和宿主 SQL](research/review07/15-disclosure-probes.md)，AR-65～72。[去向与参数](research/review07/17-attempts.md)、[20 个路由与中断反例](research/review07/18-attempt-probes.md)，AR-73～84。[记忆和更正](research/review07/20-corrections.md)、[25 项 JVM × 宿主 SQL](research/review07/21-memory-probes.md)，AR-85～94。[智能体、群聊与任务](research/review07/23-reviewer.md)、[34 项 JVM](research/review07/24-reviewer-probes.md)，AR-95～106。[正则、宏、分层与协议](research/review07/28-layers.md)、[33 项 JVM，含 3 项补验](research/review07/29-layer-probes.md)，AR-114～119。[配图与工作区](research/review07/30-media.md)、[材料去向](research/review07/34-parcel.md)：分一次选择、一次请求、可读副本和可编辑稿；输入与交付未闭环。仍缺扩展、网络与后台、生命周期、Android 体验和实际成本等。应用对照仅隔离合成，不用真工具或外部服务。 |
+| R07-4 | 07 §三、七、八、十；**进行中，新反馈优先** | [首组](research/review07/02-mechanisms.md)、[第二组](research/review07/05-focus.md)、[四案](research/review07/07-proposals.md)、[固定稿件](research/review07/08-wire.md)。静态三批未获认可，原因未指明，不重发。#31 [字距](research/review07/11-spacing.html) 与 [代价](research/review07/11-spacing.md) 是预写文案。#32 [核读](research/review07/16-proofreading.md)、#33 [改址](research/review07/19-address.md)、#34 [复写校样](research/review07/22-proof.md) 测局部。#36 [折口](research/review07/25-fold.md) 联排任务进度与完整阅读；#37 [对页](research/review07/26-return.md) 比较跨页回程；#38～39 [校条](research/review07/28-layers.md) 分改稿、临时要求与长期规则，另分留空和重新排满、试算失效和草稿读权。#40 [按句取景](research/review07/30-media.md) 双主体几何合格仍可反义。#41 [跨页视觉](research/review07/32-light.md)、[8 项 JVM](research/review07/33-light-probes.md) 核库与配色、遮罩、返回和句位，分整页、定句、只动接缝。#42 [原处圈取与抽印清样](research/review07/34-parcel.md)：逐项范围、改口重叠、原句与稿件分别返回。非实际体验或审美认同。下一步联查扩展配置与执行当下如何认清后果；不密集发图。 |
 | R07-5 | 07 §十一～十四，依赖前述证据；**完成首次全局对照，不锁定方向** | [入口与重开](research/review07/26-return.md)、[复现](research/review07/27-return-probes.md)。三入口都留无角色快问；从头发现与已核后恢复分测。先取阅读流作低迁移样本，工作对象挑战未知跨会话关联，参与者挑战跨场身份；重开保留工作和查阅两处。#41 [动态回程](research/review07/32-light.md)：先验无修饰整页与恢复；反复核对时挑战原句不动的无动效版，再看动效净收益。仍需无预给关系的独立找回，比较第一次与第三次、同名多重关系、错版、匿名、失效、实际返回、读屏和 Android 成本。真机待授权；未覆盖模块与最终路线、质量门和总研发顺序仍待。 |
 
 ## 3.8-W0-OLD W0 台账（⚠️ 已废止——由上方「3.8 统一任务总账 §A」取代，2026-12-28 05:40 单源合并，宪章 W0-14；本表仅留档不维护）
@@ -386,7 +386,7 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 
 **审查方法论注记（Astra §6 共同模式）**：「将错误容错成不存在、将接口当接线、将测数当验收」——缺陷集中在胶水层（Room 异常吞没/Ok 未解包/Expr 重串化）。后续验收按用户动作跨层追踪，不按目录审完即认闭环。
 
-### 3.12 07 穿透审计（#24～41，冻结 6228b71；全部未修）
+### 3.12 07 穿透审计（#24～42，冻结 6228b71；全部未修）
 
 证据、合成实验和界限见 [01 §3–5](research/review07/01-evidence.md)。均非设备验收或已知用户事故。正式改动前核权限；禁止使用真实数据复测。
 
@@ -536,3 +536,11 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 | AR-124 | P1 | W 外观八色点未给名称与选中语义、单行无换行。J 余宽与 Compose 约束对照：可用宽 344/360dp、密度 1，末点分得 0/16。 | 各点可见、可听、可选、重开一致；48dp 不相交，窄窗、大字、RTL、键盘和读屏实测。非已证每台点不到。 |
 | AR-125 | P1 | W API 26～28 Activity 导航底按资源明暗，随后图标跟应用覆盖。J 浅系统、深应用、画布假设底与理想白图标约 1.225:1。冷启动也有两套明暗来源。 | 主窗口、弹窗、输入法和启动过渡分帧核；双向覆盖、状态栏与导航栏分开。29+ 平台保护路径不可套用旧算式。 |
 | AR-126 | P2 | W 设置面板的滑入声明在独立 Dialog 窗口外，和页面可取消返回并非同层；模型选择行用普通点击及圆点，关闭不撤回直连写入。 | 区分即时设置与只读查阅，验证真实窗内进退、选中播报、关闭时重复点、遮挡、取消与焦点归还。未证窗口完全无动画或已发生误写。 |
+
+#42 [文件与多模态](research/review07/34-parcel.md)、[复现](research/review07/35-parcel-probes.md)。沿用 AR-33/77：J 手动搜索请求前缀在同站自动再试、同轮工具后均可再入体，不是用户点重试。补 AR-72：构造 PNG 四体能回读同一 72 字节，聊天未见选图。AR-120/123：远程图可能自动加载，屏上相同不证明导出范围相同；不上传不是离线保证。仍未修，无设备或真实事故证据。
+
+| ID | 级别 | 事实与差距 | 下一验证门 |
+|---|---|---|---|
+| AR-127 | P1 | W 完整 `file` 围栏只凭回复展示，打开前未标实际目标、启动失败无反馈。J 同名异站正面同；附加字段未进卡但在分享、备份片段和四体中。 | 区分说明、外链和实际副本，核对种类、目的地、有效读权、启动反馈、读回及分享范围。与 AR-61 未闭合分开；未执行打开。 |
+| AR-128 | P1 | J `filecite` 所引网页登记为 Found，界面逻辑仍可给 `L12-3`、`L尾页`；同名文件列表只余两个相同名字。W 未校验目标类型与行范围，两种卡均无定位动作。 | 按来源版、种类、可读性、位置验有效范围；只读或未核不得当成已定位。核画布、无查询、失权、同名、缺项与读屏，保留 AR-2 四态。 |
+| AR-129 | P1 | J 合成 Gemini 回包只有图，两条 Agent 路径可成功无稿；夹图时 `第2` 与 `0页` 拼成 `第20页`，另例跨图拼成文件卡。S 统一结果没有媒体次序。 | 保留有序部分与未读位置，禁止跨缺件拼正文和组件。逐协议核流式、非流式、未知、停止、重开、再次入模与分享。联验 AR-79/98，不推断线上发生率。 |
