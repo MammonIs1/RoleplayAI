@@ -1,0 +1,107 @@
+/* A shared sightline, not a shared card. The balcony is an original vector set. */
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+:root {
+  --paper: #fbf7e9; --ink: #1f3833; --active: #005e54; --spot: #983b1c; --rule: #86998a;
+  --cut: #f4ca8f; --stroke: #48837a; --light: #fff3bc;
+  --gutter: clamp(14px, 5vw, 36px); --body: 18px;
+  font: var(--body)/1.6 system-ui, sans-serif; color: var(--ink); background: var(--paper);
+}
+:root[data-mode=B] {
+  --paper: #081d37; --ink: #eef7ff; --active: #86f3d2; --spot: #ffcb7b; --rule: #537da6;
+  --cut: #354279; --stroke: #486396; --light: #c8f9ff; color-scheme: dark;
+}
+:root[data-mode=C] {
+  --paper: #fff1d8; --ink: #301619; --active: #932222; --spot: #8f231c; --rule: #965553;
+  --cut: #da422d; --stroke: #293d54; --light: #ffd156;
+}
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0,1fr) }
+header, article { width: min(100%, 36rem); margin: 0 auto; padding-inline: var(--gutter) }
+header, nav, .buttons, .switches { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px }
+header { justify-content: space-between; border-bottom: 1px solid var(--rule) }
+header, .tag, .caption { font-size: max(14px,.78rem); font-weight: 550; letter-spacing: .04em }
+main { overflow: auto; overflow-anchor: none; overscroll-behavior: contain; scroll-padding-block: 14px }
+article { padding-block: 1rem 2rem; overflow-wrap: anywhere }
+h1, p { margin: 0 }
+h1, .line, output { font-family: 'Noto Serif CJK SC', serif; text-wrap: pretty }
+h1 { font-size: 1.5rem; line-height: 1.38; margin: .18rem 0 .65rem; font-weight: 680 }
+.tag { display: block; color: var(--active) }
+button { font-family: inherit; font-weight: 620; font-size: max(16px,.88rem);
+  line-height: 1.4; border: 0; padding: .48rem .34rem; color: var(--active); background: none;
+  min-height: 48px; min-width: 48px; cursor: pointer; text-underline-offset: .24em }
+button:hover, button[aria-pressed=true] { text-decoration: underline 2px }
+button:focus-visible, textarea:focus-visible { outline: solid 3px var(--spot); outline-offset: 2px }
+.primary { color: var(--paper); background: var(--active); padding-inline: 1rem }
+.buttons { margin-block: .65rem; gap: .3rem .8rem }
+.switches { margin-top: .45rem; align-items: stretch }
+.switches button { border-bottom: 2px solid var(--active); margin-bottom: .34rem }
+section { margin-block: .85rem }
+.caption { color: var(--spot); margin-block: .35rem }
+.line, output { display: block; padding: .45rem 0; font-size: 1.11rem }
+mark { color: inherit; background: transparent; border-bottom: 3px solid var(--spot); padding-bottom: .04em }
+.slip { border-top: 2px dashed var(--rule); margin: .75rem 0; padding-top: .65rem }
+.slip .line { color: var(--active) }
+/* Spend the title's space first. Keep the evidence, proof, controls and order intact. */
+article.running { padding-top: .35rem }
+article.running > .tag, article.running > h1 {
+  display: inline-block; vertical-align: baseline; font: 650 max(14px,.78rem)/1.45 system-ui,sans-serif;
+  letter-spacing: 0; margin: 0;
+}
+article.running > h1 { margin-left: .25rem }
+article.running > .row { margin-top: .4rem }
+textarea { background: transparent; color: inherit; border: none; border-bottom: 2px solid var(--active);
+  display: block; margin-block: .65rem; padding: .35rem 0; width: 100%; resize: vertical; font: inherit }
+.hero { display: grid; grid-template-columns: minmax(0,1fr) 29%; gap: .65rem; align-items: center }
+.hero svg { width: 100%; display: block }
+.balcony { fill: var(--stroke) }
+.sun { fill: var(--cut) }
+.aperture { fill: var(--light) }
+.negative { fill: var(--paper) }
+.bill { display: grid; grid-template-columns: min-content auto; gap: .38rem 1.15rem; align-items: baseline;
+  margin-block: .9rem; padding-block: .55rem; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule) }
+.bill dt { letter-spacing: .12em; white-space: nowrap; font-weight: 650 }
+.bill dd { font: 650 1.45rem/1.3 serif; color: var(--spot); margin: 0 }
+/* Daylight: the theatre's proofreader. Notes occupy the narrow inner margin. */
+[data-mode=A] .row { display: grid; grid-template-columns: 4.2rem minmax(0,1fr); gap: 0 .7rem; align-items: baseline }
+[data-mode=A] .row .tag { padding-top: .3rem; border-top: 2px solid var(--stroke) }
+[data-mode=A] .row .caption, [data-mode=A] .row .switches { grid-column: 2 }
+/* Night: a broad stage, two lit cues and a hard reading surface. */
+[data-mode=B] .hero { position: relative; isolation: isolate; display: block; padding: .9rem 0 .2rem;
+  background: linear-gradient(105deg,#081d37 25%,transparent 85%), linear-gradient(22deg,#122147,#2b4477) }
+[data-mode=B] .hero svg { position: absolute; right: 0; top: 0; height: 100%; width: 29%; z-index: -1 }
+[data-mode=B] .hero h1 { width: 70% }
+[data-mode=B] .bill { grid-template-columns: 1fr 1fr; gap: .3rem .6rem; grid-auto-flow: column; grid-template-rows: auto auto }
+[data-mode=B] .bill dd { border-top: 2px solid var(--active); padding-block: .4rem }
+[data-mode=B] .row { border-left: 2px solid var(--stroke); padding-left: .7rem }
+[data-mode=B] .row:has(.switches), [data-mode=B] .slip { border-color: var(--active) }
+[data-mode=B] .row .tag { letter-spacing: .15em }
+/* Poster: asymmetric playbill and vertical notes, not a recoloured list. */
+[data-mode=C] .hero { grid-template-columns: 36% 1fr; border-top: 5px solid; padding-top: .5rem }
+[data-mode=C] .hero svg { grid-row: 1; grid-column: 1 }
+[data-mode=C] .hero h1 { font-size: clamp(1.36rem, 7.3vw, 2.2rem); line-height: 1.2 }
+[data-mode=C] .bill { border-top: 4px double; border-color: var(--ink); gap: .4rem 1rem }
+[data-mode=C] .bill dd { letter-spacing: .04em; font-size: 1.68rem }
+[data-mode=C] .row { margin-top: .45rem; padding-top: .55rem; border-top: 1px solid var(--ink) }
+[data-mode=C] .row .tag { font-weight: 800; letter-spacing: .1em }
+[data-mode=C] .row .line { font-weight: 600; line-height: 1.45 }
+[data-mode=C] .slip { border-top: 4px solid var(--spot) }
+@media (min-width:480px) {
+  [data-mode=C] .row { display: grid; grid-template-columns: 2rem 1fr; gap: 0 .45rem }
+  [data-mode=C] .row .tag { grid-row: span 3; writing-mode: vertical-rl; max-height: 6.5rem }
+  [data-mode=C] .row > :not(.tag) { grid-column: 2 }
+}
+@media (max-width:359px) {
+  header { gap: 0 }
+  nav { gap: 0 }
+  header button { padding-inline: .14rem }
+  [data-mode=A] .row { display: block }
+  [data-mode=A] .row .tag { display: inline-block }
+}
+dialog { background: var(--paper); border: 0; color: inherit; padding: 1rem;
+  width: min(100%,32rem); max-width: none; max-height: 100dvh }
+dialog::backdrop { background: #07162fc9 }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; font-variant-numeric: tabular-nums }
+th, td { border-bottom: 1px solid var(--rule); padding: .42em 0; text-align: end }
+th { font-weight: 650 }
+td:first-child, th:first-child { text-align: start }
+#rate { font: 650 1rem/1.5 serif; color: var(--spot); margin: .85rem 0 }
