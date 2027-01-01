@@ -1,7 +1,7 @@
 # Roleplay AI 总任务清单（唯一任务表）
 
 > **§0 研发总纲登记（2026-12-28）**：用户总指令已存档 docs/charters/01~05（项目总任务与研发蓝图/持续自主开发防停滞/强制执行自动接续/历史任务继承/既有交付文件落地）。
-> **当前阶段（2027-01-01 #44）**：[07](charters/07-全面产品审视跨行业研究与原创设计创新任务.md) 主线。通用 AI 客户端与智能体应用平台，角色扮演是重要场景之一。[离开与回来](research/review07/38-away.md) 登记 AR-136～140。下一优先 R07-5 全域归并、方向取舍、验收门与研发次序。统一排程见 §3.8 H，新缺陷见 §3.12。
+> **当前阶段（2027-01-01 #47）**：[07](charters/07-全面产品审视跨行业研究与原创设计创新任务.md) 主线。通用 AI 客户端与智能体应用平台，角色扮演是重要场景之一。[R07-5 主报告](research/review07/40-direction.md)、[找回对照](research/review07/41-find.md)和[集中反证](research/review07/42-countercheck.md)审阅合并完成，非用户认可、施工或验收。下阶段先把一次跨页工作做成可被推翻的行为对照，不再按模块循环列缺陷。统一排程见 §3.8 H，07 缺陷见 §3.12。
 > **阶段边界**：研究批不改项目源码/数据库/配置/用户资料；仅独立实验、读证和文档。04/05 历史义务保留，已授权工程按边界单独验证交付，不借研究无限推迟。设备与用户数据操作须另核授权。当前 AR-40/41、48/49/51、65、73、85、95、114、117、130 风险优先，不用真库验证，不导入或手动记下敏感材料，不在画像、作者注释、全局提示词加敏感内容，私密资料避用已开联网搜索的智能体，不测试或使用带密钥的自定义搜索，不改站沿用旧密钥，不依赖停止撤回，不为此升级或重交旧包。旧窄修征询不自动覆盖新增路径。
 > **状态模型**（采纳审计 §4 + 宪章 §11.3）：每项任务记 source_present / runtime_wired / unit_tested / device_tested / security_reviewed / evidence+known_gap；状态用：待研究/待设计/待开发/进行中/等待集成/等待测试/部分完成/已完成并验证/已阻塞/已取消。
 > **恢复协议**（宪章 06、LEAD_RULES §11）：先读 LEAD_RULES / LEAD_STATE，再读 PROJECT_STATE、本表 §3.8/§3.10/§3.11、DECISIONS、HANDOFF、ENVIRONMENT、MODEL_IDENTITY，并核实 Git 与实际源码。历史轮次不替代当前条目。
@@ -182,7 +182,7 @@
 | W0-01 | 分支竞态（=E-09） | 原写入快照已验证（0515，147 测），AR-23 补读侧 | 保留 genBranchId×3、runAgentRound conv、InsertDelete/RegenerateUseCase 的 branchId 和 BranchRaceTest×4。#44：不涵盖流式归属、检查点共享在写版、不同 VM 的互斥，见 AR-136～138。 |
 | W0-02 | PostTurnUpdater 输入（=E-01） | ✅ 已完成并验证（0445） | history+本轮 assistant 回复 |
 | W0-05 | prompt_builds 删除清理（=E-08） | 部分完成 | 删除侧历史批已修，默认 finalMessagesJson 写摘要；#25 JVM 核实 modulesJson 仍存记忆摘录，且随 v3 导出。见 AR-52；来源、旧记录及备份闭环仍待查。 |
-| W0-06 | 诊断日志正文（=E-05） | ✅ 已完成并验证（0445） | 只记 role/字数 |
+| W0-06 | 诊断日志正文（=E-05） | 历史 CtxDebug 批已验证（0445） | 该处只记 role/字数。#45 限定：不涵盖错误回显、构建明细、工具步骤与备份，见 AR-52/58/84/135。 |
 | W0-08 | 搜索超时（=E-06） | #24 纠偏：超时/读取上限历史批已修；SearchTool:119–124,283–285 和 WebFetch:71 已用 consumeCancellable，取消回调触发 cancel。不可拿 ProviderCancelTest 或编排器替身当真实搜索传输中断证据，流中取消和资源回收仍须验证。 |
 | W0-09 | REPLACE/CASCADE 审计（=D7） | **重开 P0** | #25 已核 v14 全部 10 个级联父表与 4 唯一索引，见 AR-40/41、48/49 和相邻 AR-50。主机 SQL 反例不是修复，真实 Room、编解码、文件与崩溃一致性未验。 |
 | W0-03 | Agent memoryScope/ownerOnly（=E-02） | 历史读侧限定通过（07:22，范围/严格/默认 3 测）；不是端到端隔离 | runAgentRound 已传 memoryScopeJson 与 agentId；严格=无主+自己，默认=无主+角色+自己。#34 校正：管理页可新建无主全局手记；普通单聊可写会话内无主或首角色条。AR-51、85～92；写侧 Agent 归属仍是 W2 前置，不以群聊历史可见性代替。 |
@@ -190,8 +190,8 @@
 | W0-07 | SSRF（=E-07） | ✅ 已完成并验证（0530，SsrfGuardTest×4）——validatePublicUrl（DNS 全记录校验：loopback/私网/link-local/组播/ULA fc00::7（含 fd00:ec2::254）/CGNAT 100.64/10（含阿里元数据）/0-8）+手动重定向逐跳复验（≤3 跳）；残余：DNS TOCTOU（IP pinning 未做，代码注释在案）；局域网开关随 v13 |
 | W0-10 | tool_runs 生命周期 | 历史 0545 批专属 ×8 绿（164 测基线）：ToolRunRecorder 路径与容错、搜索注入+服务测试、启动清扫；AR-28 补手动会话归属和线程。#43 校正：AR-132/135，进行中已有结束时刻，点击取消与协程取消不等价，记录失败仍可暂存。保留既有成果，不签收实际生命周期；自主步骤另见 AR-105，真机待验。 |
 | W0-11 | parallel 伪装 | ✅ 已完成并验证（0540）——**核验修正**：UI 策略选择器仅 fixed/轮流/随机/导演 四项，parallel 根本不可达（仅备份导入可触）；修复=Orchestrator 注释诚实化（标明当前串行现状+W2 预留契约）；真并发归 W2/A-3 |
-| W0-12 | 取消/连接复用 | ✅ 已完成并验证（06:58）——ProviderCancelTest ×4：真实 OkHttp Call 取消语义/activeCall 清空/幂等/连接池共享 assertSame（defaultClient 派生自同一 baseClient）；stopGeneration+onCleared 双桥接在位。旧批次清零不代表 W0 当前全清，见 W0-09。 |
-| W0-13 | 附件/图片安全 | ✅ 已完成并验证（0645）——UriGuard 安全门：file:///裸路径仅限应用私有沙箱（canonical 包含判定防 ../ 与符号链接逃逸），data/http/content 放行（SAF 系统授权即边界）；RichImage 加载+点开双收口；AvatarImage 越界回落首字母（导入角色卡半可信路径）；死代码 MarkdownText.kt 删除（decodeSampled 迁移至 RichMarkdown）；UriGuardTest×5 |
+| W0-12 | 取消/连接复用 | 历史单调用与复用通过；**停止后新业务尝试重开 P0，AR-73** | 06:58 批 ProviderCancelTest ×4：真实 OkHttp Call 取消语义/activeCall 清空/幂等/连接池共享 assertSame（defaultClient 派生自同一 baseClient）；stopGeneration+onCleared 双桥接在位。#45 限定：不保证取消后不重试、不保证跨 VM 互斥，不将离页当停止；联验 AR-77/132/136～139。 |
+| W0-13 | 附件/图片安全 | 历史路径专项通过，非输入与交付验收 | 0645 批 UriGuard：file:///裸路径限应用私有沙箱（canonical 包含判定），data/http/content 另走相应处理；RichImage 加载+点开双收口；AvatarImage 越界回落首字母；死代码 MarkdownText.kt 删除（decodeSampled 迁至 RichMarkdown）；UriGuardTest×5。#45 限定：不能代证来源身份、外取许可、裁片范围、协议附件、重开读权与整页资源预算。联验 AR-4/39/72/120～123/127～129。 |
 | W0-14 | 状态文档单一源 | ✅ 本轮收尾（STATUS.md 已废止指向本表；PROJECT_STATE.md 为恢复文档） |
 
 ### B. 用户直接要求（历史继承）
@@ -243,12 +243,14 @@
 ### E. UX 改进 TOP10（chatgpt-app 报告，按感知度×成本）
 U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3 工具状态行+来源 chips / U-4 输入条 animateContentSize+发送停止形变 / U-5 代码块行号+展开 / U-6 应用内图片画廊（HorizontalPager）/ U-7 模型选择器 chip 化 / U-8 触感反馈覆盖 / U-9 空态建议 chips / U-10 转场+回底按钮打磨——**均 S-M，随 UI 批次排期**（复刻甄别结论：不 fork 薄壳客户端，按官方公开行为 Compose 自建）。
 
+> #45 校准：上行是历史候选，不据旧排序直接施工。**U-4 停止原位变发送不推荐**，联查 AR-139；U-1/2/3/7/8/9/10 先比[正文、整页、留行与动效的独立收益](research/review07/40-direction.md)。U-5/6 先保所见版、源文及取用范围。与旧决策冲突处只作研究建议，保留原记录。
+
 ### F. 竞品/产品研究待整合
 - phase2-gap 建议#8：IA 迁移渐进化（先加智能体/工作区入口，RP 资源降级分组）——W3 Project 波次时做原型验证。
 - 04§8 18 张新表分批（见 A-3）。
 - 能力声明 capability_source 字段（provider 声明/手动/探测/推断四态，推断降为低可信 fallback）——W1 顺带。
 
-### H. 07 产品重审与历史工程统一排程（#44，2027-01-01 10:01:26 +0800，核复现块与 XML 时）
+### H. 07 产品重审与历史工程统一排程（#47，2027-01-01 10:46:51 +0800，核稿件与工作区时）
 
 旧 §4、U-1～10 和既有视觉/产品决策是可质疑的输入，不是验收答案。证据分 P 规划 / D 设计 / S 实现 / W 生产接线 / J 局部实验 / R 标明构建的实际运行；无 R 不能宣称体验已验证。保留 §3.8 六字段，另按 [首轮审计 §1](research/review07/01-evidence.md) 的十个问题逐场景判断。建议、权限、代码和验收分开记录。
 
@@ -259,7 +261,8 @@ U-1 流式光标闪烁 / U-2 思考块时序（完成自动收起+耗时）/ U-3
 | R07-2 | 07 §五、六、九；**跨路由初查，非验收** | [四协议与固定稿件](research/review07/08-wire.md)、[探针](research/review07/09-wire-probes.md)：复评 c1 未实施，AR-56～59。[分格式、六出口和三份历史交付](research/review07/12-route.md)、[12 JVM 与 3 SQL 对照](research/review07/13-route-probes.md)：AR-37 提级、60～64。[同图两稿](research/review07/30-media.md)、[18 JVM 与宿主 SQL](research/review07/31-media-probes.md)：AR-39 补证、120～123。[文件与多模态](research/review07/34-parcel.md)、[13 JVM、静音字幕、合成稿与几何](research/review07/35-parcel-probes.md)：AR-127～129，缺件不能拼成另一句话。继续核原文范围、编辑/分享目的地、实际读回、媒体持久性、图表语义和预览成本。AR-55 提示预算不等于工具回填预算。 |
 | R07-3 | 07 §五、九、十；**九批初查，非验收** | [资料问答](research/review07/14-document.md)、[11 例和宿主 SQL](research/review07/15-disclosure-probes.md)，AR-65～72。[去向与参数](research/review07/17-attempts.md)、[20 个路由与中断反例](research/review07/18-attempt-probes.md)，AR-73～84。[记忆和更正](research/review07/20-corrections.md)、[25 项 JVM × 宿主 SQL](research/review07/21-memory-probes.md)，AR-85～94。[智能体、群聊与任务](research/review07/23-reviewer.md)、[34 项 JVM](research/review07/24-reviewer-probes.md)，AR-95～106。[正则、宏、分层与协议](research/review07/28-layers.md)、[33 项 JVM，含 3 项补验](research/review07/29-layer-probes.md)，AR-114～119。[配图与工作区](research/review07/30-media.md)、[材料去向](research/review07/34-parcel.md)：分一次选择、一次请求、可读副本和可编辑稿；输入与交付未闭环。[工具与扩展](research/review07/36-handover.md)、[18 项 JVM、双库与五排法](research/review07/37-handover-probes.md)，AR-130～135；承接 W2/W4，先核执行后果，不以协议名称代验。[离开与回来](research/review07/38-away.md)、[17 项 JVM、宿主 SQL 与回程](research/review07/39-away-probes.md)，AR-136～140；观察、执行、留稿与结果分开。在途版不当检查点。缺实机生命周期、耗电、存储与内存成本。应用对照仅隔离合成，不用真工具或外部服务。 |
 | R07-4 | 07 §三、七、八、十；**进行中，新反馈优先** | [首组](research/review07/02-mechanisms.md)、[第二组](research/review07/05-focus.md)、[四案](research/review07/07-proposals.md)、[固定稿件](research/review07/08-wire.md)。静态三批未获认可，原因未指明，不重发。#31 [字距](research/review07/11-spacing.html) 与 [代价](research/review07/11-spacing.md) 是预写文案。#32 [核读](research/review07/16-proofreading.md)、#33 [改址](research/review07/19-address.md)、#34 [复写校样](research/review07/22-proof.md) 测局部。#36 [折口](research/review07/25-fold.md) 联排任务进度与完整阅读；#37 [对页](research/review07/26-return.md) 比较跨页回程；#38～39 [校条](research/review07/28-layers.md) 分改稿、临时要求与长期规则，另分留空和重新排满、试算失效和草稿读权。#40 [按句取景](research/review07/30-media.md) 双主体几何合格仍可反义。#41 [跨页视觉](research/review07/32-light.md)、[8 项 JVM](research/review07/33-light-probes.md) 核库与配色、遮罩、返回和句位，分整页、定句、只动接缝。#42 [原处圈取与抽印清样](research/review07/34-parcel.md)：逐项范围、改口重叠、原句与稿件分别返回。#43 [核对不是交稿](research/review07/36-handover.md)：触点和焦点分验，核原句与交出一份不共用动作。#44 [回来不重做](research/review07/38-away.md)：编辑与受托的那一次分别接回，焦点不等于判断所需信息可见。非实际体验或审美认同；纳入综合路线，不密集发图。 |
-| R07-5 | 07 §十一～十四，依赖前述证据；**当前优先，全域归并与方向取舍** | [入口与重开](research/review07/26-return.md)、[复现](research/review07/27-return-probes.md)。三入口都留无角色快问；从头发现与已核后恢复分测。先取阅读流作低迁移样本，工作对象挑战未知跨会话关联，参与者挑战跨场身份；重开保留工作和查阅两处。#41 [动态回程](research/review07/32-light.md)：先验无修饰整页与恢复；反复核对时挑战原句不动的无动效版，再看动效净收益。#44 先核封存与尝试归属，再比较双入口与整组定位。把快问、可持续编辑、委托与角色场景收回同一产品论证：对照 07 逐域质量差距，主推与反案、跨行业依据、全局视觉与路径、工程成本及门槛、先后和退出条件。仍需无预给关系的独立找回，比较第一次与第三次、同名多重关系、错版、匿名、失效、实际返回、读屏和 Android 成本；真机及改动待授权。 |
+| R07-5 | 07 §十一～十四，依赖前述证据；**研究决策、一次集中挑战与复核完成，非产品验收** | [入口与重开](research/review07/26-return.md)、[动效](research/review07/32-light.md)、[离开](research/review07/38-away.md) → [主报告](research/review07/40-direction.md)、[检索对照](research/review07/41-find.md)、[非文稿与排版反证](research/review07/42-countercheck.md)。问完可走；明确要继续的对象和确需决定的事才进续做。找原话按实际命中处，保留收拢选项。先排完整差别、能回原处，再试局部留行；不以钉在中线或固定双栏作全局风格。全新隔离归档 963 项与调试构建绿，另两项图表通过；分包一次失败原因未证。旧 AR-40～140 未修，无新增事故判断。获相应授权后 W0 保护优先；先核来源与封存→W3 最小本地稿与 W5 范围→W2 单委托真正闭环；不提前开 c1。 |
+| R07-6 | 07 §三、八、十～十二与聊天补充；**下一项，隔离行为验证，非施工** | 用一套预写内容和相同查找能力，走完“改第八稿→查第七稿回信→看整份更正→中途离开→回原选区”。先核返回是否改变稿、发起请求或误认采用，再检验阅读流能否同样好地接回工作，若能则不升新一级。另用同名人物换线或无稿委托检验能否迁移。一次只改入口、排版、动态之一，不把脚本当独立用户，不堆几何样本找偏好。首次与第三次真实找回、主观质感、读屏、设备返回及成本另待条件；有用户新意先承接。 |
 
 ## 3.8-W0-OLD W0 台账（⚠️ 已废止——由上方「3.8 统一任务总账 §A」取代，2026-12-28 05:40 单源合并，宪章 W0-14；本表仅留档不维护）
 
