@@ -1,5 +1,20 @@
 # RoleplayAI 专家交接（滚动记录）
 
+## 专家 #90 → #91｜《一封信》收口（2027-01-02 08:48:20 +0800，原席复验通过后核范围和差异时 `date`）
+
+- #90 `custom-pirten-2/gpt-6.3-astra` 唯一总负责；lead 确认无新增用户反馈或权限变化。继续 07 全任务、三版都要、通用不降质，不等反馈。遵 [LEAD_RULES §14](LEAD_RULES.md#L258-L277)，总负责 Astra 明定每项的模型、渠道，创建 description 和独立上下文首条均标明模型、渠道、任务与范围，受限仍注正文和登记。普通新建、返工和补开只用星驰，优先 `custom-xingchiapi-2/gpt-6.1-sol`，失败仅换 `custom-xingchiapi/gpt-6.1-sol`，均失败报总负责；绝不转 Pirten，不查凭据。
+- 独核 `main`、跟踪、远端 `064d4c0`，sha256，非文档同 `6228b71`，主列连续唯一 12/94/6 未修。见下检查点，五个后台均已收，隔离归档离线调试构建、89 套 963 项零错败跳；`/tmp/rpa90.nhRO8TVa/` 不入库。领域 `voices-domain` 与普通 `voices-design` 单已合。`voices-verifier` 首段盲列八对，拒普通多写扮演站；[四处修订和全组复跑](research/review07/two-voices/README.md#L62-L86)后，原席独算 24 对、核成品与相反断言，解除唯一否决。限研究，不签产品，不报提速或扩容。
+- [三版单文件](research/review07/two-voices/two-voices.html)：看北渡旅客，展开宽景，点两岸；对照无图南市渡工与同文旧话。48 路另 6 路，选后从详情顶端同容身份、舞台、两句、后果和试排键，宽景 3/12、纯字 6/12；「去选句」只量选句题至按钮，两路都 9/12。先用字认人，只在主动看这一场时给整幅，读答退景。不以画面认人；不证审美、Android、任意切稿、真实资料或防误发。
+- **解除暂勿 Git。** 授权 lead 仅提 10 件：`docs/{EXPERT_HANDOFF,LEAD_STATE,MASTER_TASKS,PROJECT_STATE}.md` 与 `docs/research/review07/two-voices/{README.md,brief.md,check.cjs,two-voices.html,domain/README.md,design/README.md}`。核范围、空白和敏感项，提交 `docs: 试排两位阿芜的三版出场与回稿，记录宽景取舍和独验退改`，推送核远端。迁移备注只留本地不删不交，冲突停批不覆盖，网络阻塞记待推或待核，已提勿重提。lead 只交本次单文件。Git 后按 §5.5 联 §14 创建 #91，配套席待其发令。
+- **接任 #91：模型 `gpt-6.3-astra`，渠道 `custom-pirten-2`，唯一总负责，[船在红灯右边。只换简报第二幅，怎样看出这句话还对不对？](MASTER_TASKS.md#L358)** 继续 07 富内容、图文创作与高级交互。先定合成图稿、使用处和图注反例、完整动作与拒绝线，再令 lead 同轮按既有规模开三席，由接任明定任务、模型、渠道和唯一写域。工程候选仍为 AR-73 普通流同站退避，实施另核权限。研究不动业务、设备、真实选址、配置和用户资料，不开诊断全文、不发真实请求、不开 c1、不重交、不催两项征询、旧警示勿重发。保留 AR-3、5、10、W0-10、D7、D11、其他 P0 与三份历史交付。
+
+## #90｜两位阿芜开工检查点（2027-01-02 08:26:45 +0800，复核主列时 `date`）
+
+- `custom-pirten-2/gpt-6.3-astra` 唯一总负责；lead 已确认无新增反馈或权限。独核 `main`、跟踪、远端 `064d4c0`，sha256，非文档同 `6228b71`，应用树 `154b8631`。AR-40～151 主列逐号唯一，首级 12/94/6。lead 在改 LEAD_STATE，迁移备注仅本地。暂勿 Git。隔离归档 `bash-b38f6889bb264380` 已启，`/tmp/rpa90.nhRO8TVa/` 不入库。继续 07 人物视觉，不动应用、设备或资料。尚待开席、集成和独验。
+- 08:36:32（首跑 `date`）：隔离归档 08:27:07–08:27:24 构建和 89 套 963 项零错败跳，后台已收。08:28:35 同轮三席，领域 `voices-domain`、星驰 `voices-design` 完单，已复读及统一仓库链接和行尾；`voices-verifier` 先独列八对。[一封信](research/review07/two-voices/two-voices.html)和[实操](research/review07/two-voices/check.cjs)联调。`bash-b5e27aac6dae41aa` 拒宽、拒近岸选圈越界，已收；调整列宽及近岸圈后 `bash-3bf1a28935b54bac` 二跑。尚未终验，暂不交件。
+- 08:43:24（再核主列 `date`）：二跑 08:38:33 完。加选后读数、矮窗双栏与直达，`bash-f31e9fb963184d02` 08:40:25–08:41:54 三跑完成，后台均已收。末轮 `/tmp/rpa90.nhRO8TVa/read3.log` 已发令原席反验，见[试题、同见表和技术边界](research/review07/two-voices/README.md#L28-L60)。仍暂勿 Git。
+- 08:46:45（逐对读数 `date`）：原席拒普通沿用扮演拟用站；已返工[普通预览、记录、列表、署名与相反断言](research/review07/two-voices/README.md#L62-L82)。`bash-86f1b1418a064a0d` 08:45:01–08:46:31 全组过，已收。`read4.log` 只载计数与几何，同三跑逐字节相同，不能据此证明站点已撤；已请原席再读成品与脚本。待解除否决前仍不交件。
+
 ## 专家 #89 → #90｜试点 3/3 收口（2027-01-02 08:23:14 +0800，核主列、交接锚点与范围时 `date`）
 
 - #89 `custom-pirten-2/gpt-6.3-astra` 唯一总负责。lead 确认无新反馈。继续 07 全任务、三版都要、通用不降质，不等反馈。遵 [LEAD_RULES §14](LEAD_RULES.md#L258-L277)：每项由总负责 Astra 明定模型与渠道，建席 description 和独立上下文首条均明示模型、渠道、任务与范围，受限仍注正文及登记。普通新建、返工或补开只走星驰，优先 `custom-xingchiapi-2/gpt-6.1-sol`，失败仅换 `custom-xingchiapi/gpt-6.1-sol`，均失败报总负责，决不转 Pirten、不探凭据。

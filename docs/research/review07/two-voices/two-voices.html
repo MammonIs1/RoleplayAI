@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>一封信 · 两个阿芜｜RoleplayAI 离线试排</title>
+<style>
+*{box-sizing:border-box}
+:root{font-size:18px;-webkit-text-size-adjust:100%;--song:'Noto Serif CJK SC','Songti SC',STSong,serif;--ui:system-ui,'Noto Sans CJK SC',sans-serif}
+body{margin:0;--paper:#fbfaf4;--ink:#142f39;--pin:#00655d;--seal:#ae371f;--quiet:#425f66;--rule:#b6cac4;--tint:#e5f2e9;--void:#ddeae5;--edge:clamp(16px,5vw,40px);--wide:45rem;--lead:1.65;
+ background:var(--void);color:var(--ink);font:1rem/var(--lead) var(--ui);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+body[data-look=night]{color-scheme:dark;--paper:#111e33;--ink:#f4f1ea;--pin:#ffcf82;--seal:#ffac87;--quiet:#b2c4dc;--rule:#395473;--tint:#203b5c;--void:#091324;--lead:1.85}
+body[data-look=press]{--paper:#f8f1e1;--ink:#301e22;--pin:#983125;--seal:#a42617;--quiet:#665349;--rule:#ccaf98;--tint:#f0dfc8;--void:#e7dcc7;--lead:1.76}
+button,select,textarea{border:0;border-radius:0;background:none;color:inherit;font:inherit;min-width:0;max-width:100%;padding:0}
+button,select{cursor:pointer;touch-action:manipulation;font-weight:620;color:var(--pin);min-width:48px;min-height:48px;line-height:1.44}
+select{padding:0 .25em;background-color:var(--paper);font-size:.86rem}
+button{padding:.35em .55em}button:hover,button:active{background-color:var(--tint)}
+button:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--pin);outline-offset:-3px}
+[tabindex="-1"]:focus{outline:0}
+p,h1,h2,h3,blockquote,figure{margin:0}h1,h2,h3{line-height:1.35}em{font-style:normal}
+small,.fine,figcaption,.kicker,aside{font:500 .84rem/1.6 var(--ui);color:var(--quiet)}
+#book{height:100vh;height:100dvh;max-width:1080px;background:var(--paper);margin:auto;display:flex;flex-direction:column;box-shadow:0 0 6rem #1321220b}
+#bar,.line,.menu,.brand{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:.35em}
+#bar{padding:env(safe-area-inset-top,0px) var(--edge) 0;border-bottom:1px solid var(--rule);gap:0;flex:none}
+.brand,.menu{justify-content:flex-start;gap:.28em;font-size:.84rem;min-height:48px}.brand b{font:700 1.08rem/1.25 var(--song);letter-spacing:.08em}
+.brand svg{height:1.1rem;width:1.45rem;fill:none;stroke:var(--seal);stroke-width:2.4}
+.menu{margin-right:-.25em}.menu select{font-size:inherit}.menu label{display:flex;align-items:center}
+#page{flex:1;min-height:0;overflow:auto;overflow-anchor:none;scroll-padding-block:8px;overscroll-behavior:contain}
+#leaf{padding:0 var(--edge) calc(1.8rem + env(safe-area-inset-bottom,0px));max-width:calc(var(--wide) + 2 * var(--edge));margin:auto}
+.kicker{letter-spacing:.09em;font-weight:700;color:var(--pin)}.barline{margin:.18rem 0 .55rem;font-size:.87rem}.barline button{padding-inline:.1em}
+.intro{padding:1.6rem 0 1.35rem}.intro blockquote{font:650 clamp(2rem,10vw,3.6rem)/1.4 var(--song);margin:.2em 0 .25em;letter-spacing:.055em}
+.intro h1{font-size:1rem;font-weight:540}.intro blockquote:after{content:'';display:inline-block;width:.22em;height:.57em;background:var(--seal);vertical-align:.03em;transform:skewY(-24deg)}
+.roster{border-block:1px solid var(--ink)}.role,.record{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25em .5em;align-items:center;text-align:left;color:var(--ink);padding:1rem .15rem}
+.role+.role,.record+.record{border-top:1px solid var(--rule)}.role strong,.person strong{font:700 1.68rem/1.22 var(--song);letter-spacing:.085em}.role em{display:block;font-weight:630;font-size:1rem}
+.role .who{display:flex;gap:.18em .83em;align-items:baseline;flex-wrap:wrap}.role small{display:block;margin-top:.3em}.role .go,.record .go{font:.88rem/1.5 var(--ui);color:var(--pin)}
+.foot{display:flex;flex-wrap:wrap;gap:.15em 1em;align-items:center;margin:.8rem 0;font-size:.9rem}.foot button{padding-inline:.08em;text-decoration:underline;text-underline-offset:.3em}
+.person{display:flex;flex-wrap:wrap;gap:.15rem .8rem;align-items:baseline;margin-bottom:.45rem}.person h1{display:flex;gap:.44em;flex-wrap:wrap;align-items:baseline;font-size:1.05rem}.person .kicker{margin-inline-start:auto}
+.modes{display:flex;flex-wrap:wrap;align-items:center;gap:.35em;font-size:.86rem;border-top:1px solid var(--rule)}
+#jump{margin-right:auto;padding-inline:.14em;text-decoration:underline;text-underline-offset:.25em}.modes button[aria-pressed=true]{box-shadow:inset 0 -3px var(--pin);color:var(--ink);background:var(--tint)}
+.modes button[aria-pressed=true]:before{content:'✓ ';font-size:.9em}
+.print{margin-inline:calc(-1 * var(--edge));overflow:hidden}.print svg{display:block;width:100%;height:auto}
+@media(max-width:819px){.spread{margin-inline:calc(-1 * var(--edge))}.spread>section{padding-inline:var(--edge)}}
+.print{--sky:#8ac7c8;--mist:#f4e5bd;--sun:#ffd499;--foam:#e3d8ac;--pool:#5caaac;--deep:#14545a;--disk:#fff6cb;--fir:#30545a;--deck:#182f34}
+[data-look=night] .print{--sky:#11254c;--mist:#535483;--sun:#ee9681;--foam:#958aa9;--pool:#314a76;--deep:#142339;--disk:#ffde9f;--fir:#152646;--deck:#081327}
+[data-look=press] .print{--sky:#d36147;--mist:#f4b578;--sun:#ffe6a0;--foam:#edc78b;--pool:#73938b;--deep:#244855;--disk:#ffe4a5;--fir:#393e42;--deck:#251f28}
+.ring{opacity:0;stroke:#ffea9c;stroke-width:2.5;fill:none;stroke-dasharray:65 6 5 6;paint-order:stroke;filter:drop-shadow(0 1px 2px #17212c)}
+[data-focus=far] .far,[data-focus=near] .near{opacity:1}
+.pair{display:grid;grid-template-columns:1fr 1fr;font-family:var(--song);border-bottom:1px solid var(--rule)}
+.pair button{padding:.75rem 0;text-align:left;color:var(--ink);line-height:1.55;font-weight:560;font-size:1rem}
+.pair button+button{text-align:right}.pair b{display:block;font:.82rem/1.5 var(--ui);color:var(--quiet);letter-spacing:.1em}
+.pair [aria-pressed=true] b:after{content:' · 此处';font-weight:700;color:var(--pin)}.pair [aria-pressed=true] span,.signed{border-bottom:2px solid var(--seal);box-shadow:inset 0 -.22em var(--tint)}
+.type .pair{border-top:1px solid var(--rule);padding:.3rem 0}.type .pair button+button{padding-top:1.52rem}.type .pair b{margin-bottom:.38em}
+figcaption{padding-top:.35em}.noart{border-block:1px solid var(--rule);padding:.6rem 0 .8rem}.noart strong{display:block;margin:.17em 0;font:710 1.42rem/1.44 var(--song);letter-spacing:.15em}
+.choose{padding-top:1.05rem}.choose h2,.note h2{font-size:1rem}.takes{margin:.45rem 0 .85rem;border-top:1px solid var(--rule)}
+.takes button{width:100%;display:flex;flex-wrap:wrap;align-items:baseline;gap:.3em .45em;text-align:left;border-bottom:1px solid var(--rule);padding:.67rem .15rem;color:var(--ink);font:570 1rem/1.55 var(--song)}
+.takes button[aria-pressed=true]{box-shadow:inset .2rem 0 var(--seal);background-color:var(--tint)}.takes button span{color:var(--pin);font:.83rem/1.5 var(--ui);padding-inline:.4rem}
+.effect{font-size:.93rem;line-height:1.58}.effect b{color:var(--pin)}.primary{background:var(--pin);color:var(--paper);margin-top:.65rem;padding:.55em .9em;width:100%}
+.primary:hover,.primary:active{background:var(--ink)}.primary:disabled{color:var(--quiet);background:var(--tint);cursor:default}
+.record b,.record small,.record span span{display:block}.record b{font-size:1.05rem;margin:.16em 0}.record span span{font-size:.92rem;font-weight:540}
+.records{border-block:1px solid var(--ink);margin:.48rem 0}.catalog h1,.reading h1,.plain h1{font:700 1.6rem/1.4 var(--song)}
+.note{margin:1rem 0;border-left:2px solid var(--rule);padding-left:.8rem}.note button{padding-left:0;text-decoration:underline;text-underline-offset:.25em}
+.dialogue{margin-top:.86rem;border-block:1px solid var(--ink)}.turn{padding:.96rem 0;display:grid;grid-template-columns:minmax(5rem,.9fr) 1.35fr;gap:.35em .6em;align-items:baseline}
+.turn+.turn{border-top:1px solid var(--rule)}.turn p{font-size:1rem}.turn h2{font-size:.91rem;line-height:1.55;font-weight:620}.turn small{display:block;grid-column:1/-1}
+.opening p{font-family:var(--song)}.turn .unknown{color:var(--seal)}.reading .info{margin-top:.4em}
+.pen{padding-top:1.1rem}.pen label{display:block;font-size:.92rem;color:var(--pin);font-weight:670}textarea{display:block;resize:vertical;width:100%;margin-top:.45rem;min-height:4rem;line-height:1.55;padding:.5rem .62rem;border:1px solid var(--rule);border-left:3px solid var(--pin);background:var(--tint);color:var(--ink)}
+.plain{padding:.35rem 0}.plain .effect{padding-top:1em}.plain h1{margin-bottom:.48em}
+/* 蓝夜：岸线从右退入，台词各自落拍；画报：跨页题签与旁注。 */
+[data-look=night] .intro{text-align:center;padding:2.3rem 0 2rem;background:radial-gradient(ellipse at 50% 103%,#31517e81,transparent 67%)}
+[data-look=night] .roster{border-color:var(--rule)}[data-look=night] .role{padding-left:.88rem;border-left:2px solid var(--pin);margin:.85rem 0}
+[data-look=night] .role+.role{border:0;border-right:2px solid var(--pin);padding:.7rem .88rem .7rem 0;text-align:right;grid-template-columns:auto minmax(0,1fr)}
+[data-look=night] .role+.role .go{grid-column:1;grid-row:1}[data-look=night] .role .who{display:block}
+[data-look=night] .person{display:block;text-align:center;margin-bottom:.8rem}[data-look=night] .person h1{justify-content:center;margin-bottom:.4em}
+[data-look=night] .pair button{text-align:center}[data-look=night] .type .pair button:first-child{padding-bottom:1.4rem}
+[data-look=night] .takes button{justify-content:center;padding-block:.86rem}[data-look=night] .takes button[aria-pressed=true]{box-shadow:inset 0 -2px var(--pin)}
+[data-look=night] .dialogue,[data-look=night] .turn+.turn{border:0}[data-look=night] .turn{display:block;padding:.8rem 0 .9rem .85rem;border-left:2px solid var(--rule)}
+[data-look=night] .turn h2{margin-bottom:.5em;color:var(--pin)}[data-look=night] .ask{text-align:right;border-left:0;padding-right:.7rem}
+[data-look=night] .record{border-left:1px solid var(--rule);padding-left:.78rem}
+[data-look=press] #bar{border-bottom:3px double var(--ink)}[data-look=press] .intro{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.68em;align-items:center}
+[data-look=press] .intro .kicker{grid-column:2;grid-row:1/3;writing-mode:vertical-rl;border:1px solid var(--pin);padding:.42em .2em;letter-spacing:.15em}
+[data-look=press] .intro blockquote{font-size:clamp(1.62rem,9.4vw,3.48rem);margin:0}
+[data-look=press] .roster{border-block:3px double var(--ink)}[data-look=press] .role .who{display:block}[data-look=press] .role strong{font-size:2.05rem}
+[data-look=press] .role em,[data-look=press] .person h1,[data-look=press] .takes button{font-family:var(--song)}[data-look=press] .role em{margin-top:.42rem}
+[data-look=press] .person{align-items:flex-end;border-top:2px solid var(--ink);padding-top:.55rem}[data-look=press] .person strong{font-size:2rem}
+[data-look=press] .pair b{border-inline-start:2px solid var(--seal);padding-inline-start:.5em;text-align:left;width:max-content;max-width:100%}[data-look=press] .pair button+button b{margin-left:auto}
+[data-look=press] .takes button{letter-spacing:.06em}[data-look=press] .takes button+button{padding-inline-start:1rem}
+[data-look=press] .reading h1,[data-look=press] .catalog h1{letter-spacing:.09em;font-size:1.88rem}[data-look=press] .turn{display:block;font-family:var(--song)}
+[data-look=press] .turn h2{font:610 .88rem/1.55 var(--ui);color:var(--pin)}[data-look=press] .turn p{margin:.45em 0 0 1em}[data-look=press] .turn small{margin:.55em 0 0 1rem;border-left:1px solid var(--seal);padding-left:.6em}
+[data-look=press] .record b{font-family:var(--song)}
+@media(min-width:36rem){[data-look=press] .roster{display:grid;grid-template-columns:1fr 1fr}[data-look=press] .role+.role{border-top:0;border-left:1px solid var(--rule);padding-left:1em}[data-look=press] .role{padding-inline-end:.8em}}
+@media(min-width:820px){.spread{display:grid;grid-template-columns:1.2fr 1fr;gap:1.65rem;align-items:start}.print{margin-inline:0}.choose{padding-top:.45rem}.takes{margin-top:.7rem}.type .pair{padding-block:1.4rem}.person{margin-bottom:.95rem}.dialogue,.reading .note,.pen{max-width:34rem;margin-inline:auto}}
+@media(max-width:365px){.brand svg{display:none}.brand b{font-size:.93rem;letter-spacing:0}.menu{gap:0}.menu select{padding-inline:1px}.role,.record{grid-template-columns:minmax(0,1fr);gap:.38em}.role .go,.record .go{justify-self:end}[data-look=night] .role+.role{grid-template-columns:minmax(0,1fr)}[data-look=night] .role+.role .go{grid-row:auto;justify-self:start}.turn{display:block}.turn h2{margin-bottom:.46em}.pair{column-gap:8px}}
+@media(max-height:420px){.intro{padding-block:.55rem!important}.intro blockquote{font-size:1.75rem!important}.print{margin:auto;max-width:460px}.role{padding-block:.55rem}.brand,.menu{min-height:48px}}
+@media(min-width:620px) and (max-height:420px){.spread{margin-inline:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1em;align-items:start}.spread>section{padding-inline:0}.choose{padding-top:0}.pair{gap:.35rem}.effect b{display:block}.takes button{letter-spacing:normal}}
+@media(prefers-reduced-motion:no-preference){.ring{transition:opacity .22s ease}.marking .ring{animation:trace .28s ease-out}@keyframes trace{from{stroke-dashoffset:27}to{stroke-dashoffset:0}}}
+@media(forced-colors:active){button,textarea{border:1px solid ButtonText}[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-4px}.signed{border-color:CanvasText}}
+</style>
+</head>
+<body data-look="day">
+<div id="book">
+ <header id="bar">
+  <div class="brand"><svg viewBox="0 0 38 28" aria-hidden="true"><path d="M1 2h36L24 12M37 26H1l13-10M1 2l18 14L37 2"/></svg><b>一封信</b><span>试排</span></div>
+  <div class="menu">
+   <label><select aria-label="外观" id="look"><option value="day">晴昼</option><option value="night">蓝夜</option><option value="press">画报</option></select></label>
+   <label><select aria-label="正文字号" id="size"><option value="18">常字</option><option value="20">大字</option><option value="24">特大</option></select></label>
+  </div>
+ </header>
+ <main id="page" tabindex="-1"><div id="leaf"></div></main>
+</div>
+<noscript>请用允许本地脚本的浏览器打开这张离线样张。</noscript>
+<template id="banks">
+<div class="print" aria-hidden="true">
+<svg viewBox="0 0 800 414" xmlns="http://www.w3.org/2000/svg" focusable="false">
+ <defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="var(--sky)"/><stop offset=".52" stop-color="var(--mist)"/><stop offset="1" stop-color="var(--sun)"/></linearGradient>
+  <linearGradient id="water" x2=".05" y2="1"><stop stop-color="var(--foam)"/><stop offset=".35" stop-color="var(--pool)"/><stop offset="1" stop-color="var(--deep)"/></linearGradient>
+  <linearGradient id="paper" x2=".22" y2="1"><stop stop-color="#fff0c3"/><stop offset="1" stop-color="#c7966b"/></linearGradient>
+  <radialGradient id="light"><stop stop-color="#fff9c6" stop-opacity=".98"/><stop offset=".29" stop-color="#ffe29c" stop-opacity=".59"/><stop offset="1" stop-color="#ffc96b" stop-opacity="0"/></radialGradient>
+  <pattern id="wood" width="120" height="17" patternUnits="userSpaceOnUse" patternTransform="rotate(-7)"><path d="M5 6l87-3-30 3m0 6h48M0 15l46-3" stroke="#efc384" stroke-width="1.2" opacity=".28"/></pattern>
+  <g id="pine" fill="var(--fir)"><path d="M-1 0L0-77 3 0M0-96l-7 35 4-1-10 16 7-1-12 19 7-1-15 18 26-7 25 5-13-15 7 3-13-21 7 2-9-18 4 1Z"/></g>
+  <g id="rush" fill="none" stroke="var(--deck)" stroke-linecap="round"><path stroke-width="3" d="M0 0Q11-53 2-119M3-13Q8-52 32-84M-2-4Q-12-49-29-69"/><path stroke-width="7" d="M3-113l-4-24m28 60 10-17"/></g>
+ </defs>
+ <path fill="url(#sky)" d="M0 0H800V215H0z"/>
+ <circle cx="311" cy="113" r="65" fill="var(--disk)"/>
+ <g fill="var(--sun)" opacity=".64"><path d="M0 54l160 17 213 7-159 4L0 68M800 27L574 50l77-3-151 15 300-15M0 118l380 7-136 6-244-6"/></g>
+ <g fill="none" stroke="var(--fir)" stroke-width="2"><path d="M177 52q11-3 16 5 8-11 22-12M137 82q11-2 15 4 4-9 14-10M205 76q7-1 12 4 5-8 13-8"/></g>
+ <path fill="var(--pool)" opacity=".41" d="M0 123l57-22 40-2 8-9 95 51 28-12 39 4 41 12 47-11 75-46 54 23 16-4 64 35 39-14 87-58 62-23 48-3v159H0z"/>
+ <path fill="var(--deep)" opacity=".42" d="M0 109l75 14 23 16 59 8 38 16 62 10 39-10 24 4 58-6 78-25 54 12 42 17 110-19 107-50 31 5v99H0z"/>
+ <path fill="var(--mist)" opacity=".61" d="M0 171l326 4 251-17-139 16 181-3 181-36v68H0z"/>
+ <g opacity=".86"><use href="#pine" transform="translate(4 174) scale(1.24)"/><use href="#pine" transform="translate(30 178) scale(.98)"/><use href="#pine" transform="translate(68 179) scale(.64)"/><use href="#pine" transform="translate(88 174) scale(.45)"/><use href="#pine" transform="translate(113 179) scale(.52)"/><use href="#pine" transform="translate(739 181) scale(1.24)"/><use href="#pine" transform="translate(697 178) scale(.83)"/><use href="#pine" transform="translate(775 176) scale(1.98)"/></g>
+ <path d="M0 167l79 3 111 13 24 8 77 4H0M800 150l-56 16-160 20 216 13" fill="var(--fir)"/>
+ <path d="M0 194H800V414H0z" fill="url(#water)"/>
+ <path fill="var(--disk)" opacity=".44" d="M247 195h118l-38 7 37 2-92 2 41 8-12-4-72-1 40-8zM266 218h77l-26 4 55 1-61 5-53-5M213 240l135-5-83 8 106 3-103 4M246 259l110-1-46 7-14-3-78 6M218 282l149-6-73 7 83 2-113 7M172 321l123-19 53 1-67 11-65 2"/>
+ <g fill="none" stroke="var(--foam)" stroke-width="2" opacity=".79"><path d="M15 211h165m-98 10h137m-62 12h79m184-17h75m-7 25h158m-267-8h76m180 14h153M75 261l121-5m141 40 112-7m-74-25 100-6m-117 62 71-9m-10 0 145-10m-194 38 138-13m66-49 78 2m-283 88 208-25m-122 42 241-35m-91 39 195-35"/></g>
+ <path d="M621 194l-10 17 11 15-26 9 33 19 67 9 104-2v-67" opacity=".34" fill="var(--deep)"/>
+ <g fill="var(--deck)"><path d="M800 166l-126 10-91 6-68-1-28 8 13 10 72-3 77 5 151-5zM496 171l241-5v8l-241 6z"/>
+  <path d="M508 169l7-1-2 33h-4M577 171l7-3-1 34h-5M662 159l7-1-2 42h-5M624 42l8-1 2 130h-7zM570 45l5-5 82-5-4 6zM630 68l-3 5-30-29 6-1z"/></g>
+ <path d="M591 38v34" stroke="var(--fir)" stroke-width="2"/>
+ <circle cx="591" cy="77" r="73" fill="url(#light)"/>
+ <path fill="#fff2ad" stroke="#b74122" stroke-width="2" d="M582 66q-8 12 0 24h18q9-10 0-24z"/>
+ <path fill="var(--deck)" d="M579 65l12-5 13 5v2h-25M582 90h18v4h-18"/>
+ <path fill="none" stroke="#e78135" stroke-width="1.8" d="M588 67q-5 9 0 22m6 1q4-8 0-23m-3 27v11"/>
+ <g id="figure">
+  <path fill="var(--deck)" d="M540 113q-5-7-2-14 8-10 17-1l3 13 7 14-5-2 5 26-24 3 3-20-12-2 8-15Zm1 29-7 30 11-1 6-23 6 23h9l-8-31"/>
+  <path d="M541 111q-10 5-10 20l-19 21q26 7 47-3l-2-27 4 5 6-5-13-11" fill="#b94832"/>
+  <path d="M545 111q-8 1-16 14l-8 19m34-30 8 8-6 3-8-7" fill="none" stroke="#ffce89" stroke-width="3"/>
+  <path d="M538 109q-23 2-42-11 14 17 42 16" fill="#d4694f"/>
+  <path d="M537 102l-3 4h4l4 3 2-9" fill="#ffdeb3"/>
+ </g>
+ <path fill="#ffdd90" opacity=".77" d="M571 210h43l-14 4h-24m-14 7 52-3-21 6m-12 4 24-1-36 6m14 8 29 4-70 3m19 8 34 2-25 5m2 9 44-4-59 11m-14 14 59-7-34 9"/>
+ <g transform="rotate(-7 110 339)">
+  <path fill="var(--deck)" d="M-68 281l325 9 212 139-540 54Z"/>
+  <path fill="url(#wood)" d="M-68 281l325 9 212 139-540 54Z"/>
+  <path d="M-31 284l291 8m-259 24 295 2M-8 350l353-2M-1 383l393-3" stroke="#d6a367" stroke-width="3" fill="none" opacity=".5"/>
+  <path d="M12 383l54-84 93-7 151 86z" opacity=".32"/>
+ </g>
+ <g id="envelope" transform="translate(112 316) rotate(-10) skewX(16)">
+  <path fill="#57271c" d="M1 4h173v77H1z"/><path fill="url(#paper)" d="M0 0h172v76H0z"/>
+  <path d="M0 76l88-55 84 55" stroke="#ab6c4d" stroke-width="1.4" fill="none"/>
+  <path fill="#edcc91" d="M0 0l87 51 85-51" stroke="#af7950" stroke-width="2"/>
+  <path d="M0 0l88 47L172 0" fill="#fff4cb"/>
+  <path d="M80 0h16v77H80z" fill="#aa271e"/>
+  <path d="M83 1v74m10 0V1" stroke="#ed975e" stroke-width="1.4"/>
+  <circle cx="88" cy="43" r="16" fill="#8d1c12"/><circle cx="87" cy="40" r="13" stroke="#ff9055" stroke-width="2" fill="#b92c19"/>
+  <path d="M79 40l7-7 8 6-7 8z" fill="none" stroke="#f8b95c" stroke-width="2"/>
+ </g>
+ <use href="#rush" transform="translate(32 405) scale(1.5)"/><use href="#rush" transform="translate(51 416) scale(.95)"/>
+ <use href="#rush" transform="translate(791 434) scale(1.8)"/><use href="#rush" transform="translate(732 425) rotate(-21)"/><use href="#rush" transform="translate(698 435) scale(.74)"/>
+ <ellipse class="ring far" cx="559" cy="113" rx="71" ry="78"/>
+ <ellipse class="ring near" cx="214" cy="337" rx="119" ry="54" transform="rotate(-10 214 337)"/>
+</svg>
+</div>
+</template>
+<script>
+'use strict';
+// Only the fixed cast and words below are typeset as markup. Drafts stay in textarea.value.
+const $=s=>document.querySelector(s), leaf=$('#leaf'), page=$('#page');
+const cast={
+ A:{name:'阿芜',part:'旅客',where:'北渡',act:'初遇',line:'主线'},
+ B:{name:'阿芜',part:'渡工',where:'南市',act:'复渡',line:'另线'}
+};
+const starts=['只见信封。','灯还亮着吗？'],question='下一班船呢？',reply='天亮再走。';
+const name=p=>`${p.name} · ${p.where}${p.part}`, scene=p=>`${p.line} · ${p.where} · ${p.act}`;
+const archive=[
+ {key:'oldA',kind:'旧录',id:'A',p:{...cast.A},first:starts[0],signed:null,staff:null,at:null},
+ {key:'oldB',kind:'旧录',id:'B',p:{...cast.B},first:starts[0],signed:'阿芜 · 南市渡工',staff:'掌灯',at:'当次：白沙站'}
+];
+const rows=new Map(archive.map(r=>[r.key,Object.freeze(r)])),drafts=new Map();
+let n=0, later=false, wide=false, origin=null, route={view:'home'}, trail=[];
+const caption=r=>r.kind+' · '+(r.p?scene(r.p):'普通问话');
+const goHome='<button id="home">人物目录</button>';
+const listButton=()=>`<button id="list">场次表 · ${rows.size}</button>`;
+const current=id=>later&&id==='A'?'<small class="now">后来档案：青禾 · 东港旅客</small>':'';
+const resume=()=>origin?`<button id="resume">回原稿续写 · ${caption(rows.get(origin))}</button>`:'';
+function bar(label,extra=''){
+ return `<nav class="line barline"><button id="back">‹ ${label}</button>${extra}</nav>`;
+}
+function directory(){
+ return `<section class="intro"><div class="kicker">两个人 · 一句开场</div>
+ <blockquote>只见信封。</blockquote><h1>这一次，想听谁往下说？</h1></section>
+ <section class="roster" aria-label="人物目录 · 改名前">${Object.entries(cast).map(([id,p])=>`
+ <button class="role" id="pick-${id}"><span><span class="who"><strong>${p.name}</strong><em>${p.where}${p.part}</em></span>
+ <small>${scene(p)}</small></span><span class="go">${id==='A'?'看两岸与开场':'看开场'} 〉</span></button>`).join('')}</section>
+ <nav class="foot"><button id="plain">普通问话</button>${listButton()}${resume()}</nav>
+ <aside>回到改名前，先看人，不会自动开场。<br>离线试排，不发送。重载清空本页新稿。</aside>`;
+}
+function setting(id){
+ if(id==='B')return `<section class="noart"><span class="kicker">另线 · 本场无图</span><strong>南市　复渡</strong><p>渡工的两句开场，任选一句。</p></section>`;
+ return `<section id="setting" data-focus="${route.cue||''}">
+ <div class="modes"><button id="jump">去选句</button><button id="wide" aria-pressed="${wide}">看宽景</button><button id="type" aria-pressed="${!wide}">纯字</button></div>
+ <figure class="${wide?'visual':'type'}">${wide?$('#banks').innerHTML:''}
+ <div class="pair" aria-label="标出一处布景">
+ <button id="far" aria-pressed="${route.cue==='far'}"><b>远岸</b><span>灯下有人。</span></button>
+ <button id="near" aria-pressed="${route.cue==='near'}"><b>近岸</b><span>红封未拆。</span></button></div>
+ <figcaption>点岸名标出舞台布景。人影未具名，不代表人物所见。</figcaption></figure></section>`;
+}
+function detail(){
+ const id=route.id,p=cast[id],sel=route.choice;
+ return bar('取消，回目录',`<button id="switch">改看${id==='A'?'南市渡工':'北渡旅客'}</button>`)+`
+ <header class="person"><h1><strong>${p.name}</strong>${p.where}${p.part}</h1><div class="kicker">${scene(p)}</div></header>
+ <div class="spread">${setting(id)}
+ <section class="choose"><h2 id="openings" tabindex="-1">${name(p)} · 选卡内开场</h2>
+ <div class="takes">${starts.map((s,i)=>`<button id="line${i}" aria-pressed="${sel===i}" aria-label="${name(p)}，${sel===i?'已选':'选'}开场，${s}"><span>${sel===i?'已选':'选句'}</span>${s}</button>`).join('')}</div>
+ <div class="effect" aria-live="polite"><b>${scene(p)} · 扮演</b><p>${name(p)}${sel===null?' · 尚未选句':'：「'+starts[sel]+'」'}</p><p>助手：掌灯 · 拟用青屿站</p><p class="fine">仅在本页，未交付。</p></div>
+ <button class="primary" id="perform" ${sel===null?'disabled':''}>本页试排 · ${p.where}${p.part}</button>
+ <nav class="foot"><button id="cancel">取消预览</button>${id==='A'?'<button id="stage">回布景</button>':''}<button id="plain">改看普通问话</button>${resume()}</nav></section></div>`;
+}
+function ordinary(){
+ return bar('取消，回目录')+`<section class="plain"><h1>普通问话</h1><p>直接问，不带人物、卡片或开场。</p>
+ <div class="effect"><b>我问</b><p>${question}</p><p>助手：掌灯</p><p class="fine">仅在本页，未交付。</p></div>
+ <button class="primary" id="perform">本页试排 · 普通问话</button></section><nav class="foot">${resume()}</nav>`;
+}
+function list(){
+ const order=Array.from(rows.values()).reverse();
+ return bar(trail.at(-1)?.view==='room'?'回刚才那场':'回目录')+`<section class="catalog"><h1>一封信 · 场次表</h1>
+ <div class="line"><span class="fine">${n} 次本页试排 · 2 场旧录</span><button id="later" aria-pressed="${later}">${later?'收起后来档案':'看后来改名'}</button></div>
+ ${later?'<aside>北渡旅客后来改叫青禾，去了东港。旧录仍用当时名签；南市渡工仍叫阿芜。</aside>':''}
+ <div class="records">${order.map(r=>`<button id="read-${r.key}" class="record"><span>
+ <small>${r.kind} · ${r.p?scene(r.p):'普通问话'}</small>
+ <b>${r.p?'开场：'+name(r.p):'助手：掌灯'}</b><span>${r.first||question}</span>
+ <small>${!r.p?'仅在本页，未交付。':r.at?'答署 '+r.signed+' · '+r.at:'旧答：署名、执行与站未记'}</small>
+ ${current(r.id)}</span><span class="go">${r.key===origin?'原稿 · ':''}读这场 〉</span></button>`).join('')}</div>
+ <nav class="foot">${resume()}${goHome}</nav></section>`;
+}
+function reader(){
+ const r=rows.get(route.key),isOld=r.kind==='旧录',typed=drafts.has(r.key);
+ const mark=r.signed&&route.show;
+ const head=trail.length?bar('回场次表',resume()):`<nav class="line barline">${goHome}${listButton()}</nav>`;
+ return head+`<article class="reading"><header><div class="kicker">${r.kind} · ${r.p?'扮演':'普通问话'}</div>
+ <h1>${r.p?scene(r.p):'普通问话'}</h1></header>
+ <div class="dialogue">
+ ${r.p?`<section class="turn opening"><h2>卡内开场<br><span class="${mark?'signed':''}">${name(r.p)}</span></h2><p>${r.first}</p></section>`:''}
+ <section class="turn ask"><h2>我问</h2><p>${question}</p></section>
+ <section class="turn answer"><h2>${r.p?(r.signed?`首答署名<br><span class="${mark?'signed':''}">${r.signed}</span>`:'<span class="unknown">旧答 · 署名未记</span>'):'助手：掌灯'}</h2>
+ <p>${reply}</p><small>${!r.p?'仅在本页，未交付。':r.staff?`助手：${r.staff} · ${r.at}`:'执行者未记 · 站未记'}</small></section></div>
+ ${r.p?`<section class="note"><button id="verify" aria-expanded="${!!route.show}">${route.show?'收起核对':'核对署名'}</button>
+ ${route.show?`<p id="proof">${r.signed?'两处都记作 '+r.signed+'。':'只记了开场名签。不能据此判断谁答了这句。'}</p>`:''}
+ ${current(r.id)}</section>`:'<p class="info">这次没有扮演人物。</p>'}
+ ${typed?`<section class="pen"><label for="draft">续写 · ${caption(r)}</label>
+ <textarea rows="2" spellcheck="false" autocomplete="off" id="draft" aria-describedby="info"></textarea>
+ <small id="info">本页草稿，未发送。请勿填私人资料。</small></section>`:''}
+ <nav class="foot">${isOld?'<button id="other">对照'+(r.id==='A'?'南市':'北渡')+'旧录</button>':''}
+ ${trail.length?'<button id="to-list">回场次表</button>':'<button id="to-index">找回其他场次</button>'}</nav></article>`;
+}
+function save(){
+ const e=$('#draft');if(!e)return;
+ drafts.set(route.key,{value:e.value,start:e.selectionStart,end:e.selectionEnd,dir:e.selectionDirection,y:e.scrollTop});
+}
+function render(focus='',top=0){
+ leaf.innerHTML=({home:directory,detail,plain:ordinary,list,room:reader})[route.view]();
+ const e=$('#draft');if(e){const d=drafts.get(route.key);e.value=d.value;e.setSelectionRange(d.start,d.end,d.dir);e.scrollTop=d.y}
+ page.scrollTop=top;
+ const target=focus?document.getElementById(focus):page;
+ target.focus({preventScroll:true});
+ if(focus)target.scrollIntoView({block:focus==='draft'?'center':'nearest'});
+}
+function go(next,from){trail.push({...route,top:page.scrollTop,focus:from});route=next;render()}
+function back(){
+ if(!trail.length)return;
+ route=trail.pop();render(route.focus,route.top);
+}
+function openDraft(key,edit){origin=key;trail=[];route={view:'room',key};render(edit?'draft':'')}
+function make(){
+ const p=route.view==='detail'?cast[route.id]:null;
+ if(!(p&&[0,1].includes(route.choice))&&route.view!=='plain')return;
+ const key='try'+(++n);
+ const record={key,kind:'试排 '+n,staff:'掌灯'};
+ if(p)Object.assign(record,{id:route.id,p:{...p},first:starts[route.choice],signed:name(p),at:'拟用青屿站 · 未交付'});
+ rows.set(key,Object.freeze(record));
+ drafts.set(key,{value:'我在渡口等灯亮。',start:2,end:4,dir:'forward',y:0});
+ openDraft(key,false);
+}
+function see(id){return {view:'detail',id,choice:null,cue:null}}
+function act(id){
+ save();
+ if(id==='home'){trail=[];route={view:'home'};render()}
+ else if(id==='back'||id==='cancel'||id==='to-list')back();
+ else if(id==='list'||id==='to-index')go({view:'list'},id);
+ else if(id==='later'){later=!later;render(id,page.scrollTop)}
+ else if(id==='resume')openDraft(origin,true);
+ else if(id.startsWith('read-'))go({view:'room',key:id.slice(5)},id);
+ else if(id==='other'){route={view:'room',key:route.key==='oldA'?'oldB':'oldA'};render()}
+ else if(id==='verify'){route.show=!route.show;render(id,page.scrollTop)}
+ else if(id.startsWith('pick-'))go(see(id.slice(-1)),id);
+ else if(id==='switch'){route=see(route.id==='A'?'B':'A');render()}
+ else if(id==='plain'){
+  if(route.view==='detail'){route={view:'plain'};render()}else go({view:'plain'},id);
+ }
+ else if(id==='jump'||id==='stage'){
+  const to=$(id==='jump'?'#openings':'#jump');to.focus({preventScroll:true});to.scrollIntoView({block:'start'});
+ }
+ else if(id==='wide'||id==='type'){wide=id==='wide';render(id,page.scrollTop)}
+ else if(id==='far'||id==='near'){
+  route.cue=route.cue===id?null:id;const y=page.scrollTop;render(id,y);
+  if(wide&&route.cue)$('#setting').classList.add('marking');
+ }
+ else if(id==='line0'||id==='line1'){route.choice=Number(id.slice(-1));render(id,page.scrollTop)}
+ else if(id==='perform')make();
+}
+leaf.addEventListener('click',ev=>{const b=ev.target.closest('button');if(b&&leaf.contains(b)&&!b.disabled)act(b.id)});
+document.addEventListener('keydown',ev=>{
+ if(ev.key==='Escape'&&trail.length&&ev.target.tagName!=='SELECT'&&!ev.isComposing){ev.preventDefault();save();back()}
+});
+$('#look').onchange=e=>document.body.dataset.look=e.target.value;
+$('#size').onchange=e=>document.documentElement.style.fontSize=e.target.value+'px';
+render();
+</script>
+</body>
+</html>
