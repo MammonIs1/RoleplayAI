@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>潮汐来信 · 北岸剧场</title>
+<style>
+*{box-sizing:border-box}
+:root{font-size:112.5%;font-family:system-ui,sans-serif;line-height:1.55;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+body{--paper:#fffdf6;--ink:#10363a;--dim:#405f60;--stroke:#698883;--mark:#a32914;--foam:#def2e9;--spot:#ffbf69;--sea:#116677;--lamp:#006eb7;margin:0;color:var(--ink);background:var(--paper)}
+body.night{--paper:#0b1628;--ink:#eaf8ff;--dim:#b1c8e6;--stroke:#7191b0;--mark:#ffd186;--foam:#18304c;--spot:#ffca70;--sea:#195779;--lamp:#6ce2fa;color-scheme:dark;background:radial-gradient(ellipse 67% 12rem at 93% 0,#173657,transparent),var(--paper)}
+body.press{--paper:#fff1cd;--ink:#301d27;--dim:#634534;--stroke:#8a6b58;--mark:#9a2017;--foam:#f1ddb1;--spot:#f26639;--sea:#473654;--lamp:#32518f;font-family:serif}
+[hidden]{display:none!important} div,article,section,main,header,footer,nav{min-width:0}
+#page{width:min(100%,46rem);margin:auto;padding:0 clamp(12px,4vw,32px) 3rem}
+button,textarea{background:var(--paper);font:inherit;line-height:1.35;color:var(--ink);border:1px solid var(--stroke);min-width:48px;min-height:48px;max-width:100%;padding:.38rem .72rem;border-radius:.24rem;cursor:pointer}
+button:hover{box-shadow:inset 0 0 0 1px currentColor}button:active{transform:translateY(1px)}
+button.primary{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:700}
+button[aria-pressed=true]{background:var(--foam);color:var(--mark);font-weight:bold;border-color:currentColor;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2rem}
+button.link{color:var(--mark);border:0;background:transparent;padding-inline:.28rem;text-decoration:underline;text-underline-offset:.19rem}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--mark);outline-offset:2px} [tabindex='-1']{outline:none;scroll-margin-block-start:.35rem}
+header,.actions,.row,nav{display:flex;gap:.35rem;flex-wrap:wrap;align-items:center}
+header{padding:.5rem 0;justify-content:space-between;border-bottom:1px solid var(--stroke)}header b{font-size:.86rem;letter-spacing:.07em}
+header button{font-size:.86rem;padding:.3rem .48rem;border:0;background:transparent}
+nav{gap:.12rem}h1,h2,h3,p,blockquote,figure{margin:0}h1{font-size:1.52rem;line-height:1.27;letter-spacing:.01em}h2{font-size:1.2rem;line-height:1.38}h3{font-size:1rem}
+p+p,p+.actions,.actions+p,.actions+.actions,h1+p,h2+p,figure+p{margin-top:.46rem}
+small,.note,figcaption,.tag{font-size:.86rem;color:var(--dim)}.tag{font-weight:700;letter-spacing:.06em}
+.tag+h1,.tag+h2{margin-top:.24rem}.mark,strong{color:var(--mark)}.mark{font-weight:bold;text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:2px}
+main{padding-top:1rem}main>*+*{margin-top:1rem}.answer{margin:.85rem 0;padding:0 0 0 .9rem;border-inline-start:.2rem solid var(--mark)}
+.letter{padding:.6rem .8rem;background:var(--foam);border-inline-start:.25rem double var(--ink)}.letter .tag{display:block}
+.spread,.ledger{display:grid;gap:.9rem}.spread>article,.ledger>article{border-top:1px solid var(--stroke);padding-top:.65rem}
+article>*+*{margin-top:.52rem}.actions{margin-block:.52rem}.actions button{flex:1 1 auto}.row{justify-content:space-between}
+.copy{border-top:.18rem solid var(--ink);padding:.7rem 0 .1rem}.impact{display:grid;gap:.28rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));margin:.55rem 0}
+.impact p{margin:0;padding:.25rem 0 .25rem .68rem;border-inline-start:3px solid var(--mark)}
+.poster{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr);align-items:stretch;background:var(--foam)}
+.poster svg{width:100%;height:100%;min-height:6rem;align-self:center;display:block}.art{position:relative;overflow:hidden;min-height:5.5rem}.art svg{position:absolute;inset:0}
+.bill{display:flex;flex-direction:column;justify-content:center;gap:.2rem;padding:.65rem}.bill b{font-size:1.14rem;letter-spacing:.035em}.bill .tag{font-size:.8rem}
+.night .poster{grid-template-columns:1fr}.night .art{min-height:4.35rem}.night .bill{align-items:flex-start;padding-inline-start:1rem;border-inline-start:2px solid var(--spot)}
+.night .spread>article,.night .copy{border-inline-start:2px solid var(--stroke);padding-inline-start:.7rem;border-top:0}.night .letter{border-inline-start-color:var(--mark)}
+.press h1,.press header,.press .bill,.press .speech{text-align:center}.press header{justify-content:center;gap:.4rem 2rem;border-bottom:4px double var(--ink)}
+.press button{border-radius:0}.press .poster{grid-template-columns:1fr;border-block:4px double var(--ink);background:none}.press .art{min-height:5rem;order:2}.press .bill{padding:.34rem}.press .bill b{font-size:1.48rem;letter-spacing:.08em}.press .letter{border:0;border-block:1px solid var(--ink);background:none;padding:.42rem 0}.press .copy{border-top:4px double var(--ink)}
+.track{height:1.16rem;position:relative;background:repeating-linear-gradient(90deg,var(--stroke) 0 1px,transparent 1px calc(100%/6));border-block:1px solid var(--stroke);border-right:1px solid var(--stroke);margin:.22rem 0}
+.track i{position:absolute;top:16%;height:68%;width:10%;background:var(--lamp);border:2px solid var(--lamp)}.track i.old{background:transparent;border-style:dashed}.track b{position:absolute;top:-12%;height:124%;border-left:3px double var(--ink)}
+.axis{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem;font-size:.8rem;color:var(--dim);margin:.1rem 0 .35rem}
+.speech{margin:.8rem 0;padding:.6rem 0;font-family:serif;font-size:1.13rem;border-block:1px dashed var(--stroke)}.speech span{display:block;font:inherit;font-weight:bold;color:var(--mark)}
+.solo{max-width:34rem;margin-inline:auto}.solo .art{min-height:8rem}.solo .speech{padding:1.4rem 0;font-size:1.45rem}
+#scope,#decision,#conflict{border-block:2px solid var(--ink);padding:.48rem 0}#decision .actions{margin-bottom:0}#decision>*+*{margin-top:.34rem}
+.register{display:grid;gap:.4rem;align-items:start}.register h1{font-size:1.12rem}.register .impact{margin:0;grid-template-columns:1fr;line-height:1.4}.register .row{gap:.15rem}.register .note{flex:1 1 10rem}
+#decision{line-height:1.4}#decision .ledger>article{padding-top:.3rem}#decision article>*+*{margin-top:.2rem}#decision .ledger{gap:.45rem}#decision h1{font-size:1.28rem}
+@media(min-width:38rem){.register{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:1rem}.register .row,.register h1{grid-column:1/-1}.register .row{justify-content:flex-start}.register .note{flex:0 1 auto}.register .letter{height:100%}}
+@media(max-height:26rem){#decision{padding:.25rem 0}#decision>*+*,#decision .ledger article>*+*{margin-top:.16rem}#decision h2{font-size:1rem}#decision .actions{margin-top:.25rem}}
+#draftWrap{border-top:1px solid var(--stroke);margin-top:1rem;padding-top:.75rem}textarea{width:100%;margin:.42rem 0;cursor:text;resize:vertical;min-height:4.1rem}
+footer{border-top:1px solid var(--stroke);margin-top:1.2rem;padding-top:.45rem}.visually{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(min-width:38rem){.spread,.ledger{grid-template-columns:repeat(2,minmax(0,1fr))}.spread>.play{grid-column:1/-1}.day .poster{grid-template-columns:.88fr 1.35fr}.night .art,.press .art{min-height:6rem}.press .play{display:grid;grid-template-columns:1fr 1.5fr;align-items:center;column-gap:1rem}.press .play .speech{grid-row:span 2;grid-column:2}}
+@media(max-width:23rem){.poster{grid-template-columns:1fr}.art{min-height:3.7rem}.night .spread>article,.night .copy{padding-inline-start:.4rem}.actions button{padding-inline:.48rem}.letter{padding-inline:.45rem}}
+@media(forced-colors:active){.art{display:none} .poster{grid-template-columns:1fr}button[aria-pressed=true]{border:3px solid Highlight}.track i{border:3px solid CanvasText}.track i.old{border-style:dashed}button.primary{border-width:3px}}
+@media(prefers-reduced-motion:reduce){button:active{transform:none}}
+</style>
+<body class="day">
+<div id="page">
+  <header><b>北岸　/　周五</b><nav aria-label="排版"><button id="day" aria-pressed="true">晴昼</button><button id="night" aria-pressed="false">蓝夜</button><button id="press" aria-pressed="false">画报</button></nav></header>
+  <main id="main" tabindex="-1"></main>
+  <section id="draftWrap"><label for="draft">下一问 · 只在本页，未发</label><textarea id="draft" rows="2" placeholder="接着写…"></textarea></section>
+  <footer class="note">离线排演 · 虚构问答。只改页内纸样，不发问、不发布、不控灯。刷新清空。<div id="restart"></div></footer>
+</div><div id="live" role="status" class="visually"></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const letters={B:'周五北岸，改为 20:40 开演。入场时间不变。',C:'周五南岸，20:40 开演。',D:'周五北岸，改为 20:'};
+const stamp={B:'乙',C:'丙',D:'丁 · 只收到开头'};
+const manual='开演时间请见现场通知';
+let code='B',view='home',mode='together',sheet='poster',overlay='',backTo='main';
+let poster='original',light=0,gap=12,pickP=false,pickL=false,stale=false;
+const eligible=()=>code==='B',canP=()=>eligible()&&poster==='original',canL=()=>eligible()&&!light;
+const liveLine=()=>poster==='manual'?manual:poster==='new'?'20:40 开演':'20:30 开演';
+const pm=()=>poster==='original'?'第二版':poster==='manual'?'第三版 · 手改':'第三版 · 按乙';
+const nextLine=()=>canP()?'20:40 开演':liveLine();
+const cue=(when,offset)=>`提前 ${offset} 分 · 蓝光 20:${when-offset}–20:${when-offset+3} · 白光 20:${when}`;
+const currentCue=()=>light?cue(40,light):cue(30,12);
+const timing=offset=>offset?`比原单：蓝光晚 ${22-offset} 分，白光晚 10 分。蓝光灭后 ${offset-3} 分开演。`:'按乙看，旧蓝光灭后还要等 19 分钟才开演。';
+const button=(id,label,kind='',pressed)=>`<button type="button" id="${id}" class="${kind}"${pressed===undefined?'':` aria-pressed="${pressed}"`}>${label}</button>`;
+const row=(...items)=>`<div class="actions">${items.join('')}</div>`;
+const heading=(tag,title)=>`<div><p class="tag">${tag}</p><h1>${title}</h1></div>`;
+const mail=()=>`<div id="mailText" class="letter"><span class="tag">场馆来信 ${stamp[code]}</span><span id="quote">${letters[code]}</span></div>`;
+const original=()=>'<div class="letter"><span class="tag">场馆原信 甲 · 周五北岸</span>20:00 入场，20:30 开演。</div>';
+const reason=()=>eligible()?'北岸开演改到 20:40。入场仍是 20:00。':code==='C'?'南岸的时间不能拿来改北岸。':'北岸的信没收全，不能补出分钟。';
+const readMail=()=>button('readMail','对照两封信','link');
+const story=()=>`<article class="play" id="play"><h2>《潮汐来信》· 戏中</h2><blockquote class="speech"><span>渡工</span><span id="line" style="font-weight:400;color:inherit">信上写着，20:30 开船。</span></blockquote><p>说的是上周的船信，不是演出通知。作者读了信，渡工并没有。台词照旧。</p></article>`;
+const oldProof=()=>`<section class="copy" id="oldProof"><h2>旧校对 · 北站纸鸢</h2><p>当时只看过北岸海报第二版的「20:30 开演」。</p><p id="oldAnswer">20:30，和给我的那行相同。</p><p>南站纸鸢没拿过。两位都没核过新稿或灯光单。</p></section>`;
+const art=`<div class="art" aria-hidden="true"><svg viewBox="0 0 300 150" preserveAspectRatio="xMidYMid slice"><rect width="300" height="150" fill="var(--sea)"/><circle cx="182" cy="61" r="39" fill="var(--spot)"/><path d="M0 78L47 57L72 78L118 66L148 89L228 67L270 40L300 50V150H0Z" fill="#092d41"/><path d="M0 96Q50 67 105 96T210 96T315 96V150H0Z" fill="#268590"/><path d="M-10 106Q60 90 120 109T310 94M12 124Q48 104 144 126T292 115" stroke="#caf3da" fill="none" stroke-width="2"/><path d="M95 55L125 69L97 69Z M94 55V86M80 86H130L122 93H89Z" fill="#fff2cc" stroke="#fff2cc" stroke-width="2"/></svg></div>`;
+function posterView(){
+  return `<article id="poster"><h2>北岸海报 · ${canP()?'试印':pm()}</h2>
+    <figure class="poster">${art}<figcaption class="bill"><span class="tag">周五　北岸剧场</span><b>潮汐来信</b><span>20:00 入场</span><span id="candidateP" class="${canP()?'mark':''}">${nextLine()}</span></figcaption></figure>
+    <p id="oldP">案头 ${pm()} · ${liveLine()}</p>
+    <p class="note">${canP()?'只试用乙换下甲的开演行，入场不动。':poster==='manual'?'这行已改写，不能再照原行替换。':poster==='new'?'已按乙改过。':'未取得适用的完整更正。'}</p>
+    ${canP()?row(button('pickP',pickP?'已选海报 · 取消选取':'选海报','',pickP)):''}
+    ${button('proof','看旧校对与这次摘句','link')}</article>`;
+}
+function strip(when,offset,old){
+  return `<div class="track" aria-hidden="true"><i class="${old?'old':''}" style="left:${100*(when-offset-15)/30}%"></i><b style="left:${100*(when-15)/30}%"></b></div>`;
+}
+function lightView(){
+  return `<article id="lighting"><h2>台前灯光 · ${canL()?'试排':'案头单'}</h2>
+    <figure><figcaption>蓝光亮 3 分钟，白光标开演。</figcaption>
+    <p id="oldL">案头 · ${currentCue()}</p>${strip(light?40:30,light||12,true)}
+    ${canL()?`<p id="candidateL" class="mark">试排 · ${cue(40,gap)}</p>${strip(40,gap,false)}`:''}
+    <div class="axis" aria-hidden="true"><span>20:15</span><span>20:30</span><span>20:45</span></div></figure>
+    ${canL()?`<p class="note">按乙的开演倒推。原约提前 12 分；另试的间隔只用于这张单。</p>${row(...[8,12,15].map(n=>button('gap'+n,'提前 '+n+' 分','',gap===n)))}<p id="timing">${timing(gap)}</p>${row(button('pickL',pickL?'已选灯光 · 取消选取':'选灯光单','',pickL))}`:`<p>${light?'已按乙排过，只改了本场。':'无据推迟，保留原排。'}</p>`}</article>`;
+}
+const scope=()=>pickP&&pickL?'海报和灯光单':pickP?'只改海报':pickL?'只改灯光单':'尚未选择';
+const picked=()=>`<section id="scope"><p id="chosen">${canP()||canL()?scope():'没有可替换的项'}${pickL?' · 提前 '+gap+' 分':''}</p>${row(button('cancel','放弃试排，回输入'),pickP||pickL?button('review','核对所选','primary'):'')}</section>`;
+const relation=()=>`<div class="impact" id="relation"><p id="pResult">海报 · ${canP()?'20:30 → 20:40 开演':liveLine()}</p><p id="lResult">蓝光 · ${canL()?`20:18 → 20:${40-gap} 亮，20:${43-gap} 灭`:currentCue()}</p></div>`;
+const alt=()=>button('swap',mode==='together'?'换为逐件看':'换为并看','link');
+function work(){
+  const top=mode==='together'?'':heading('周五 · 北岸　/　只预览','逐件看成品');
+  const lightState=light?`已采用的灯光单照旧，提前 ${light} 分。不再有可替换的项。`:`灯光单没被改动。保留提前 ${gap} 分的试排；想改灯光，请重新选择。`;
+  const block=stale?`<div id="conflict">另一窗口把海报第二版手改为第三版，不能自动接回。旧预览作废，所选已清空。${lightState}</div>`:'';
+  const special=canP()?button('race','模拟另一窗口手改海报','link'):'';
+  const solo=`<div>${row(button('showP','海报','',sheet==='poster'),button('showL','灯光','',sheet==='light'),button('showS','台词','',sheet==='story'))}<div class="solo">${sheet==='poster'?posterView():sheet==='light'?lightView():story()}</div></div>`;
+  const register=`<div class="register"><h1>北岸 · 从信看用处　/　只预览</h1>${mail()}${eligible()?relation():`<p id="interpret">${reason()}</p>`}<div class="row"><span class="note">只列已知用处，台词另有来处。</span>${readMail()}</div></div>`;
+  return top+block+(mode==='together'?`${register}<div class="spread">${posterView()}${lightView()}${story()}</div>`:`${solo}<div>${mail()}<p id="interpret">${reason()}</p>${readMail()}</div>`)+picked()+row(alt(),special);
+}
+const differences=(p,l)=>!eligible()?reason():[p==='new'?'海报已合乙':p==='manual'?'海报手改，未列时刻':'海报仍早 10 分',l?'白光已合乙':'白光仍早 10 分'].join('；')+'。';
+function compare(done){
+  const p=!done&&pickP?'new':poster,l=!done&&pickL?gap:light;
+  const pLine=p==='new'?'20:40 开演':liveLine();
+  return `<section id="decision" tabindex="-1"><h1 id="choice">${done?'案头读回':'拟用 · '+scope()}</h1>
+    <p id="why">${eligible()?'乙 · 周五北岸 20:40 开演，入场不变。':reason()}</p><div class="ledger">
+    <article id="finalP"><h2>海报 · ${!done&&pickP?'拟改第三版':pm()}</h2>${!done&&pickP?'<p>第二版 20:30 开演</p>':''}<p>20:00 入场　<span id="savedP">${pLine}</span></p></article>
+    <article id="finalL"><h2>灯光 · ${!done&&pickL?'拟改':'案头'}</h2>${!done&&pickL?`<p>原 ${currentCue()}</p>`:''}<p id="savedL">${l?cue(40,l):currentCue()}</p></article></div>
+    <p id="diff">${done?'':'若采用：'}${differences(p,l)}${eligible()?timing(l):''}</p><p class="note">台词、旧答照旧。只改本页，不外发、不控灯。</p>
+    ${done?row(button('home','回到问答'),button('again',canP()||canL()?'接着校阅':'重看三处','primary')):row(button('back','返回试排'),button('accept','采用所选','primary'))}</section>
+    ${row(readMail(),button('proof','看旧校对与这次摘句','link'))}
+    ${done?story()+oldProof():row(button('cancel','放弃试排'),canP()?button('race','模拟另一窗口手改海报','link'):'')}`;
+}
+function render(target='main',initial=false){
+  const home=view==='home';
+  $('live').textContent='';
+  $('draftWrap').hidden=!home||!!overlay;
+  $('restart').innerHTML=home&&!overlay?button('redo','换信重演 · 将清空本页','link'):'';
+  let html;
+  if(overlay==='letters')html=heading('场馆 · 只读','两封信')+original()+mail()+`<p>${reason()}</p>`+row(button('return','返回原处'));
+  else if(overlay==='proof'){
+    const trial=canP()&&(view==='work'||(view==='review'&&pickP));
+    html=heading('只预看 · 未发送','若只给北站纸鸢')+`<section class="copy"><h2 id="proofVersion">北岸海报 · ${trial?'试印，非案头':pm()}</h2><p id="excerpt" class="mark">${trial?nextLine():liveLine()}</p><p>只有上面这一行。没有灯光、整封信、台词或下一问。</p></section>`+oldProof()+row(button('return','返回原处'));
+  }else if(overlay==='reset')html=heading('重演 · 不可撤销','换哪封信？')+'<p>选信会重置纸样、试排和下一问。选择取消则都不变。</p>'+row(button('return','取消'),...Object.keys(stamp).map(k=>button('case'+k,'清空后看'+stamp[k])));
+  else if(home)html=heading('潮汐来信　/　离线问答','哪几处要跟着改？')+`<div class="answer"><p>我　·　周五北岸，场馆又来信了。</p><p>答　·　${reason()}</p></div>${mail()}<div>${readMail()}<p class="note">案头有海报、灯光单和一段戏。试排不会直接改稿。</p>${row(button('together','从信并看'),button('single','逐件校阅'))}${button('liveCopy','读案头现稿','link')}</div>`;
+  else html=view==='work'?work():compare(view==='done');
+  $('main').innerHTML=html;
+  if(!initial){const el=$(target)||$('main');el.focus({preventScroll:true});el.scrollIntoView({block:target==='main'||target==='decision'?'start':'center'});}
+}
+function clear(){pickP=false;pickL=false;gap=12;stale=false;}
+function act(id){
+  if(['day','night','press'].includes(id)){
+    document.body.className=id;for(const btn of document.querySelectorAll('header button'))btn.setAttribute('aria-pressed',String(btn.id===id));return;
+  }
+  if(overlay){
+    if(id==='return'){overlay='';render(backTo);}
+    else if(overlay==='reset'&&['caseB','caseC','caseD'].includes(id)){
+      code=id.slice(-1);clear();poster='original';light=0;mode='together';sheet='poster';$('draft').value='';overlay='';render();
+    }return;
+  }
+  if(['readMail','proof','redo'].includes(id)){
+    backTo=id;overlay=id==='readMail'?'letters':id==='proof'?'proof':'reset';render();return;
+  }
+  if(view==='home'){
+    if(id==='liveCopy'){view='done';render('decision');}
+    else if(id==='single'||id==='together'){mode=id;sheet='poster';view='work';render();}return;
+  }
+  if(view==='done'){
+    if(id==='again'){view='work';sheet=canP()?'poster':canL()?'light':'poster';render();}
+    else if(id==='home'){view='home';render('draft');}return;
+  }
+  if(id==='race'&&canP()){
+    poster='manual';pickP=false;pickL=false;stale=true;view='work';sheet='poster';render();return;
+  }
+  if(id==='cancel'){clear();view='home';render('draft');return;}
+  if(view==='review'){
+    if(id==='back'){view='work';render('review');}
+    else if(id==='accept'&&(pickP||pickL)&&(!pickP||canP())&&(!pickL||canL())){
+      if(pickP)poster='new';if(pickL)light=gap;clear();view='done';render('decision');
+    }return;
+  }
+  if(id==='swap'){mode=mode==='together'?'single':'together';render();return;}
+  if(['showP','showL','showS'].includes(id)){sheet={showP:'poster',showL:'light',showS:'story'}[id];render(id);return;}
+  if(id==='review'&&(pickP||pickL)){view='review';render('decision');return;}
+  if(id==='pickP'&&canP()){pickP=!pickP;sheet='poster';}
+  else if(id==='pickL'&&canL()){pickL=!pickL;sheet='light';}
+  else if(['gap8','gap12','gap15'].includes(id)&&canL()){gap=Number(id.slice(3));sheet='light';}
+  else return;
+  stale=false;render(id);$('live').textContent=scope()+(canL()?'。试排 '+cue(40,gap):'');
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.isConnected)act(b.id);});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||e.repeat||e.isComposing)return;
+  if(overlay)act('return');else if(view==='review')act('back');else if(view==='work')act('cancel');else if(view==='done')act('home');
+});
+render('main',true);
+</script>
+</body></html>
