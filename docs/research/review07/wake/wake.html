@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-Hans-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob:; base-uri 'none'; form-action 'none'">
+<title>一线灯影 · 静音短景</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+body{--paper:#faf7ee;--ink:#192e32;--dim:#445b5e;--edge:#728889;--mark:#00605b;--wash:#e6eeea;--lit:#fff;--rail:2px solid var(--mark);margin:0;background:var(--paper);color:var(--ink);font:1rem/1.55 system-ui,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+body[data-look=night]{--paper:#101c31;--ink:#f3f1e9;--dim:#c3d4e4;--edge:#7390ab;--mark:#ffd585;--wash:#1d324d;--lit:#122238;--rail:1px solid var(--mark);color-scheme:dark}
+body[data-look=press]{--paper:#f5ebd6;--ink:#261e1d;--dim:#594335;--mark:#8b2823;--edge:#846f61;--wash:#efe1c6;--lit:#fff5e3;--rail:5px double var(--mark);font-family:serif}
+main{width:min(100%,58rem);margin:auto;padding:clamp(12px,3vw,28px) max(12px,env(safe-area-inset-right)) max(3rem,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+header,.bar,nav,.actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+header,.bar{justify-content:space-between;border-bottom:1px solid var(--edge);padding-bottom:.35rem}
+nav{margin:.3rem 0}button,input,textarea{color:inherit;background:transparent;border:1px solid var(--edge);border-radius:.3rem;font:inherit;line-height:1.4;min-width:48px;min-height:48px;max-width:100%;padding:.35rem .6rem;overflow-wrap:anywhere}
+button{cursor:pointer;touch-action:manipulation}button:hover,button[aria-pressed=true]{background:var(--wash);border-color:var(--ink)}button[aria-pressed=true]{text-decoration:underline;text-underline-offset:.28em;font-weight:bold}button:disabled{cursor:default;opacity:.64}button.go{background:var(--mark);color:var(--paper);border-color:var(--mark);font-weight:bold}
+input,textarea{width:100%;background:var(--lit)}textarea{resize:vertical;display:block}input[type=range]{cursor:pointer;padding:0;margin:0;accent-color:var(--mark);display:block;background:none;border:0}
+:focus-visible,[tabindex='-1']:focus-visible{outline:3px solid var(--mark);outline-offset:2px}h1,h2,h3,p,figure,ol,pre{margin:.4rem 0}h1,h2,h3{line-height:1.36;text-wrap:balance}h1{font:700 1.55rem/1.35 serif;margin:.85rem 0}h2{font-size:1.13rem}h3{font-size:1rem}small,.note,summary{font-size:.91rem;color:var(--dim)}strong,.accent{color:var(--mark)}button strong{color:inherit}bdi{white-space:pre-wrap}section,article{margin:.8rem 0}summary{cursor:pointer;min-height:48px;padding:.55rem 0}details{border-top:1px solid var(--edge);margin-top:1.2rem}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:var(--wash);padding:.6rem}
+#question{max-width:28em;margin-left:auto;padding-left:1.1rem;border-inline-end:var(--rail);padding-right:.7rem;font-size:1.13rem}
+#poster{margin:.8rem 0}.scene,canvas{display:block;width:100%;height:auto}.scene{position:relative;background:#172f45}.slate{border-top:var(--rail);padding-top:.4rem}#caption{background:var(--wash);border-inline-start:var(--rail);padding:.35rem .65rem;min-height:3.85em}#caption div{display:flex;gap:.7rem}#caption b{flex:none;color:var(--mark)}.clock{display:flex;gap:.1rem 1rem;justify-content:space-between;flex-wrap:wrap;color:var(--dim);font-size:.94rem}
+#pano{position:relative;margin:.35rem 0 0}.ink{position:absolute;inset:0;display:flex;flex-direction:column;gap:2px;justify-content:center;pointer-events:none;opacity:.55}.ink i{display:block;border-top:3px solid var(--edge)}.ink i.on{border-color:var(--mark);border-width:5px}.ink em{position:absolute;inset-block:0;border-left:2px dashed var(--mark)}#seek{position:relative}.transport{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(5rem,100%),1fr));gap:5px}.transport button{padding:.2rem}
+#rows{list-style:none;padding:0}#rows li{border-block-end:1px solid var(--edge)}#rows button{width:100%;border:none;border-radius:0;display:grid;grid-template-columns:min(2.3rem,22%) 1fr;text-align:start;gap:0 .24rem;padding:.4rem .24rem}#rows small{grid-column:2}#rows [aria-current]{background:var(--wash);box-shadow:inset 3px 0 var(--mark)}#rows [aria-current] b:after{content:'•'}#rows .out{padding:.35rem;color:var(--dim)}.pin{display:block;position:relative;height:5px;grid-column:1/-1;margin:.25em 0 0}.pin i{display:block;border-top:3px solid var(--mark)}.pin em{position:absolute;inset-block:-4px;border-left:2px solid var(--ink)}
+#cutbox,#verdict,.slip{background:var(--wash);padding:clamp(8px,2vw,18px);border-block-start:var(--rail)}.score{border-block:1px solid var(--edge);margin:.6rem 0;padding-block:.35rem}.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(11em,100%),1fr));gap:.5rem}.pair figure{margin:0}.pair figcaption{padding:.3rem 0}.pair canvas{margin-bottom:.3rem}.pair button{width:100%}.buttons{display:flex;flex-wrap:wrap;gap:6px;margin:.55rem 0}.buttons>*{flex:1 0 auto}#cueEdit{min-height:3.8em}#issue{font-weight:bold;color:var(--mark)}.caps{display:block;font-size:.9rem;color:var(--dim);letter-spacing:.12em}.sheet{border-top:var(--rail);margin-top:1rem;padding-top:.6rem}.mark{color:var(--mark);font-weight:700}#msg:empty{display:none}#msg{padding:.45rem .6rem;border-inline-start:var(--rail);background:var(--wash)}footer{margin-top:1rem}
+[data-look=night] main{max-width:53rem}[data-look=night] h1,[data-look=night] .caps,[data-look=night] #caption,[data-look=night] #lamp{text-align:center}[data-look=night] #caption{border:0;border-bottom:var(--rail)}[data-look=night] #caption div{justify-content:center}[data-look=night] #rows button{grid-template-columns:min(2.3rem,22%) 1fr}[data-look=night] .clock{justify-content:center}[data-look=night] #poster{border-bottom:var(--rail)}[data-look=night] #question{border:0;background:var(--wash);padding:.45rem .8rem;border-radius:1rem 1rem .15rem 1rem}
+[data-look=press] button,[data-look=press] input,[data-look=press] textarea{border-radius:0}[data-look=press] h1{font-size:1.9rem;letter-spacing:.04em;border-top:var(--rail);padding-top:.45rem}[data-look=press] #caption{border:0;border-top:var(--rail);background:transparent}[data-look=press] #caption div{justify-content:end}[data-look=press] .caps{background:var(--ink);color:var(--paper);padding:.2em .6em;width:fit-content}[data-look=press] #lamp{text-align:end;border-bottom:1px solid var(--edge)}[data-look=press] #rows b{border-right:1px solid var(--edge)}
+@media(min-width:47em){.bench{display:grid;gap:1rem;grid-template-columns:1.65fr 1fr;align-items:start}.bench.lines{grid-template-columns:1fr 1.65fr}[data-look=night] .bench{grid-template-columns:1.9fr 1fr}[data-look=night] .bench.lines{grid-template-columns:1fr 1.9fr}[data-look=press] .bench article:nth-child(2){margin-top:2rem}[data-look=press] #opening{display:grid;gap:1rem;grid-template-columns:1.45fr 1fr;align-items:center}}
+@media(forced-colors:active){button[aria-pressed=true]{border:3px double ButtonText}#rows [aria-current]{outline:3px double ButtonText;outline-offset:-4px}#rows [aria-current]:focus-visible{outline:3px solid Highlight;outline-offset:0}.ink{opacity:1}.ink i,.pin i{border-color:CanvasText}.ink em,.pin em{border-color:Highlight}.ink i.on{border-style:double}.scene{border:1px solid CanvasText}}
+</style>
+</head>
+<body data-look="day"><main id="app"></main>
+<script>
+'use strict';
+// Compare the extremities of the painted hull with the centre line of the lamp.
+const hullX=n=>76+n*3.85;
+const boat=n=>hullX(n)+92<741?'船向灯驶来':hullX(n)-91>741?'船已过灯下':'船正过灯下';
+// The drawing is an analytic sample of source time: no free-running effects or sound.
+function draw(canvas,f){
+ const c=canvas.getContext('2d',{alpha:false}), pi=Math.PI,t=f/25,h=f>=125;
+ c.setTransform(canvas.width/960,0,0,canvas.height/432,0,0);
+ function rect(x,y,w,b,col){c.fillStyle=col;c.fillRect(x,y,w,b)}
+ function dot(x,y,r,col){c.beginPath();c.arc(x,y,r,0,2*pi);c.fillStyle=col;c.fill()}
+ function path(d,col,width=0){let p=new Path2D(d);if(width){c.strokeStyle=col;c.lineWidth=width;c.stroke(p)}else{c.fillStyle=col;c.fill(p)}}
+ function grad(y,end,...stops){let g=c.createLinearGradient(0,y,0,end);stops.forEach((s,i)=>g.addColorStop(i/(stops.length-1),s));return g}
+ const ink='#102638',mist='#f4d7b5';
+ rect(0,0,960,250,grad(0,250,'#163054','#456381','#af9092','#f3b684'));
+ for(let j=1;j<48;j++)dot(j*137%951,j*j*29%122, .6+j%3*.3,'#fff1d899');
+ dot(186,94,30,'#ffe5b8');dot(196,85,26,'#556781');
+ c.save();c.translate(-t*3,0);path('M-40 128 Q77 116 148 129 T380 123 Q325 148 -40 132 M352 94 Q479 83 568 97 T965 90 Q773 124 352 94','#e6b69c44');c.restore();
+ path('M0 141 L93 174 L124 162 L189 185 L290 147 L358 169 L498 131 L629 166 L708 156 L764 180 L942 107 L960 115 V250 H0Z','#6a6576');
+ path('M0 157 Q128 164 201 203 T414 188 Q508 176 595 206 L800 174 L960 145 V252 H0Z','#3e5366');
+ for(let j=0;j<24;j++){let x=(j*51)%960,y=211+(j*37)%17;rect(x,y,12+j%5*6,30,'#233d52');if(j%3)rect(x+3,y+6,5,2,'#f6cb9f')}
+ rect(0,239,960,193,grad(239,432,'#c99780','#577080','#294b65','#122b45'));
+ for(let j=0;j<125;j++){let y=246+(j*37)%185,x=(j*71)%975+10*Math.sin(t*1.8+j);rect(x,y,8+(j*17)%56,1+j%3*.5,j%2?'#f7d9b12e':'#1c3c555e')}
+ // On the stone pier the unlit aperture is a closed, dark rectangle.
+ path('M678 239 L703 218 L757 220 L809 197 L960 178 V263 L847 252 L752 259Z',ink);
+ path('M714 228 L727 137 L755 137 L768 228Z','#d0ac8c');path('M741 137 H755 L768 228 H749Z','#795765');
+ rect(719,135,44,8,ink);rect(724,101,34,35,ink);path('M712 102 L741 81 L770 102Z',ink);rect(739,73,4,14,ink);rect(729,106,24,25,'#21374a');rect(731,170,6,12,ink);
+ if(h){let g=c.createRadialGradient(741,118,4,741,118,97);g.addColorStop(0,'#fff6b7');g.addColorStop(.23,'#ffbc5dc9');g.addColorStop(1,'#ffc26800');dot(741,118,97,g);rect(729,106,24,25,'#fff7cc');path('M702 118H675 M780 118H807 M741 69V48 M716 91L695 72 M766 91L787 72','#fff1b2',3);
+  for(let i=0;i<21;i++){let length=8+i*2+10*Math.sin(t*5+i);rect(741-length*.5+Math.cos(i+t*4)*13,263+i*7,length,1+i%4,i%2?'#ffb66499':'#ffe7a5cf')}
+ }
+ const dx=hullX(f),dy=312+Math.sin(t*2.6)*3;
+ c.save();c.translate(dx,dy);path('M-64 1 Q-123 4 -208 25 M-65 7 L-173 27 M-31 7 Q-60 15 -83 28','#d3d4bf99',2);
+ path('M-91 -17 Q-6 -3 92 -24 L61 4 Q-4 13 -67 4Z',ink);path('M-87 -14 Q0 -1 86 -21',mist,3);
+ path('M-54 -15 V-46 H21 V-15Z','#1b3245');path('M-64 -44 L-45 -57 H19 L34 -44Z',ink);rect(-44,-38,50,16,'#a77b6c');rect(-22,-38,4,16,ink);rect(34,-68,3,53,ink);path('M37 -67 L57 -62 L37 -57Z','#f1b891');
+ for(let j=0;j<7;j++)rect(-52+j*8+9*Math.sin(t*4+j),13+j*4,90-j*10,2,'#10263888');c.restore();
+ path('M0 365 Q56 389 188 405 L316 432 H0Z M960 370 L826 423 L710 432 H960Z','#0b2034');
+ for(let j=0;j<14;j++)path(`M${j*9} 421 q-6 -42 ${-45+j*6+2*Math.cos(t+j)} ${-60-j*4}`,ink,3);
+}
+const $=k=>document.getElementById(k), root=$('app');
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const quote=v=>`<bdi>${esc(v)}</bdi>`;
+const btn=(id,label,primary=false,attrs='')=>`<button type="button" id="${id}" ${primary?'class="go"':''} ${attrs}>${label}</button>`;
+const toggle=(id,label,on)=>btn(id,label,false,`aria-pressed="${on}"`);
+const sec=f=>(f/25).toFixed(2),stamp=f=>'00:00:0'+sec(f)+'0';
+const initial=()=>({start:0,offset:0,word:'等灯。',rev:1});
+let used=initial(),trial=null,f=125,hold=125,look='day',route='film',page='ask',access='ok';
+let next='能再看一遍船尾吗？',selection=[0,0,'none'],editSel=null,saved=null,msg='',raf=0;
+const edition=()=>trial||used,version=d=>d.offset?'乙':'甲';
+const rows=d=>[['序',0,50,'北岸'],['一',40,80,'等灯。'],['水',115,135,'潮在涨。'],['二',125+d.offset,160+d.offset,d.word],['尾',170,200,'船过了。']].map(([id,a,b,text])=>({id,a,b,text,i:Math.max(a,d.start)-d.start,j:b-d.start}));
+const keep=d=>rows(d).filter(r=>r.j>r.i);
+const live=(d,n)=>keep(d).filter(r=>r.a<=n&&n<r.b);
+const spoken=(d,n)=>live(d,n).map(r=>r.id+' · '+quote(r.text)).join(' ／ ')||'没有字幕';
+const lit=n=>n<125?'灯未亮':n===125?'灯刚亮':'灯亮着';
+const label=d=>`字幕${version(d)} · ${d.start?'去头 2 秒':'全长'} · ${sec(200-d.start)} 秒`;
+const anchor=(d,n)=>`原片 ${sec(n)} 秒（幅 ${n}） · 成片 ${sec(n-d.start)} 秒（幅 ${n-d.start}）`;
+const span=(a,b)=>`${sec(a)}–${sec(b)} 秒`;
+const canvas=(id,small=false)=>`<canvas id="${id}" width="${small?480:960}" height="${small?216:432}" aria-hidden="true"></canvas>`;
+function poster(){return `<section id="opening"><figure id="poster">${canvas('cover')}<figcaption>《一线灯影》 · 首亮那幅 · ${spoken(used,125)}</figcaption></figure>
+ <div><p id="answer">${used.offset?'字幕乙的「二」晚了 0.40 秒，灯亮时还没出现。':`时间对得上。灯在原片 5.00 秒亮，连字幕一起剪，成片 3.00 秒就亮。${used.word==='等灯。'?'第二处还写着「等灯。」':'第二处现在写着「'+quote(used.word)+'」。'}`}</p>
+ <p class="note">现用第 ${used.rev} 稿 · ${label(used)}</p><div class="actions">${btn('film','看灯亮那刻',true)}${btn('lines','从字幕查')}</div></div></section>`}
+function question(){return `<h1>一线灯影</h1><p id="question">剪掉开头两秒，灯亮时字幕还对吗？</p>
+ ${access==='ok'?poster():missing()}
+ <section class="sheet"><label for="next">接着问 · 只写在本页</label><textarea id="next" rows="3" autocomplete="off" spellcheck="false">${esc(next)}</textarea></section>`}
+function missing(){return access==='lost'?`<section><h2>片源已断，不能核画面</h2><p>试稿不保留。还有独立读权的是现用第 ${used.rev} 稿，${label(used)}。不能据此认定灯亮的时刻。</p>${listing(used,false)}</section>`:`<section><h2>素材已撤权</h2><p>不能看原片或现用字幕，试稿已清。${saved?'仅可读之前独立留下的字。':'没有独立留下字幕。'}</p></section>`}
+function listing(d,interactive=true){return `<h2 id="listTitle">${interactive?'逐行停看':'现用字幕'}</h2><p class="note">${interactive?'点行到起点。':''}成片秒数，含起不含止。</p><ol id="rows">${rows(d).map((r,index)=>{
+ if(r.i>=r.j)return `<li class="out">${r.id} · 剪去整行${interactive?'（原片 '+span(r.a,r.b)+'）':''}</li>`;
+ const inside=`<b>${r.id}</b>${quote(r.text)}<small>${span(r.i,r.j)}${r.a<d.start?' · 只余后段':''}<span id="flag${index}"></span></small>`;
+ const rail=`<span class="pin" aria-hidden="true"><i style="margin-left:${100*r.i/(200-d.start)}%;width:${100*(r.j-r.i)/(200-d.start)}%"></i><em></em></span>`;
+ return `<li>${interactive?btn('row'+index,inside+rail,false,`data-jump="${r.i+d.start}"`):`${r.id} · ${quote(r.text)} · ${span(r.i,r.j)}`}</li>`;
+ }).join('')}</ol>`}
+function reel(d){return `<h2 id="lamp" tabindex="-1"></h2>
+ <div class="transport">${btn('prev','前一幅')}${btn('play','播放')}${btn('after','后一幅')}${btn('light','到首亮',true)}</div>
+ <div id="pano"><div class="ink" aria-hidden="true">${keep(d).map(r=>`<i style="margin-left:${100*r.i/(200-d.start)}%;width:${100*(r.j-r.i)/(200-d.start)}%"></i>`).join('')}<em style="left:${100*(125-d.start)/(200-d.start)}%"></em></div><input type="range" aria-label="成片幅数，从零算" id="seek" min="0" max="${199-d.start}" step="1" value="${f-d.start}"></div>
+ <div class="scene">${canvas('view')}</div><div id="caption"></div><div class="clock" id="clock"></div>
+ <p class="note">拖动停看 · 虚线标首亮附近 · 每秒 25 幅，从 0 算。船位以灯芯中线为界。${matchMedia('(prefers-reduced-motion: reduce)').matches?'已选减动，逐幅看无需播放。':''}</p>`}
+function stills(d){return `<div class="pair">${[124,125].map(n=>`<figure>${canvas('proof'+n,true)}<figcaption><strong>${lit(n)}</strong> · 成片 ${sec(n-d.start)} 秒<br>${spoken(d,n)}</figcaption>${btn('spot'+n,n===125?'停在首亮':'停在前一幅',false,`data-jump="${n}"`)}</figure>`).join('')}</div>`}
+function editing(){return `<section id="cutbox"><h2 id="edtitle" tabindex="-1">${used.start?'续改':'试剪开头两秒'} · 只改「二」</h2>
+ <p>${hold<50?'原片幅 '+hold+' 已剪去，试剪时先停到新片首。':''}${used.start?'沿用已剪片段，不再剪两秒。':'从原片第 50 幅（从 0 算）起留，末尾不动。'}「一」仍是「等灯。」</p>
+ <label for="cueEdit">二 · 成片 ${span(75+trial.offset,110+trial.offset)}，一行短句</label>
+ <textarea rows="2" id="cueEdit" maxlength="40" spellcheck="false" autocomplete="off">${esc(trial.word)}</textarea>
+ <div class="buttons">${btn('suggest','改成「灯亮了。」')}${btn('old','还原现用字')}</div><p role="status" id="issue"></p>
+ <div class="buttons">${btn('inspect','停下对照',true)}${btn('discard','取消试稿')}</div>
+ <p class="note">只试，不动现用稿。二行的起止跟轨道走，不按同文替换。</p></section>`}
+function bench(){let d=edition(),pic=`<article>${reel(d)}</article>`,text=`<article>${listing(d)}</article>`;
+ return `<div class="bar"><b>${trial?'试稿':'现用第 '+used.rev+' 稿'} · ${label(d)}</b>${btn('back',trial?'取消试稿，回提问':'回提问')}</div>
+ <nav aria-label="查法">${toggle('film','随画面',route==='film')}${toggle('lines','逐行查',route==='lines')}${btn('work',trial?'去改二行':used.start?'续改二行':'试剪两秒',true)}</nav>
+ <div class="bench ${route}">${route==='film'?pic+text:text+pic}</div>${trial?editing():''}
+ <section class="slate"><h2>灯光接缝 · 相隔一幅</h2>${stills(d)}<p id="sync">${d.offset?'首亮时二行未到，晚 10 幅。':'二行从首亮这一幅起。'}这两幅固定在原片 4.96 与 5.00 秒，不随播放移动。</p></section>`}
+function compare(){return `<h1>停在首亮 · 先看试稿</h1>${stills(trial)}
+ <section id="verdict"><h2>对照原片第 125 幅（从 0 算）</h2><p>原片 5.00 秒，灯亮。${trial.offset?'乙的二行晚 10 幅。改字不会改正时间。':'二行也在这一幅出现。'}</p>
+ ${[used,trial].map((d,i)=>`<div class="score"><b>${i?'试稿':'现用第 '+used.rev+' 稿'} · ${label(d)}</b><p>首亮在成片 ${sec(125-d.start)} 秒 · ${spoken(d,125)}</p>二行 ${span(125+d.offset-d.start,160+d.offset-d.start)} · ${quote(d.word)}</div>`).join('')}
+ <p>${used.start?'只改二行的字。':'序行剪完，一行只余 1.20 秒。水、二、尾随画面提前两秒。'}不改原片、独立副本或下一问。</p>
+ <div class="buttons">${btn('revise','返回试改')}${btn('discard','取消试稿')}${btn('adopt','采用为本页现用稿',true)}</div></section>`}
+function parcel(){return `<section class="sheet" id="parcel"><h2 tabindex="-1" id="parcelTitle">${saved?'另留的字幕 · 独立副本':'只另留字幕'}</h2>
+ ${saved?`<p>${saved.name}。仅含字和成片时间，不随现用稿改变。</p>${btn('read','读回这份 WebVTT')}<div id="receipt" role="status"></div>`:
+ `<p>按现用第 ${used.rev} 稿 · ${label(used)} 另留一份 WebVTT。只在本页内存中留一份，含字和成片时间，不含画面。重载清空。</p>${btn('save','在本页另留现用字幕')}`}</section>`}
+function exercises(){return `<details id="tests"><summary>演练换轨、断源或重开</summary><p>换轨会用乙替换现用字幕。断源后只读现用字幕。撤权后只读已另留的副本。三者都丢弃试稿。</p><div class="actions">
+ ${access==='ok'&&!used.offset?btn('swap','换到字幕乙'):''}${access==='ok'?btn('break','断开片源'):''}${access!=='revoked'?btn('revoke','撤销素材读权'):''}</div>
+ <p>重开会回到原题甲，清除本页的定位、现用稿、试稿、待确认和独立副本，保留下一问。</p>${btn('restart','清空作品，重开原题')}</details>`}
+function paint(){
+ const d=edition(),active=live(d,f),desc=lit(f)+' · '+boat(f);
+ draw($('view'),f);$('lamp').textContent=desc;
+ $('clock').innerHTML=`<span>原片 ${sec(f)} 秒 · 幅 ${f}</span><span>成片 ${sec(f-d.start)} 秒 · 幅 ${f-d.start}</span>`;
+ $('caption').innerHTML=active.map(r=>`<div><b>${r.id}</b>${quote(r.text)}</div>`).join('')||'这一幅没有字幕';
+ $('seek').value=f-d.start;$('seek').setAttribute('aria-valuetext',anchor(d,f)+' · '+desc+' · '+(active.map(r=>r.id+' '+r.text).join('，')||'没有字幕'));
+ $('prev').disabled=f===d.start;$('after').disabled=f===199;
+ rows(d).forEach((r,i)=>{const b=$('row'+i);if(!b)return;
+  const on=r.a<=f&&f<r.b;if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');
+  $('flag'+i).textContent=on?' · 此刻':f<r.a?' · 未到':' · 已过';b.querySelector('em').style.left=100*(f-d.start)/(200-d.start)+'%';
+ });
+ document.querySelectorAll('.ink i').forEach((el,i)=>el.classList.toggle('on',active.some(a=>a.id===keep(d)[i].id)));
+}
+function pause(){cancelAnimationFrame(raf);raf=0;if($('play'))$('play').textContent=f===199?'重播':'播放'}
+function seek(to){pause();f=Math.max(edition().start,Math.min(199,to));paint();pause()}
+function play(){
+ if(raf){pause();return}if(f===199)seek(edition().start);
+ const start=performance.now(),first=f;$('play').textContent='暂停';
+ function step(time){const at=Math.min(199,first+Math.floor(Math.max(0,time-start)/40));if(at!==f){f=at;paint()}
+  if(f<199)raf=requestAnimationFrame(step);else pause();}
+ raf=requestAnimationFrame(step);
+}
+function show(target='top',restore=false){
+ pause();document.body.dataset.look=look;
+ root.innerHTML=`<header><span class="caps">静音短景 · 离线样张</span><nav aria-label="版式">${['晴昼','蓝夜','画报'].map((t,i)=>{const id=['day','night','press'][i];return toggle(id,t,id===look)}).join('')}</nav></header>
+ <div id="top" tabindex="-1"></div><p id="msg" role="status">${esc(msg)}</p>
+ ${page==='ask'?question():page==='bench'?bench():compare()}
+ ${saved||(!trial&&access!=='revoked')?parcel():''}${exercises()}<footer class="note">合成演练 · 无声，不联网、不投递、不写文件。重载清空，请勿输入私人内容。</footer>`;
+ if($('cover'))draw($('cover'),125);
+ if($('view')){paint();pause();if(trial)valid()}
+ if($('proof124'))for(const n of [124,125])draw($('proof'+n),n);
+ if($('next')){$('next').value=next;$('next').setSelectionRange(...selection)}
+ if($('cueEdit')){$('cueEdit').value=trial.word;if(editSel)$('cueEdit').setSelectionRange(...editSel)}
+ if(target){const el=$(target)||$('top');el.focus({preventScroll:true});if(!restore)el.scrollIntoView({block:target==='top'?'start':'nearest'})}
+}
+function valid(){const issue=!trial.word.trim()?'二行不能留空。':/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(trial.word)?'请用一行普通文字。':trial.word.length>40?'请缩短到 40 个字符内。':trial.start===used.start&&trial.word===used.word?'和现用稿相同。':'';
+ $('issue').textContent=issue;$('inspect').disabled=!!issue;return !issue}
+// Write a real UTF-8 byte stream. The reader below uses a native, independent VTT parser.
+function save(){const vtt='WEBVTT\n\n'+keep(used).map(r=>`${r.id}\n${stamp(r.i)} --> ${stamp(r.j)}\n${esc(r.text)}\n\n`).join('');
+ saved={blob:new Blob([vtt],{type:'text/vtt;charset=utf-8'}),name:`来自第 ${used.rev} 稿 · ${label(used)}`};
+}
+async function read(){const out=$('receipt'),copy=saved,video=document.createElement('video'),track=document.createElement('track'),url=URL.createObjectURL(copy.blob);
+ $('read').disabled=true;out.textContent='读回中…';let timer;
+ try{
+  await new Promise((ok,fail)=>{timer=setTimeout(fail,4500);track.onload=ok;track.onerror=fail;track.kind='subtitles';track.src=url;video.append(track);track.track.mode='hidden'});
+  const decoded=Array.from(track.track.cues,c=>[c.id,c.startTime,c.endTime,c.getCueAsHTML().textContent]);
+  if(!decoded.length)throw Error('empty');
+  const raw=await copy.blob.text();if(!out.isConnected||saved!==copy)return;
+  out.innerHTML=`<p>浏览器读到 ${decoded.length} 行 · 成片秒数，不含画面</p><ol>${decoded.map(([id,a,b,t])=>`<li>${esc(id)} · ${a.toFixed(2)}–${b.toFixed(2)} · ${quote(t)}</li>`).join('')}</ol><details><summary>看原始 WebVTT</summary><pre>${esc(raw)}</pre></details>`;
+ }catch{if(out.isConnected)out.textContent='浏览器没能读回这份字幕。不能据此确认内容。'}
+ finally{clearTimeout(timer);track.remove();URL.revokeObjectURL(url);if(out.isConnected)$('read').disabled=false}
+}
+function remember(el){const sel=[el.selectionStart,el.selectionEnd,el.selectionDirection];if(el.id==='next')selection=sel;if(el.id==='cueEdit')editSel=sel}
+root.addEventListener('focusout',e=>{if(e.target.tagName==='TEXTAREA')remember(e.target)});
+root.addEventListener('input',e=>{const el=e.target;if(el.id==='next')next=el.value;
+ if(el.id==='cueEdit'){pause();trial.word=el.value;remember(el);valid();paint();$('row3').querySelector('bdi').textContent=trial.word;
+  for(const n of [124,125])$('proof'+n).nextElementSibling.innerHTML=`<strong>${lit(n)}</strong> · 成片 ${sec(n-trial.start)} 秒<br>${spoken(trial,n)}`;}
+ if(el.id==='seek')seek(Number(el.value)+edition().start);
+});
+root.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;const id=b.id;
+ if(id==='play'){play();return}pause();msg='';
+ if(['day','night','press'].includes(id)){look=id;show(id,true);return}
+ if(id==='save'){save();show('parcelTitle');return}if(id==='read'){read();return}
+ if(['swap','revoke','break','restart'].includes(id)){
+  trial=null;editSel=null;page='ask';f=125;
+  if(id==='swap'){used={...used,offset:10,rev:used.rev+1};msg='已换到字幕乙，旧试稿不再可用。'}
+  if(id==='revoke')access='revoked';if(id==='break')access='lost';
+  if(id==='restart'){saved=null;access='ok';used=initial();msg='已重开原题。下一问保留。'}
+  show();return;
+ }
+ if(access!=='ok')return;
+ if(id==='film'||id==='lines'){if(page==='ask')f=125;route=id;page='bench';show();return}
+ if(id==='back'){trial=null;editSel=null;page='ask';show('next');return}
+ if(id==='work'){if(!trial){hold=f;trial={...used,start:50};f=Math.max(f,50);editSel=null}
+  show('edtitle');return}
+ if(id==='prev'||id==='after'||id==='light'){seek(id==='light'?125:f+(id==='prev'?-1:1));return}
+ if(b.hasAttribute('data-jump')){const dest=Number(b.dataset.jump);if(page==='compare'){page='bench';f=dest;show('lamp')}else{seek(dest);$('lamp').focus({preventScroll:true});$('lamp').scrollIntoView({block:'start'})}return}
+ if(!trial)return;
+ if(id==='suggest'||id==='old'){trial.word=id==='suggest'?'灯亮了。':used.word;editSel=null;show('cueEdit');return}
+ if(id==='inspect'&&valid()){page='compare';show();return}
+ if(id==='revise'){page='bench';show('edtitle');return}
+ if(id==='discard'){trial=null;editSel=null;page='bench';f=hold;msg='已取消，回到试改前的一幅。';show();return}
+ if(id==='adopt'&&page==='compare'&&trial.rev===used.rev){used={...trial,rev:used.rev+1};trial=null;editSel=null;page='bench';f=125;msg=`已采用第 ${used.rev} 稿。${saved?'之前另留的字不变。':'尚未另留字幕。'}`;show()}
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});window.addEventListener('pagehide',pause);
+show(null);
+</script>
+</body></html>
