@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>台口的校样 · 剧场联排</title>
+<style>
+*{box-sizing:border-box}html{font:18px/1.5 system-ui,sans-serif}body{--paper:#f6f6ea;--ink:#152e32;--quiet:#435e5b;--rule:#527568;--accent:#00604c;--reverse:#fff;--wash:#dbece1;--sun:#f1ad2e;--teal:#258973;--stage:#183b39;margin:0;background:var(--paper);color:var(--ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+body[data-skin=night]{--paper:#0a1629;--ink:#f2f3fb;--quiet:#b5c8dc;--rule:#6286ad;--accent:#ffcd80;--reverse:#182031;--wash:#132e4b;--sun:#ffcd80;--teal:#2c6299;--stage:#071124;color-scheme:dark}
+body[data-skin=press]{--paper:#fff1d4;--ink:#2e1c19;--quiet:#6b4539;--rule:#8c5f3c;--accent:#aa2716;--reverse:#fff5dd;--wash:#f9d8b0;--sun:#e34722;--teal:#c74b25;--stage:#341f1d}
+button,input,textarea{font:inherit;color:inherit;max-width:100%;min-height:48px;border-radius:0;border:1px solid var(--rule);background:none;padding:.38rem .64rem;overflow-wrap:anywhere;line-height:1.34;min-width:min(48px,100%)}button{font-weight:670;touch-action:manipulation;cursor:pointer}button:hover{outline:1px solid currentColor;outline-offset:-4px}button[aria-pressed=true]{font-weight:860;color:var(--accent);text-decoration:underline .14em;text-underline-offset:.26em}button.primary{background:var(--accent);color:var(--reverse);border-color:var(--accent)}button.text{color:var(--accent);border-color:transparent;padding-inline:.18rem;text-decoration:underline;text-underline-offset:.23em}button:active{box-shadow:inset 0 0 0 2px currentColor}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}textarea,input{background:var(--paper);width:100%;display:block;margin-top:.3rem;resize:vertical}input{max-width:10rem}
+h1,h2,h3,p,blockquote,figure{margin:0}h1,h2,h3{line-height:1.26;text-wrap:balance}h1{font-size:1.83rem;letter-spacing:-.03em}h2{font-size:1.19rem}h3{font-size:1.02rem}small,.quiet{font-size:.87rem;color:var(--quiet)}.tag{font-size:.83rem;color:var(--accent);font-weight:760;letter-spacing:.09em}strong{font-weight:770}code{font-size:.98em}.frame{width:min(100%,47rem);margin:auto;padding-inline:clamp(12px,4vw,32px)}.row,.line,.strip,.action{display:flex;align-items:center;flex-wrap:wrap;gap:.32rem}.line{justify-content:space-between}.strip{gap:.08rem;font-size:.88rem}.strip button{border:0;padding:.34rem .48rem}.action{margin-top:.4rem}.action>button{flex:1 1 auto}.action>button.primary{flex-grow:2}.stack>*+*{margin-top:.63rem}.mast{padding:.25rem 0;border-bottom:1px solid var(--rule)}.mark{display:inline-block;width:1.35em;height:.96em;transform:skewX(-16deg);background:linear-gradient(90deg,var(--accent) 0 30%, transparent 30% 46%,var(--accent) 46%)}.mast b{letter-spacing:.09em;font-size:.87rem}.mast .row{gap:.48rem}
+.front{display:grid;grid-template-columns:minmax(0,1fr) min(32%,9rem);align-items:center;gap:3%;padding-block:.82rem}.front svg{width:100%;height:auto;display:block}.front .tag{margin-bottom:.25rem}.front p{margin-top:.3rem}.front p span{white-space:nowrap}.directions{border-block:1px solid var(--ink);display:flex;flex-wrap:wrap}.directions button{border:none;flex:1 1 auto}.directions button[aria-pressed=true]{background:var(--wash)}
+.sheet{padding-block:.72rem}.stamp{border-top:2px solid var(--ink);padding:.5rem 0}.stamp .tag{letter-spacing:.02em}.bodyline{font-size:1.13rem;font-weight:640;line-height:1.66}.sentence{white-space:pre-wrap}.sentence u{text-decoration:underline .11em var(--accent);text-underline-offset:.18em}.sentence b{font-weight:830;color:var(--accent);border-bottom:3px double currentColor}.leadline{padding:.6rem 0;border-block:1px dashed var(--rule)}.leadline p{margin:.16rem 0}.pair{border-top:1px solid var(--rule);padding:.66rem 0}.pair>div+div{margin-top:.32rem}.pair h3{margin-bottom:.23rem}.rack{margin:.45rem 0}.rack .pair:first-child{border-color:var(--ink)}.bodyline+.quiet,.quiet+.bodyline{margin-top:.1rem}.ink{color:var(--accent)}.note{padding:.45rem .54rem;background:var(--wash);border-left:.19rem solid var(--accent)}.proof{padding:.52rem 0 .64rem;border-block:2px solid var(--ink)}.proof p{margin:.14rem 0}.proof h2{margin-bottom:.32rem}.proof .line{gap:.16rem}.proof .action{margin-top:.25rem}.slice{border-top:1px solid var(--rule);padding:.48rem 0}.scope{margin-top:.37rem;border-left:2px solid var(--accent);padding-left:.54rem}.scope button{font-size:.94rem;padding-inline:.48rem}.spec{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.45rem .65rem;align-items:baseline}.spec b{font-size:.92rem}.spec p{margin:0}.receipt{white-space:pre-wrap;line-height:1.64;border-block:1px dashed var(--rule);padding:.63rem 0;user-select:text}.receipt+.receipt{margin-top:.52rem}.history{border-left:3px solid var(--ink);padding:.3rem 0 .3rem .6rem}.history+.history{margin-top:.92rem}.pad{border-top:2px solid var(--ink);margin-top:.45rem;padding:.85rem 0 1.5rem}.pad p{margin-top:.45rem}.pad label{font-weight:740}.hint{font-size:.85rem;padding:.32rem 0;color:var(--quiet)}.basis{margin-bottom:.34rem}.hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.blnk{margin-top:.5rem}.num{display:none}.tight{font-size:.9rem}.aside{border-top:1px dotted var(--rule);margin-top:.7rem;padding:.48rem 0}.aside>*+*{margin-top:.4rem}.aside .line{align-items:baseline}.pair .row{margin-top:.22rem}.over{font-weight:750;color:var(--accent)}.code{background:var(--wash);padding:.32rem .45rem}.fresh{margin-bottom:.58rem}.smallgap{margin-top:.26rem}
+[data-skin=night] .front{grid-template-columns:min(29%,8.5rem) minmax(0,1fr);background:radial-gradient(ellipse at 16% 48%,#214d78,transparent 66%)}[data-skin=night] .front svg{order:-1}[data-skin=night] .stamp{border-top:0;padding-inline-start:.6rem;border-inline-start:3px solid var(--accent)}[data-skin=night] .pair{position:relative;padding:.6rem 0 .6rem .75rem;border-block:0;border-left:2px solid var(--rule)}[data-skin=night] .num{display:inline;font:700 .85rem/1.5 monospace;margin-right:.52rem;color:var(--accent)}[data-skin=night] .leadline{background:var(--wash);padding-inline:.62rem;border-block:0;border-right:solid 3px var(--accent)}[data-skin=night] .proof{padding-inline:.48rem;background:var(--wash);border-top:1px solid var(--accent);border-bottom:1px solid var(--rule)}[data-skin=night] .note{border-left:none;padding-inline:0;background:none;color:var(--accent)}[data-skin=night] .receipt{border-bottom:none;border-left:2px solid var(--accent);padding-left:.5rem}
+[data-skin=press] h1,[data-skin=press] h2,[data-skin=press] h3,[data-skin=press] .bodyline,[data-skin=press] .receipt{font-family:serif}[data-skin=press] .mast{border-bottom:4px double var(--ink)}[data-skin=press] .front{grid-template-columns:min(32%,8rem) minmax(0,1fr);text-align:center}[data-skin=press] .front svg{order:-1}[data-skin=press] .stamp{text-align:center;border-top:0}[data-skin=press] .leadline{text-align:center;border-top:4px double var(--ink)}[data-skin=press] .leadline .row{justify-content:center}[data-skin=press] .pair{border-top:1px solid var(--ink)}[data-skin=press] .num{display:inline;margin-right:.5rem;font:italic 750 1.12rem/1 serif;color:var(--accent)}[data-skin=press] .proof{border-block:4px double var(--ink)}[data-skin=press] .note{padding:.28rem 0;background:none;border-left:none;border-bottom:1px solid var(--ink)}[data-skin=press] .history{border-left:none;border-top:3px double var(--ink);padding-left:0}
+@media(min-width:42rem){.rack{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.1rem}.rack .wide{grid-column:1/-1}.front{padding-block:.6rem}.front svg{max-width:7.4rem}.pair{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem}.pair .row{margin-top:auto}.proof{padding:.8rem}.front h1{font-size:2.1rem}[data-skin=press] .leadline{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:1rem}[data-skin=press] .rack{border-bottom:1px solid var(--ink)}}
+@media(max-height:430px){body[data-skin] .front{padding-block:.37rem;display:block;text-align:left}.front svg,.front .tag{display:none}.front h1{font-size:1.21rem}.front p{margin:0}.sheet{padding-block:.44rem}}
+@media(max-width:18rem){.spec{display:block}.spec p{margin-bottom:.45rem}body[data-skin] .front{display:block;text-align:left}.front svg{display:none}}
+@media(forced-colors:active){.mark,button.primary{border:2px solid ButtonText}body[data-skin] .front{background:Canvas}button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-4px}.sentence u{text-decoration-color:CanvasText}.front svg{display:none}body[data-skin] .front{display:block;text-align:left}}
+.rack .leadline{align-self:stretch;display:flex;align-items:center;text-align:start}.rack .leadline h3:before{content:'↳ ';color:var(--accent)}
+.sentence b,.sentence u{white-space:nowrap}.proof .bodyline{line-height:1.46}.proof .note{position:relative}.proof .note:after{content:'';position:absolute;right:0;bottom:0;width:.48rem;height:.48rem;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent)}
+[data-skin=press] .rack .leadline{justify-content:center;text-align:center}.pair .row:empty{display:none}.stamp #basis{margin-top:.14rem}.proof:focus:not(:focus-visible){outline:none}
+@media(min-width:42rem){.rack .leadline{padding-inline:.62rem}.rack .leadline+.pair{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:1.1rem;align-items:center}.rack .leadline+.pair .row{grid-column:2;grid-row:1/3;margin:0}}
+</style></head>
+<body data-skin="day"><div class="frame">
+<header class="line mast"><div class="row"><i class="mark" aria-hidden="true"></i><b>剧场联排</b></div><nav aria-label="版式" class="strip"><button id="day" aria-pressed="true">晴昼</button><button id="night" aria-pressed="false">蓝夜</button><button id="press" aria-pressed="false">画报</button></nav></header>
+<main id="page"></main>
+<footer class="pad"><label for="draft">下一句 · 未发</label><textarea autocomplete="off" rows="2" id="draft" maxlength="320">请核一下本周的时长。</textarea><p class="quiet">合成试页 · 只在本页排字，不发送、不保存到文件。刷新清空。勿填真实资料。</p><button id="top" class="text">回到开头</button></footer>
+<p role="status" id="live" class="hide"></p></div>
+<script>
+'use strict';
+(() => {
+const $=id=>document.getElementById(id), page=$('page');
+const skins=['day','night','press'], targets=['read','quote','copy'];
+const label={read:'自己读',quote:'本次给核对助手',copy:'本页文字副本'};
+const choice={both:'两周',now:'只换本周',old:'只换上周',raw:'原文'};
+const source=Object.freeze(['上周 12 ','kWh','，本周 9 ','kWh','。']);
+let skin='day', mode='from', view='home', reading='raw', pending=null, trial=null, rev=1;
+let basis='原表 · 本周未记时长', manual='', proof=[], hint='', opened=false;
+let back='';
+const on=(rule,index)=>rule==='both'||rule===(index===1?'old':'now');
+function phrase(rule='raw',marked=false){
+  return source.map((piece,i)=>{
+    if((i!==1&&i!==3)||piece!=='kWh')return piece;
+    if(on(rule,i))return marked?'<b>度</b>':'度';
+    return marked&&rule==='raw'?'<u>kWh</u>':piece;
+  }).join('');
+}
+function snapshot(rule){return Object.freeze({rev,basis,rule,text:phrase(rule),place:'礼堂 · 东 1'});}
+const ticket=x=>`${x.place} · 第 ${x.rev} 版\n${x.text}\n${x.basis}`;
+const line=(id,rule)=>`<span id="${id}" class="sentence">${phrase(rule,true)}</span>`;
+const button=(id,text,cls='',extra='')=>`<button id="${id}" class="${cls}" ${extra}>${text}</button>`;
+const select=(id,text,yes)=>button(id,text,'',`aria-pressed="${yes}"`);
+const pair=(key,head,body,actions,wide=false)=>`<section id="${key}Area" class="pair${wide?' wide':''}"><h3><span aria-hidden="true" class="num">0${targets.indexOf(key)+1}</span>${head}</h3><div>${body}</div><div class="row">${actions}</div></section>`;
+function art(){
+  const props='viewBox="0 0 144 108" aria-hidden="true" focusable="false"';
+  if(skin==='press')return `<svg ${props}><path fill="var(--stage)" d="M2 6h140v95H2z"/><circle fill="var(--sun)" cx="70" cy="61" r="46"/><path fill="var(--paper)" d="M10 22h124v7H10zm10 12h104v3H20zm14 9h11v42H34zm25 0h11v42H59zm25 0h11v42H84zm25 0h7v42h-7zM15 89h114v4H15z"/><path fill="var(--stage)" d="M0 6h44L16 64l26 34H0zm144 0h-39l23 58-20 34h36z"/></svg>`;
+  if(skin==='night')return `<svg ${props}><circle cx="70" cy="55" r="51" fill="var(--stage)"/><path d="M16 6h30l74 88H44zM100 6h29L84 94H16z" fill="var(--teal)" opacity=".7"/><path d="M25 90h96M13 96h121" stroke="var(--sun)" stroke-width="2"/><path fill="var(--sun)" d="M41 78a30 30 0 0 1 60 0z"/><path d="M58 79V62h25v17M71 62v17" fill="none" stroke="var(--stage)" stroke-width="4"/></svg>`;
+  return `<svg ${props}><circle cx="94" cy="43" r="41" fill="var(--sun)"/><path fill="var(--teal)" d="M4 88V31h26v57zm35 0V16h26v72z"/><path fill="var(--stage)" d="M0 92h140v6H0zM73 76a32 32 0 0 1 64 0v12H73z"/><path d="M81 74a24 24 0 0 1 48 0M104 74l14-13" fill="none" stroke="var(--paper)" stroke-width="3"/><path d="M2 44h68m-68 9h68" stroke="var(--paper)" stroke-width="3"/></svg>`;
+}
+function front(){return `<div class="front"><div><div class="tag">周五手记　／　东 1</div><h1 id="title" tabindex="-1">台口的校样</h1><p>我把 <span>kWh</span> 看成「度」，交给助手的字也会变吗？</p></div>${art()}</div>`;}
+function head(){return `<div class="stamp"><h2 id="stamp" tabindex="-1">礼堂 · 东 1 <span class="tag">第 ${rev} 版</span></h2><p id="basis" class="quiet">${basis}</p></div>`;}
+function evidence(){return `<section class="aside" id="evidence"><h3>另外四处 kWh</h3><div class="spec"><b>单价</b><p id="price">0.80 元/kWh</p><b>代码</b><p class="code"><code id="literal">print("9 kWh")</code></p><b>小厅</b><p>东 2 · 两周各 120 分钟<br><span id="other">上周 12 kWh，本周 9 kWh。</span></p></div><p class="quiet">单价的分母、代码里的字、另一块表的两处单位都不在这次范围内。原表礼堂上周 120 分钟，本周未记。</p></section>`;}
+function home(){
+  const here=`<div id="anchor" class="leadline"><div><h3>礼堂原句</h3><p class="bodyline">${line('original','raw')}</p></div>${mode==='from'?`<div class="row">${button('read','试读成「度」','primary')}</div>`:''}</div>`;
+  const me=pair('read','自己读',`<p class="bodyline">${line('mine',reading)}</p><p class="quiet">${reading==='raw'?'照原文':choice[reading]+'用「度」'}</p>`,(mode==='to'?button('read','试读成「度」','primary'):'')+(reading!=='raw'?button('undoRead','撤掉读法','text'):''),mode==='to');
+  const them=pair('quote','核对助手 · 未发',`<p class="bodyline">${line('theirs',pending?.rule||'raw')}</p><p id="quoteState" class="quiet">${pending?'本次拟用 · '+(pending.rule==='raw'?'原文':choice[pending.rule]+'用「度」'):'原句待选 · 尚未拟用'}</p>`,button('quote','核对摘句')+(pending?button('undoQuote','撤回拟用','text'):''));
+  const copy=pair('copy','文字副本',`<p id="count">本页已留 ${proof.length} 份</p>${proof.length?`<p class="quiet">最近一份 · 第 ${proof.at(-1).rev} 版${proof.at(-1).rev===rev?'':' · 旧版'}</p>`:''}`,button('copy','另留一份')+(proof.length?button('shelf','翻看副本','text'):''),true);
+  const rack=`<div class="rack">${mode==='from'?me+them:them+here+me}${copy}</div>`;
+  return front()+`<nav class="directions" aria-label="校对方向">${select('from','从原句看',mode==='from')}${select('to','从用途查',mode==='to')}</nav><div class="sheet">${hint?`<p class="note fresh" tabindex="-1" id="news">${hint}</p>`:''}${head()}${mode==='from'?here+rack:rack}<div class="line aside"><h3>这版的时长</h3>${button('change','换工作底稿')}</div>${evidence()}</div>`;
+}
+function scope(){return `<div class="slice">${button('more',opened?'合上范围':'改读法范围','text',`aria-expanded="${opened}" aria-controls="limits"`)}<div id="limits" ${opened?'':'hidden'} class="scope"><p>只认礼堂的电量单位 kWh。数字不动。</p><div class="row" role="group" aria-label="改为度的范围">${['both','now','old'].map(k=>select(k,choice[k],trial.rule===k)).join('')}</div></div></div>`;}
+function compare(){
+  const {key,rule}=trial, me=key==='read', them=key==='quote';
+  const old=`<p id="base">原句　${line('before','raw')}</p>`;
+  const next=`<div id="next" class="note"><strong>${rule==='raw'?'照原文':choice[rule]+'用「度」'} · ${me?'试读':them?'待选':'待留'}</strong><div id="sample"><p id="origin" class="quiet">礼堂 · 东 1 · 第 ${rev} 版</p><p class="bodyline">${line('after',rule)}</p><p id="when" class="quiet">${basis}</p></div></div>`;
+  const controls=`<div class="action">${button('cancel','放弃')}${button('adopt',me?'只改我读的':them?'本次拟用':'留这一份','primary')}</div>`;
+  const rest=me?`<p>核对助手 · ${pending?'原拟用':'待选'}未变</p><p>${line('unchanged',pending?.rule||'raw')}</p>`:`<div class="row" role="group" aria-label="摘句选材">${button('useRaw','用原文')}${button('useRead','用我的读法')}${button('useBoth','两周用度')}</div><p class="quiet">自己读的是「${phrase(reading)}」</p>`;
+  return `<div class="sheet stack"><section id="check" tabindex="-1" class="proof"><h2 id="goal">${label[key]} · ${me?'试读':them?'未发':'待留'}</h2>${mode==='from'?old+next:next+old}${controls}</section><div class="slice" id="rest">${rest}</div>${scope()}${me?'':`<section class="slice"><h3>${them?'拟给助手的全部文字':'将另留的全部文字'}</h3><p id="whole" class="receipt">${ticket(snapshot(rule))}</p><p class="quiet">不含下一句、单价、代码和小厅。不发送。</p></section>`}${evidence()}${button('switchBase','改用别的底稿，放弃本次试排','text')}</div>`;
+}
+function basisPage(){return `<div class="sheet stack"><h2 id="changeTitle" tabindex="-1">换工作底稿</h2>${head()}<p class="note">每次换稿都另起一版。自己读的和助手待选都回到原句，原拟用撤下。已留的副本不变。</p><section class="slice"><h3>原表</h3><p>礼堂 · 东 1 · 本周时长未记</p>${button('blank','改用原表')}</section><section class="slice"><h3>手填假设</h3><label for="manual">试填 60 或 90 分钟</label><input id="manual" inputmode="numeric" autocomplete="off" maxlength="16" aria-describedby="error"><p role="alert" id="error" class="ink"></p>${button('assume','改用手填假设')}</section><section class="slice"><h3>本周单</h3><p>礼堂 · 东 1 · 本周五<br>14:00 至 15:00，全程连续。</p>${button('actual','改用本周单 · 60 分钟')}</section>${button('cancel','不换，回去','text')}</div>`;}
+function archive(){return `<div class="sheet stack"><h2 id="shelfTitle" tabindex="-1">已留的文字</h2><p class="quiet">当前第 ${rev} 版。每份只记录留下时的字，不随读法变化。</p>${proof.map((x,i)=>`<section class="history"><h3>第 ${i+1} 份 · ${x.rev===rev?'取自当前版':'旧版'}</h3><p class="receipt saved">${ticket(x)}</p></section>`).reverse().join('')}${button('cancel','回到这一句')}</div>`;}
+function draw(focus,news=''){
+  document.body.dataset.skin=skin;
+  for(const k of skins)$(k).setAttribute('aria-pressed',String(skin===k));
+  page.innerHTML=view==='home'?home():view==='proof'?compare():view==='change'?basisPage():archive();
+  if($('manual'))$('manual').value=manual;
+  const focusNode=$(focus)||$('title');
+  focusNode.focus({preventScroll:true});
+  if(focus==='title')window.scrollTo(0,0);else focusNode.scrollIntoView({block:'start'});
+  $('live').textContent=news;
+}
+function returnHome(message=''){
+  view='home';trial=null;opened=false;hint=message;
+  draw(hint?'news':back,hint||'已返回，未采用');
+}
+function preview(key){
+  back=key;opened=false;view='proof';
+  trial={key,rev,rule:key==='read'?'both':key==='quote'?pending?.rule||'raw':reading};
+  draw('check');
+}
+function commit(){
+  if(!trial||trial.rev!==rev)return returnHome('底稿已变，请重看。');
+  const {key,rule}=trial;
+  if(key==='read'){reading=rule;return returnHome('已换自己的读法。助手摘句、原文和副本没动。');}
+  if(key==='quote'){pending=snapshot(rule);return returnHome('已拟好本次摘句，未发送。自己的读法没动。');}
+  proof.push(snapshot(rule));returnHome(`本页另留了第 ${proof.length} 份。没有发送。`);
+}
+function change(kind){
+  if(kind==='assume'&&manual!=='60'&&manual!=='90'){
+    $('error').textContent='只试半角 60 或 90，不带空格。这次没换稿。';$('manual').focus();return;
+  }
+  rev++;basis=kind==='blank'?'原表 · 本周未记时长':kind==='actual'?'本周单 · 60 分钟':`手填假设 · 本周 ${manual} 分钟`;
+  manual='';reading='raw';pending=null;returnHome(`已换第 ${rev} 版。两处回到原句，未拟用；旧副本不变。`);
+}
+document.addEventListener('input',e=>{if(e.target.id==='manual'){manual=e.target.value;$('error').textContent='';}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing&&view!=='home'){e.preventDefault();returnHome();}});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||!b.isConnected)return;
+  const id=b.id;
+  if(id==='top'){window.scrollTo(0,0);$(skin).focus({preventScroll:true});return;}
+  if(skins.includes(id)){skin=id;if(view==='proof')return returnHome('切换版式，试排已放弃。');return draw(view==='change'?'changeTitle':view==='shelf'?'shelfTitle':'title');}
+  if(id==='cancel')return returnHome();
+  if(view==='home'){
+    hint='';
+    if(id==='from'||id==='to'){mode=id;return draw('title');}
+    if(targets.includes(id))return preview(id);
+    if(id==='shelf'){back=id;view='shelf';return draw('shelfTitle');}
+    if(id==='change'){back=id;view='change';manual='';return draw('changeTitle');}
+    if(id==='undoRead'){reading='raw';return returnHome('已撤掉自己的读法。助手摘句和副本没动。');}
+    if(id==='undoQuote'){pending=null;return returnHome('已撤回本页拟用。没有发送。');}
+  }else if(view==='proof'){
+    if(id==='adopt')return commit();
+    if(id==='switchBase'){trial=null;view='change';back='change';manual='';return draw('changeTitle','旧试排已放弃');}
+    if(id==='more'){opened=!opened;return draw('more');}
+    if(['both','now','old'].includes(id))trial.rule=id;
+    else if(id==='useRaw')trial.rule='raw';
+    else if(id==='useRead')trial.rule=reading;
+    else if(id==='useBoth')trial.rule='both';
+    else return;
+    draw('check',label[trial.key]+'，'+choice[trial.rule]+'，'+phrase(trial.rule));
+  }else if(view==='change'&&['blank','actual','assume'].includes(id))change(id);
+});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+$('draft').value='请核一下本周的时长。';
+draw('title');
+})();
+</script></body></html>
