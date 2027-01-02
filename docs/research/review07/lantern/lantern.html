@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>渡口两刻 · 只换第二幅</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+html{font:18px/1.55 system-ui,sans-serif;overflow-wrap:anywhere;--serif:'Noto Serif CJK SC','Songti SC',serif}
+body{margin:0;--paper:#fbf8ef;--ink:#142f34;--soft:#435f60;--edge:#a0afa5;--mark:#9c3020;--on:#fff9ed;--tint:#ede8d8;--title:var(--serif);background:var(--paper);color:var(--ink);height:100vh;height:100dvh;display:grid;grid-template-rows:auto 1fr}
+body[data-look=night]{--paper:#091d31;--ink:#ecf5f4;--soft:#b2cbdf;--edge:#4e7487;--mark:#ffc17e;--on:#172733;--tint:#122d45;--title:inherit;color-scheme:dark}
+body[data-look=press]{--paper:#f4e9ce;--ink:#241d24;--soft:#544533;--edge:#897256;--mark:#95250f;--on:#fff4d7;--tint:#ebd8b2}
+button,select,textarea,input{font:inherit;color:inherit;max-width:100%;margin:0}
+button,select,input{min-height:48px;min-width:48px;cursor:pointer}
+button,select{background:var(--paper);border:1px solid var(--edge);border-radius:3px;line-height:1.35;padding:.38em .65em}
+select{border:0;font-size:.86rem;font-weight:650;padding-inline:4px}
+button.primary,button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+button[aria-pressed=true]::before{content:'✓ ';font-size:.82em}
+button.hot{background:var(--mark);border-color:var(--mark);color:var(--on);font-weight:bold}
+button:disabled{background:var(--tint);color:var(--soft);border-color:var(--edge);cursor:default}
+button.link{border:0;border-radius:0;padding-inline:0;text-decoration:underline;text-underline-offset:.22em;text-decoration-color:var(--mark);text-decoration-thickness:.1em}
+button:not(:disabled):active{outline:3px double var(--mark);outline-offset:2px}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+[tabindex='-1']:focus{outline:none}
+#bar{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--edge);padding-inline:max(9px,calc((100% - 1020px)/2));font-size:.84rem}
+#bar strong{margin-right:auto;font-size:.83rem;line-height:1.2}
+#bar svg{width:1.55rem;height:1.55rem;color:var(--mark);flex:none}
+#bar select{max-width:36%}
+#paper{overflow:auto;overscroll-behavior:contain;min-height:0}
+#leaf{max-width:1040px;margin:auto;padding:clamp(13px,3.5vw,36px);padding-bottom:3rem}
+p,h1,h2,h3,figure,blockquote{margin:0}
+p+p{margin-top:.6em}
+small,.fine,figcaption{display:block;font-size:.85rem;line-height:1.5;color:var(--soft)}
+h1,h2,h3{font-family:var(--title);line-height:1.25}
+h1{font-size:clamp(2rem,8vw,4.8rem);letter-spacing:.08em}
+h2{font-size:1.26rem}
+h3{font-size:1.07rem}
+b em,em{color:var(--mark);font-style:normal;font-weight:700}
+canvas{display:block;width:100%;height:auto}
+figcaption{margin:.3rem 0}
+.head,.actions,.split,.mast,.names{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.head,.split,.mast{justify-content:space-between}
+.actions{margin-top:.6rem}
+.actions>button{flex:1 1 auto}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pair button{padding-inline:.22rem}
+.rule{height:1px;background:var(--edge);margin:1rem 0}
+.head{padding-bottom:.6rem}
+.head h2{font-size:1.17rem}
+.mast{padding-bottom:.65rem;border-bottom:1px solid var(--ink)}
+.mast .fine{font-weight:bold;letter-spacing:.15em}
+.cover{margin:1rem 0}
+.cover h1:after{content:'。';color:var(--mark)}
+.lead{font:1.1rem/1.8 var(--serif);max-width:26em;margin-top:.45em}
+.chapter{margin-bottom:1.35rem}
+.chapter h2{display:flex;align-items:baseline;gap:.45rem;margin-bottom:.45rem}
+.chapter h2 b{font:italic 1.25em/1 Georgia,serif;color:var(--mark)}
+.caption{font-family:var(--serif);font-size:1.13rem;font-weight:700;line-height:1.5}
+.chapter .caption{margin:.35rem 0}
+.chapter .copy{max-width:32em}
+.pen{padding-top:.8rem;border-top:1px solid var(--ink)}
+textarea{display:block;background:var(--paper);border:0;border-bottom:1px solid var(--edge);padding:.4rem 0;width:100%;min-height:4.4rem;resize:vertical;line-height:1.6;margin:.4rem 0}
+.stamp{padding:.45em .75em;border-inline-start:4px solid var(--mark);background:var(--tint);margin-bottom:.7em}
+.choice{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;border-top:1px solid var(--edge);border-bottom:1px solid var(--edge);gap:8px;margin-bottom:.55rem}
+.choice select{width:100%;font-size:1rem}
+.mode{margin:.4rem 0 .7rem}
+.mode button{font-size:.91rem}
+.studio,.book,.visit{display:grid;gap:1rem}
+.book,.visit{margin-bottom:1rem}
+.work,.proof{max-width:38rem;margin:auto;width:100%}
+.work{align-self:start;margin-top:0}
+.where{padding-bottom:.35rem;font-size:.88rem;line-height:1.5;color:var(--soft)}
+.where b{color:var(--ink)}
+.under{font-size:.82rem;line-height:1.45;color:var(--soft);margin:.35rem 0}
+.line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:.35rem 0}
+.line .caption{font-size:1.05rem}
+.word{border-bottom:2px solid var(--mark)}
+.word.loss{border-bottom-style:dashed}
+.decision{border-inline-start:.17rem solid var(--mark);padding-left:.6rem;font-weight:650;line-height:1.5}
+.decision .fine{font-weight:400;margin-top:.25em}
+.controls{border-top:1px solid var(--edge);padding-top:.65rem}
+.controls h3{margin-bottom:.35rem}
+.controls .fine{margin-top:.3rem}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.grid3 button{padding-inline:.08rem;font-size:.9rem}
+.slider{display:flex;align-items:center;gap:6px}
+.slider input{width:100%;accent-color:var(--mark)}
+.slider label{font-size:.82rem;flex-shrink:0}
+.cap{margin-top:.6rem}
+.shortcut{margin:.55rem 0 0}
+.poster{max-width:23rem;justify-self:center;width:100%;padding:.6rem;border:1px solid var(--ink);background:var(--tint);display:grid;align-content:start}
+.poster h2{font:800 2.25rem/1.3 var(--serif);letter-spacing:.3em;text-align:center;margin:.2em 0}
+.poster figcaption{text-align:center;letter-spacing:.08em}
+.poster canvas{aspect-ratio:6/5}
+.poster .fine{text-align:center}
+.tag{font-size:.82rem;font-weight:bold;color:var(--mark);letter-spacing:.12em}
+.mini{font-size:.86rem}
+.slate{display:grid;gap:.6rem}
+.slate strong{border-bottom:1px solid var(--ink);padding-bottom:.2rem}
+.bottom{margin-top:1rem;border-top:1px solid var(--edge);padding-top:.7rem}
+.back{margin-bottom:.7rem}
+.final{display:grid;gap:.75rem}
+.final .caption{font-size:1rem}
+.final .actions{margin:0}
+.final .decision{margin-top:.5rem}
+.final h2{margin-bottom:.35rem}
+.focus-return{border-left:3px solid var(--mark);padding-left:.55rem}
+/* 晴昼按图版左边排索引；蓝夜收成一条灯路；画报把刊头、题签、图说分层。 */
+[data-look=day] .chapter .caption{border-inline-start:2px solid var(--mark);padding-left:.55rem}
+[data-look=night] .cover{text-align:center;margin:1.35rem auto}
+[data-look=night] .lead{margin-inline:auto}
+[data-look=night] .cover h1:after{content:''}
+[data-look=night] .chapter h2{justify-content:center;letter-spacing:.14em}
+[data-look=night] .chapter h2 b{font:700 .8em/1.5 system-ui}
+[data-look=night] .chapter .copy{margin-inline:auto;text-align:center}
+[data-look=night] .caption{font-family:inherit}
+[data-look=night] .work .line{justify-content:center}
+[data-look=night] .work .where{text-align:center}
+[data-look=night] .decision{border:0;padding:.55rem .65rem;background:var(--tint)}
+[data-look=night] .decision:before{content:'◇ ';color:var(--mark)}
+[data-look=night] button{border-radius:1.5rem}
+[data-look=night] button.link{border-radius:0}
+[data-look=night] .mast{border-bottom-color:var(--edge)}
+[data-look=night] .chapter canvas{outline:1px solid var(--edge);outline-offset:3px}
+[data-look=night] .pen{border-top:1px solid var(--edge)}
+[data-look=press] button{border-radius:0}
+[data-look=press] .mast,[data-look=press] .controls,[data-look=press] .pen{border-width:4px;border-style:double none none}
+[data-look=press] .mast{border-style:none none double}
+[data-look=press] .cover h1{font-size:clamp(2rem,10vw,5rem);letter-spacing:.01em;font-weight:900}
+[data-look=press] .cover h1:after{content:''}
+[data-look=press] .lead{border-left:6px solid var(--mark);padding-left:.55em;text-indent:1em}
+[data-look=press] .chapter h2{align-items:center}
+[data-look=press] .chapter h2 b{font:800 1.15em/1 Georgia,serif;padding:.2em;color:var(--on);background:var(--mark)}
+[data-look=press] .chapter .copy{margin-left:.75em;border-left:1px solid var(--ink);padding-left:.65em}
+[data-look=press] .work .where{border-top:3px solid var(--ink);padding-top:.25rem}
+[data-look=press] .caption{font-weight:900}
+[data-look=press] .line{justify-content:space-between}
+[data-look=press] .decision{border-left:0;border-top:1px solid var(--ink);padding:.35rem 0 0;font-family:var(--serif)}
+[data-look=press] .controls h3:before{content:'◆ ';font-size:.75em;color:var(--mark)}
+@media(min-width:760px),(min-width:580px) and (max-height:480px){.studio,.visit,.final,.book{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}
+.studio{gap:1.25rem}
+.studio .work{position:sticky;top:0}
+.controls{border-top:0;border-left:1px solid var(--edge);padding-left:.75rem}
+.book .chapter{margin:0}
+.cover{display:flex;gap:1rem;align-items:center}
+.cover .lead{flex:1;margin:0}
+.proof{max-width:none}
+[data-look=night] .cover{display:block}
+[data-look=night] .book{grid-template-columns:1.45fr 1fr;align-items:center}
+[data-look=press] .book{grid-template-columns:1fr 1fr}
+[data-look=press] .cover{align-items:end}
+[data-look=press] .chapter:last-child{margin-top:2rem}
+[data-look=press] .studio{grid-template-columns:1.45fr 1fr}
+}
+@media(max-height:560px){.studio .work{position:static}
+#leaf{padding-top:10px}
+.cover{display:block}
+}
+@media(prefers-reduced-motion:no-preference){button{transition:background-color .12s,color .12s}
+}
+#scene[data-view=mat]{touch-action:pan-y pinch-zoom;cursor:ew-resize}
+#scene[data-view=mat]:active{cursor:grabbing}
+.final figure{align-self:start}
+.final .fine{line-height:1.4}
+.final h2{font-size:1.1rem}
+.final .decision{font-family:inherit}
+.final .side{display:flex;flex-wrap:wrap;gap:5px;justify-content:space-between;align-items:center;border-top:1px solid var(--edge);margin:.5rem 0}
+.final .side button{line-height:1.3}
+.final .actions{margin-top:.6rem}
+@media(max-width:360px){.final{gap:.3rem}
+.final figcaption{margin-bottom:0}
+.final .decision{padding-inline:.25rem}
+.final .decision:before{content:none}
+}
+@media(forced-colors:active){button[aria-pressed=true]{outline:3px double ButtonText}
+.word{border-color:CanvasText}
+}
+</style>
+</head>
+<body data-look="day">
+<header id="bar"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M3 27h33l-7 7H11zM18 3v21H4zM21 8l13 16H21z" fill="currentColor"/></svg><strong>离线试排</strong>
+<select id="look" aria-label="版式"><option value="day">晴昼</option><option value="night">蓝夜</option><option value="press">画报</option></select>
+<select id="size" aria-label="正文字号"><option value="18">常字</option><option value="20">大字</option><option value="24">特大字</option></select></header>
+<main id="paper"><div id="leaf"><noscript>请用能运行本地脚本的浏览器打开这份样张。</noscript></div></main>
+<script>
+'use strict';
+const by=id=>document.getElementById(id),leaf=by('leaf'),paper=by('paper');
+const inks={
+ old:{name:'初照',lamp:[320,160,380,220],boat:[568,207,744,302],sky:['#5b9eab','#ffe5ac'],sea:['#4c9ca5','#153d50'],sun:'#ffefa0'},
+ back:{name:'返潮',lamp:[624,160,684,220],boat:[286,207,462,302],sky:['#688f99','#efdbac'],sea:['#4d989d','#063744'],sun:'#ffe3ad'},
+ ebb:{name:'暮汐',lamp:[286,160,346,220],boat:[590,328,766,406],sky:['#433966','#ffb07e'],sea:['#705379','#101f43'],sun:'#ffdd82'},
+ fog:{name:'雾稿',sky:['#82a8be','#e6e4d3'],sea:['#6996a4','#27495f'],sun:'#fff9e8'},
+ bit:{name:'窄片',sky:['#b16548','#f9dda5'],sea:['#3c7f7b','#163944'],sun:'#ffe59a'}
+};
+const opening=Object.freeze({pic:'old',x:200,up:false}),caption='船在红灯右边。';
+const pos=['取左','居中','取右'];
+// 原创套印风插画。图层直接画到本次画面；窄片单作一张，不以外部原图或蒙版模拟。
+function plate(c,s,view,mark=false){
+ const a=inks[s.pic],bit=s.pic==='bit',wide=view==='all'||view==='mat',full=wide&&!bit,W=full?1000:600;
+ const x=bit?0:s.x,whole=view==='all';c.width=W*2;c.height=1000;
+ const g=c.getContext('2d',{alpha:false});g.scale(2,2);g.translate(full?0:-x,0);
+ const path=(d,f,l=0)=>{const p=new Path2D(d);if(l){g.lineWidth=l;g.strokeStyle=f;g.stroke(p)}else{g.fillStyle=f;g.fill(p)}};
+ const rect=(x,y,w,h,f)=>{g.fillStyle=f;g.fillRect(x,y,w,h)};
+ const disk=(x,y,r,f)=>{g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle=f;g.fill()};
+ const blend=(from,to,colors)=>{const v=g.createLinearGradient(0,from,0,to);colors.forEach((k,i)=>v.addColorStop(i,k));return v};
+ const ink='#112d40',gold='#ffdb89',chalk='#fff4d0',sw=bit?600:1000;
+ const sun=bit?425:s.pic==='back'?385:s.pic==='ebb'?686:594;
+ rect(0,0,sw,260,blend(0,252,a.sky));disk(sun,146,88,'#ffefc51c');disk(sun,146,67,a.sun);
+ let seed=341;const rand=()=>(seed=seed*16807%2147483647)/2147483647;
+ for(let i=0;i<25;i++){const px=60+rand()*(sw-210),y=rand()*154;path(`M${px} ${y}l${rand()*135+14} 3h-73z`,'#fff3cc55')}
+ // Three ink washes, each with a different edge. No outside scene is generated for the fragment.
+ if(bit){
+  path('M0 147L68 102 159 179 238 139 379 245 498 134 600 182V268H0Z','#6e7365');
+  path('M0 160L143 200 200 245 328 231 429 252 600 185V258H0Z','#254c52');
+ }else{
+  path('M0 105L32 104 96 56 121 79 139 67 244 147 311 106 357 157 389 137 511 202 575 178 613 200 701 166 740 179 814 119 848 151 923 68 946 78 1000 19V267H0Z','#45536a88');
+  path('M0 123Q92 158 159 140L219 173 329 205 408 170 529 222 635 202 686 211 851 157 997 99H1000V263H0Z','#364963af');
+  path('M0 178L106 175 212 207 304 213 442 249 592 213 705 228 749 204 801 191 843 199 1000 151V262H0Z','#223f55');
+ }
+ rect(0,250,sw,250,blend(250,500,a.sea));
+ for(let i=0;i<144;i++){
+  const y=252+rand()*248,w=rand()*66+9,px=rand()*(sw-w);
+  path(`M${px} ${y}l${w} ${rand()*3}l-${w*.5} 2z`,i%3?'#f9f0cc50':'#10294364');
+ }
+ for(let i=0;i<31;i++){
+  const y=251+i*6.4,w=rand()*94+15;rect(sun+rand()*80-40-w/2,y,w,2+i/11,'#ffe5a787');
+ }
+ for(let i=0;i<4;i++){
+  g.save();g.translate((bit?185:453)+i*32,74+Math.sin(i*2)*17);g.scale(1-i*.12,1-i*.12);
+  path('M-18 -8Q-5 -8 0 0Q5 -11 17 -9Q4 -6 0 6Z',ink);g.restore();
+ }
+ if(a.lamp){
+  const [lx,ly]=a.lamp;
+  g.save();g.translate(lx,ly);
+  path('M23 48L15 122H46L37 48Z',ink);path('M23 65H39L42 90H20Z',chalk);
+  path('M-18 119L14 108 51 115 88 131H-42Z',ink);rect(-29,132,102,3,gold);
+  for(let i=0;i<12;i++)rect(rand()*35,141+i*8,rand()*28+4,3,'#ff8968b0');
+  // Required region: lantern housing 60 × 60, not its tower or reflection.
+  g.beginPath();g.rect(0,0,60,60);g.clip();
+  path('M0 12L30 0 60 12V17H54V51H60V60H0V51H6V17H0Z',ink);
+  rect(9,16,42,36,'#ff473b');rect(13,18,6,31,'#fff4b7');disk(31,32,9,'#fff8c1');rect(23,4,14,2,gold);
+  g.restore();
+  const [bx,by0,b2,y2]=a.boat;
+  g.save();g.translate(bx,by0);g.scale(1,(y2-by0)/95);
+  path('M8 101H157L100 105H19Z M51 111H117L136 114H78Z','#ffcf90');
+  g.beginPath();g.rect(0,0,b2-bx,95);g.clip();
+  path('M71 0L68 74H75L75 0Z',ink);
+  path('M67 6L11 67 65 62Z',chalk);path('M78 5Q120 20 139 58L78 64Z',gold);
+  path('M81 13L81 60 93 57Z M39 56L59 27 59 55Z','#eea554');
+  path('M107 50L143 50 158 68H102Z',ink);rect(111,54,14,9,gold);rect(130,54,11,9,gold);
+  path('M0 64Q63 77 176 63L150 91 30 95Z',ink);path('M5 67Q72 79 171 66L165 74 22 79Z','#ffb452');
+  path('M26 84L147 79 140 85 48 90Z','#fc713e');g.restore();
+ }else if(bit){
+  path('M0 267L314 293 355 311H0ZM49 303H76V420H49ZM249 304H276V389H249Z',ink);
+  path('M0 275L318 300 M0 284L340 306',gold,3);disk(198,274,19,ink);
+ }else{
+  for(let i=0;i<9;i++)rect(0,117+i*28,sw,21,'#eff5ee77');
+  path('M47 381L423 345 490 360 0 430V392ZM11 428H46V500H11ZM371 352H396V396H371Z',ink);
+  path('M13 384L418 347 M12 398L442 353','#d1c5a8',4);
+ }
+ if(!whole){
+  const y=s.up?0:335,h=s.up?124:165;rect(x,y,600,h,'#122838');rect(x,y+(s.up?h-5:0),600,5,gold);
+  g.save();g.translate(x+300,y+h/2);g.fillStyle=chalk;g.textAlign='center';g.textBaseline='middle';g.font='bold 76px "Noto Serif CJK SC",serif';g.fillText('晚 渡',0,0);
+  path('M-250 0H-132M132 0H250',gold,3);path('M-133 0l-10 -6v12zM133 0l10 -6v12z',gold);g.restore();
+ }
+ if(view==='mat'&&!bit){
+  for(const [left,width] of [[0,x],[x+600,400-x]])if(width>0){
+   g.save();rect(left,0,width,500,'#07111e9e');g.beginPath();g.rect(left,0,width,500);g.clip();
+   for(let i=-500;i<width;i+=28)path(`M${left+i} 500l500 -500`,'#fff6de4a',2);
+   g.restore();
+  }
+  for(const line of [x,x+600]){rect(line-5,0,10,500,ink);rect(line-2,0,4,500,chalk)}
+ }
+ if(mark&&a.boat){
+  for(const [l,t,r,b] of [a.lamp,a.boat]){
+   if(!whole&&(l<x||r>x+600||t<(s.up?124:0)||b>(s.up?500:335)))continue;
+   const d=`M${l-6} ${t+12}v-18h18 M${r-12} ${t-6}h18v18 M${r+6} ${b-12}v18h-18 M${l+12} ${b+6}h-18v-18`;
+   path(d,'#102536',9);path(d,'#fffaee',4);
+  }
+ }
+ c.dataset.pic=s.pic;c.dataset.view=view;c.dataset.x=whole||bit?'':x;c.dataset.top=whole?'':s.up?'up':'down';
+}
+// 只比较指定的五张合成画。完整、题字、方向是三个独立问题。
+function assess(s){
+ const a=inks[s.pic];
+ if(!a.boat)return {ok:false,info:'没有成对标记，不能核对这句。本题只能试排。'};
+ const why=[],loss={};
+ for(const [key,name] of [['lamp','红灯'],['boat','船']]){
+  const [l,t,r,b]=a[key],left=Math.max(l,s.x),right=Math.min(r,s.x+600);
+  const cut=left>l||right<r,blocked=right>left&&(s.up?t<124:b>335);
+  loss[key]=cut||blocked;
+  if(cut)why.push(name+(right<=left?'在框外':'被裁掉一部分'));
+  if(blocked)why.push(name+'被题字挡住一部分');
+ }
+ const reverse=a.boat[2]<a.lamp[0];
+ if(!why.length)why.push(reverse?'两块都全，但船在灯左边':'两块都全，船在灯右边');
+ else if(reverse)why.push('整图里船也在灯左边');
+ return {ok:!loss.lamp&&!loss.boat&&!reverse,info:why.join('；')+'。',loss};
+}
+let edition=opening,serial=1,trial=null,mode='split',source=false,marked=false,page='read',returnPage='',trigger='',entry='',notice='';
+let draft='下一班船，我还在渡口等你。',range=[0,0,'none'];
+const skin=()=>document.body.dataset.look;
+const btn=(id,label,cls='',pr=null,off=false)=>`<button id="${id}" class="${cls}" ${pr===null?'':`aria-pressed="${pr}"`} ${off?'disabled':''}>${label}</button>`;
+const cv=(id,text)=>`<canvas role="img" aria-label="${text}" id="${id}"></canvas>`;
+const bit=s=>s.pic==='bit';
+const label=s=>inks[s.pic].name+' · '+(bit(s)?'仅此块':pos[s.x/200])+' · 晚渡在'+(s.up?'上':'下');
+const settings=(s,f)=>s.pic===f.pic&&s.x===f.x&&s.up===f.up;
+const canUse=()=>!settings(trial,edition)&&trial.pic!==edition.pic&&assess(trial).ok;
+function jump(id,align='start'){
+ const el=by(id);if(!el)return;
+ el.focus({preventScroll:true});el.scrollIntoView({block:align,inline:'nearest'});
+}
+function mount(html){leaf.innerHTML=html;paper.scrollTop=0}
+function remember(){const e=by('draft');if(e){draft=e.value;range=[e.selectionStart,e.selectionEnd,e.selectionDirection]}}
+function first(){return `<section class="chapter" id="first"><h2><b>01</b> 早潮</h2>
+ ${cv('morning','初照整幅：一座红灯在左，帆船在右。')}
+ <div class="copy"><p class="caption">${caption}</p><p>船还没走。有人在岸上折好报纸，给身边的人留了一个座。</p><small>开篇 · 初照 · 整幅</small></div></section>`}
+function book(point){
+ page='read';
+ mount(`<header class="mast"><span class="fine">江上图志　/　简报 ${serial}</span>${btn('enter1','试换第二幅','link')}</header>
+ <header class="cover"><h1>渡口两刻</h1><p class="lead">早上和傍晚，船各停了一次。<br>同一句图注，还合适吗？</p></header>
+ <div class="book">${first()}
+ <section class="chapter" id="second"><h2><b>02</b> 晚渡</h2>${cv('evening',label(edition)+'。红灯在左，帆船在右。')}
+ <div class="copy"><p class="caption" tabindex="-1" id="sentence">${caption}</p><p>风从水面过来，翻到了报纸的最后一页。</p><small id="use">第二幅 · ${label(edition)}</small></div>
+ ${notice?`<p class="stamp" role="status">${notice}</p>`:''}
+ <div class="actions">${btn('enter2','调整第二幅','primary')}${btn('elsewhere','查开篇和海报')}</div>${btn('resume','回续稿','link')}</section></div>
+ <section class="pen"><label for="draft"><b>续稿</b>　只在本页</label>
+ <textarea id="draft" rows="2" autocomplete="off" spellcheck="false" aria-describedby="privacy"></textarea>
+ <div class="split"><small id="privacy">虚构样张 · 请勿填私人资料<br>不发送、不导出，重载清空</small>${btn('enter3','从稿中试换第二幅','link')}</div></section>`);
+ plate(by('morning'),opening,'all');plate(by('evening'),edition,'clean');
+ by('draft').value=draft;by('draft').setSelectionRange(...range);
+ if(point==='sentence')by('sentence').classList.add('focus-return');
+ if(point)jump(point,'center');
+}
+function words(s,r){
+ if(!marked||!r.loss)return caption;
+ const mark=(text,k)=>`<span class="word ${r.loss[k]?'loss':''}">${text}</span>`;
+ return `${mark('船','boat')}在${mark('红灯','lamp')}右边。`;
+}
+function decision(s){
+ const r=assess(s);
+ const hint=!r.loss?'不从旧图推断方向。':r.loss.lamp||r.loss.boat?
+    (s.x!==200?(!s.up&&s.pic==='ebb'?'居中，再把题字移上。':'先试居中。'):'把「晚渡」移到上方再看。'):
+    !r.ok?'题字移开也不会换边。':s.pic===edition.pic?'和第二幅同图，请另选一幅。':'只核图内位置，不证实情。';
+ return `<div class="decision" id="decision" role="status">${r.info}<span class="fine">${hint}</span></div>`;
+}
+function preview(){
+ const s=trial,r=assess(s),a=inks[s.pic],solo=bit(s);
+ const v=solo?'clean':source?'all':mode==='mat'?'mat':'clean';
+ const title=solo?'图块试排':source?'整图 · 不含题字':v==='mat'?'框内试排':'成品试排';
+ const desc=solo?'仅有这一块，没有提供外侧。':source?'整图不带题字。下方判断只看成品。':v==='mat'?'横拖可移框。斜纹处不进成品。':'只看框内，题字也算遮挡。';
+ const line=`<div class="line"><span class="tag">原句</span><p id="quote" class="caption">${words(s,r)}</p></div>`;
+ const place=`<p class="where" tabindex="-1" id="which"><b>第二幅 · ${title}</b>　${source?'成品：':''}${label(s)}</p>`;
+ const scene=`${cv('scene',title+'，'+(source?a.name:label(s))+'。'+(source&&a.boat?(a.boat[0]>a.lamp[0]?'整图中船在灯右边。':'整图中船在灯左边。'):source?'没有成对标记。':r.info))}<p class="under">${desc}</p>`;
+ const inspect=a.boat?`<div class="split">${btn('mark',marked?'收起标记':'看手标区','link mini',marked)}<small>${marked?'整块才标角':'据手工标记'}</small></div>`:'';
+ const back=mode==='mat'?'回取景框':'回成品';
+ const look=solo?'':`<div class="actions shortcut">${btn('switch',source?back:'看整图','mini')}${btn('locate','去调构图','mini')}</div>`;
+ const measure=marked&&a.boat?`<p class="fine" id="evidence">成品取横向 ${s.x}–${s.x+600}，题字纵向 ${s.up?'0–124':'335–500'}。手标红灯 ${a.lamp.join('、')}；船 ${a.boat.join('、')}（左、上、右、下）。原句虚线指成品里不完整的部分。</p>`:'';
+ by('image').innerHTML=place+(skin()==='day'?line+scene:scene+line)+decision(s)+look+inspect+measure;
+ plate(by('scene'),s,v,marked);
+}
+function editor(focus='working',align='start'){
+ page='edit';const s=trial,solo=bit(s);
+ mount(`<header class="head"><h2 id="working" tabindex="-1">渡口两刻 · 只试第二幅</h2>${btn('cancel','取消试排','link mini')}</header>
+ <div class="choice"><label for="pic">试一幅</label><select id="pic">${Object.keys(inks).map((k,i)=>`<option value="${k}" ${s.pic===k?'selected':''}>${i+1}　${inks[k].name}${edition.pic===k?'（现用）':''}</option>`).join('')}</select></div>
+ ${solo?'':`<div class="mode pair" role="group" aria-label="看法">${btn('mat','整图取景','',mode==='mat')}${btn('split','分开看','',mode==='split')}</div>`}
+ <div class="studio"><section class="work" id="image"></section>
+ <section class="controls"><h3 id="adjust" tabindex="-1">${solo?'窄片 · 只调题字':'取景 · 第二幅'}</h3>
+ ${solo?'':`<div class="slider"><label for="rail">移动框</label><input type="range" min="0" max="2" step="1" id="rail" value="${s.x/200}" aria-valuetext="${pos[s.x/200]}"></div>
+ <div class="grid3" role="group" aria-label="取景位置">${pos.map((v,i)=>btn('crop'+i,v,'',s.x===i*200)).join('')}</div>`}
+ <div class="pair cap" role="group" aria-label="晚渡题字">${btn('up','题字上','',s.up)}${btn('down','题字下','',!s.up)}</div>
+ <div class="actions">${btn('see','回看图文','link mini')}${btn('other','查开篇和海报','link mini')}</div>
+ <div class="slate"><strong id="summary">${label(s)}</strong><div id="again">${decision(s).replace('id="decision" role="status"','id="repeat"')}</div>
+ ${btn('proof','核对第二幅成品','primary')}<small>能看成品不等于能换图。按确认前都只是试排，取消即丢弃本次试稿。</small>
+ ${btn('quit','取消，回简报')}</div></section></div>`);
+ preview();jump(focus,align);
+}
+function update(){
+ preview();by('summary').textContent=label(trial);by('again').innerHTML=decision(trial).replace('id="decision" role="status"','id="repeat"');
+ if(!bit(trial)){
+  for(let i=0;i<3;i++)by('crop'+i).setAttribute('aria-pressed',trial.x===i*200);
+  by('rail').value=trial.x/200;by('rail').setAttribute('aria-valuetext',pos[trial.x/200]);
+ }
+ by('up').setAttribute('aria-pressed',trial.up);by('down').setAttribute('aria-pressed',!trial.up);
+}
+function proof(point='finalTitle',align='start'){
+ page='proof';
+ mount(`<div class="proof"><div class="final" id="finalTitle" tabindex="-1" role="group" aria-label="渡口两刻 · 第二幅成品试排">
+ <figure>${cv('result',label(trial)+'。'+assess(trial).info)}<figcaption>${label(trial)}</figcaption></figure>
+ <section><h2>简报第二幅 · 成品试排</h2><p id="before" class="caption">${caption}</p>${decision(trial)}
+ <div class="side">${btn('tune','回去调整','link mini')}${btn('checkOther','查开篇和海报','link mini')}</div>
+ <p class="fine" id="scope">${canUse()?'仅本页第二幅换为「'+inks[trial.pic].name+'」。不改原句、原件、开篇和海报。':'未换图。请回去调整，或取消试排。'}</p>
+ <div class="actions">${btn('confirm','确认仅换第二幅','hot',null,!canUse())}${btn('abandon','取消试排')}</div></section></div></div>`);
+ by('confirm').setAttribute('aria-describedby','before decision scope');plate(by('result'),trial,'clean');jump(point,align);
+}
+function visit(){
+ page='visit';
+ const work=returnPage!=='read';
+ mount(`<header class="head"><h2 id="reference" tabindex="-1">开篇和海报 · 只读</h2>${btn('return',work?'回第二幅试排':'回第二幅原句','link')}</header>
+ <p class="stamp">${work?'试排未采用 · 第二幅 '+label(trial):'简报 '+serial+' · 第二幅 '+label(edition)}<br>这里两处用的仍是初照。</p>
+ <div class="visit">${first()}<figure class="poster"><p class="fine">江上图志　／　海报</p><h2>候潮</h2>${cv('poster','候潮海报：初照局部，船在红灯右边。')}<figcaption>等风，也等一个人。</figcaption><p class="fine">初照 · 局部</p></figure></div>
+ <div class="actions">${btn('return2',work?'回第二幅试排':'回第二幅原句','primary')}${work?'':btn('resume','回续稿')}</div>`);
+ plate(by('morning'),opening,'all');
+ // 海报另取初照中间部分，不套第二幅题字或任何试排状态。
+ const c=by('poster');c.width=1200;c.height=1000;c.getContext('2d').drawImage(by('morning'),400,0,1200,1000,0,0,1200,1000);
+ jump('reference');
+}
+function goBack(){
+ if(page==='visit'){
+  if(returnPage==='edit')editor(trigger,'center');else if(returnPage==='proof')proof(trigger,'center');else book('sentence');
+ }else if(page==='proof')editor('proof','center');
+ else if(page==='edit'){
+  if(source){source=false;preview();jump('which')}
+  else discard();
+ }
+}
+function discard(){trial=null;notice='试稿已丢弃，第二幅没变。';book(entry)}
+function handle(id){
+ if(['enter1','enter2','enter3'].includes(id)){
+  remember();entry=id;trial={...edition};source=false;marked=false;notice='';editor();return;
+ }
+ if(['elsewhere','other','checkOther'].includes(id)){
+  remember();trigger=id;returnPage=page;visit();return;
+ }
+ if(id==='resume'){
+  if(page!=='read')book();jump('draft','center');return;
+ }
+ if(['cancel','quit','abandon'].includes(id)){discard();return}
+ if(['return','return2','tune'].includes(id)){goBack();return}
+ if(id==='confirm'&&page==='proof'&&canUse()){
+  edition=Object.freeze({...trial});trial=null;serial++;notice='已换第二幅。原句不动，开篇和海报仍用初照。';book('sentence');return;
+ }
+ if(page!=='edit')return;
+ if(id==='proof'){proof();return}
+ if(id==='see'){jump('which');return}
+ if(id==='locate'){jump('adjust');return}
+ if(id==='mark'){marked=!marked;preview();jump('which');return}
+ if(id==='switch'){source=!source;preview();jump('which');return}
+ if(id==='mat'||id==='split'){
+  mode=id;source=false;for(const key of ['mat','split'])by(key).setAttribute('aria-pressed',key===id);preview();jump('which');return;
+ }
+ if(id.startsWith('crop'))trial.x=Number(id.slice(-1))*200;
+ else if(id==='up'||id==='down')trial.up=id==='up';else return;
+ update();
+}
+leaf.addEventListener('click',ev=>{const target=ev.target.closest('button');if(target&&!target.disabled)handle(target.id)});
+leaf.addEventListener('change',ev=>{
+ if(ev.target.id!=='pic')return;
+ const pic=ev.target.value;trial={pic,x:pic==='bit'?null:200,up:false};marked=false;source=false;editor('pic');
+});
+leaf.addEventListener('input',ev=>{
+ if(ev.target.id==='rail'){trial.x=Number(ev.target.value)*200;update()}
+});
+// 拖动仅在整图取景时有效。捕获落在不重建的父层，触摸纵滚交回浏览器。
+let drag;
+leaf.addEventListener('pointerdown',ev=>{
+ if(ev.target.id!=='scene'||ev.target.dataset.view!=='mat'||!ev.isPrimary||ev.button!==0)return;
+ const image=by('image');image.setPointerCapture(ev.pointerId);
+ drag={image,id:ev.pointerId,trial,start:ev.clientX,x:trial.x,width:ev.target.getBoundingClientRect().width};
+});
+leaf.addEventListener('pointermove',ev=>{
+ if(!drag||drag.id!==ev.pointerId||drag.trial!==trial||!drag.image.isConnected)return;
+ const next=Math.max(0,Math.min(2,Math.round(drag.x/200+5*(ev.clientX-drag.start)/drag.width)))*200;
+ if(next!==trial.x){trial.x=next;update()}
+});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])leaf.addEventListener(event,ev=>{
+ if(!drag||drag.id!==ev.pointerId)return;
+ if(event!=='pointerup'&&drag.trial===trial&&drag.image.isConnected){trial.x=drag.x;update()}
+ drag=null;
+});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!ev.repeat&&ev.target.tagName!=='SELECT')goBack()});
+by('size').onchange=ev=>{document.documentElement.style.fontSize=ev.target.value+'px'};
+by('look').onchange=ev=>{document.body.dataset.look=ev.target.value;if(page==='edit')preview()};
+book();
+</script>
+</body></html>
