@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>离线排演</title>
+<style>
+*{box-sizing:border-box}
+:root{font:18px/1.58 system-ui,sans-serif;color-scheme:light}
+body{--paper:#f9f6ed;--ink:#182d31;--line:#908978;--side:#4d5e5d;--accent:#883622;--water:#185d62;--wash:#e7eee7;--sky:#d2e6e2;--red:#b6462b;margin:0;color:var(--ink);background:var(--paper);overflow-wrap:anywhere}
+body[data-look=night]{--paper:#0b182a;--ink:#edf4f7;--line:#638599;--side:#b2ccda;--accent:#ffcc8a;--water:#9fe3e3;--wash:#132f48;--sky:#254462;--red:#f0a761;color-scheme:dark;background:radial-gradient(ellipse 23rem 14rem at 73% 0,#173653,transparent),var(--paper)}
+body[data-look=press]{--paper:#f7e9ca;--ink:#211e1c;--line:#746857;--side:#584936;--accent:#922612;--water:#184b47;--wash:#e9d8b3;--sky:#d3bea0;--red:#a52315}
+main,footer{max-width:50rem;margin:auto;padding:.72rem clamp(12px,4vw,32px)}
+main{min-height:10rem}footer{padding-bottom:2rem;border-top:1px solid var(--line)}
+h1,h2,h3,p,blockquote,figure{margin:0}h1,h2,.voice,.serif{font-family:ui-serif,serif;line-height:1.38;text-wrap:pretty}
+h1{font-size:1.37rem;letter-spacing:.025em}h2{font-size:1.12rem}h3{font-size:1rem}button,textarea{font:inherit;color:inherit;min-width:48px;min-height:48px;max-width:100%;line-height:1.45}
+button{cursor:pointer;display:inline-block;border-radius:3px;border:1px solid var(--line);background:transparent;padding:.34rem .57rem;overflow-wrap:anywhere}
+button[aria-pressed=true]{font-weight:700;border-color:currentColor;box-shadow:inset 0 -3px var(--water);background:var(--wash)}
+button.primary{background:var(--water);border-color:var(--water);color:var(--paper);font-weight:700}
+button.quiet{border-color:transparent;color:var(--water);text-decoration:underline;text-underline-offset:.23em}
+button:active{transform:translateY(1px)}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}h1:focus,main:focus{outline:none}
+button:disabled{cursor:default}textarea{width:100%;display:block;padding:.46rem .6rem;background:var(--paper);border:1px solid var(--line);border-bottom:3px solid var(--water);min-height:5.4rem;resize:vertical;line-height:1.55}
+small,.small,.kicker,footer{font-size:max(.84rem,16px);color:var(--side)}.kicker{letter-spacing:.08em;font-weight:600}.read,.warning{color:var(--accent);font-weight:700}.read{font-size:.92rem}
+.stack{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:.67rem}.stack.tight{gap:.34rem}.row{display:flex;align-items:center;flex-wrap:wrap;gap:.38rem}.row>*{min-width:0}.row>button{min-width:48px}
+.bind{display:flex;flex-wrap:wrap;align-items:baseline;gap:.1rem .6rem;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:.4rem}.folio{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:650}
+.voice{font-size:1.36rem;font-weight:600;padding:.35rem 0}.caption{font-size:.89rem;color:var(--side)}.saying{padding:.28rem 0 .32rem .76rem;border-left:3px solid var(--accent)}.hinge{padding:.6rem .78rem;background:var(--wash);border-inline-start:4px solid var(--water)}
+.art{display:block;width:100%;max-height:9rem;margin:auto;color:var(--water);background:var(--sky)}.mast{display:grid;gap:.46rem;align-items:center;grid-template-columns:minmax(0,1fr)}
+.label{font-weight:700;color:var(--water)}.spot{font-size:1.07rem;font-weight:650}.lines{display:grid;gap:.48rem}.lines>*{min-width:0}.path{display:grid;gap:0;grid-template-columns:minmax(0,1fr)}.step{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr);gap:.25rem .8rem;padding:.35rem 0;border-bottom:1px solid var(--line)}
+.step.here{border-inline-start:4px solid var(--accent);padding-inline-start:.4rem}.person{padding:.46rem 0;border-bottom:1px solid var(--line)}.output{padding:.52rem 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.inkline{border-bottom:2px solid var(--water)}
+#draftLabel{display:block;margin-bottom:.32rem;font-weight:600}.paper{padding:.36rem 0}hr{border:0;border-top:1px solid var(--line);width:100%;margin:.1rem 0}
+[data-look=night] .saying{border-inline:0;text-align:end;padding:.22rem .8rem .26rem 0;border-inline-end:3px solid var(--accent)}
+[data-look=night] .mast{gap:.18rem;text-align:center}[data-look=night] .art{max-height:6rem;background:transparent}
+[data-look=night] .bind{flex-direction:row-reverse;align-items:center;border-bottom-style:dashed}[data-look=night] .voice{font-size:1.46rem}
+[data-look=night] .step{border:0;border-left:1px solid var(--line);padding-inline-start:.6rem;margin-left:.28rem;position:relative}
+[data-look=night] .step:before{content:'';width:.46rem;height:.46rem;background:var(--paper);position:absolute;left:-.29rem;top:calc(50% - .25rem);border-radius:50%;border:1px solid var(--side)}
+[data-look=night] .step.here:before{background:var(--accent)}[data-look=night] .person:nth-child(even){text-align:right}[data-look=night] .person:nth-child(even) .row{justify-content:end}
+[data-look=night] .hinge{border:0;border-top:1px solid var(--water);padding-inline:.6rem}[data-look=night] button{border-radius:14px}
+[data-look=press] h1{font-weight:900;font-size:1.6rem;letter-spacing:.07em}[data-look=press] .bind{border-top:5px solid var(--ink);padding-top:.34rem;border-bottom:3px double var(--ink)}
+[data-look=press] .mast{border-bottom:3px double var(--ink);padding-bottom:.44rem}[data-look=press] .saying{border:none;padding:0}
+[data-look=press] .voice{font-size:1.58rem;font-weight:900;padding:.14rem 0 .14rem .32em}[data-look=press] .read{border-bottom:2px solid currentColor}
+[data-look=press] .hinge{border:1px solid var(--ink);box-shadow:3px 3px var(--ink);background:var(--paper)}[data-look=press] button{border-radius:0}
+[data-look=press] .person{border-top:2px solid var(--ink);border-bottom:none}[data-look=press] .art{color:var(--accent)}
+@media(min-width:31rem){body:not([data-look=night]) .mast{grid-template-columns:minmax(0,4fr) minmax(0,5fr)}[data-look=press] .mast{align-items:stretch}[data-look=press] .path{grid-template-columns:repeat(3,minmax(0,1fr));gap:.32rem}[data-look=press] .step{grid-template-columns:minmax(0,1fr);align-content:start;align-items:start;border-top:2px solid var(--ink)}[data-look=press] .cast{grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem}[data-look=press] .person{display:flex;flex-direction:column;align-items:start;gap:.24rem}[data-look=press] .person .row{margin-top:auto}}
+@media(min-width:40rem){.lines{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:1.12rem}[data-look=press] .lines{grid-template-columns:minmax(0,1fr)}[data-look=night] .lines{grid-template-columns:minmax(0,5fr) minmax(0,4fr)}.paper{max-width:34rem}.mast .art{max-height:8rem}}
+@media(max-width:18rem){.step{grid-template-columns:minmax(0,1fr);justify-items:start}.voice,[data-look] .voice{font-size:1.12rem}[data-look] h1{font-size:1.18rem}button{padding-inline:.35rem}}
+@media(prefers-reduced-motion:no-preference){.watermark{animation:ink .42s ease-out}@keyframes ink{from{opacity:.18;transform:translateY(-3px)}to{opacity:1;transform:none}}}
+@media(forced-colors:active){button[aria-pressed=true]{border:3px double ButtonText;text-decoration:underline}.hinge,.output{border:2px solid CanvasText}.art{display:none}.read{border-bottom:1px solid CanvasText}}
+</style>
+</head>
+<body data-look="day">
+<main id="main" tabindex="-1"></main>
+<footer id="lab" class="stack" aria-label="离线研究选项"></footer>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const names=['递信','等灯','拆读'];
+const record='初八，他会回来。', letter='我初八归。', seen='只见信封。', mark='封口添了一道水痕，信还没拆。', invalid='她早知道归期。此说已撤回。';
+const side={meet:['另线 · 重逢','阿芜 · 旅客','在这一线，她已经读过信。','我得在初八前赶到渡口。'],south:['南市 · 复渡','阿芜 · 渡工','渡工自己读过一份同文副本。','初八那天，我多撑一趟。']};
+const drafts=[{v:'接信时，风忽然住了。',a:0,b:0},{v:'把信放在灯下。',a:4,b:6},{v:'纸上只写了一句话。',a:0,b:0}];
+let view='write',look='day',lens='event',at=1,writing=1,readable=true,rev=1,small=false,accepted=null,trial=null,aside='',status='',epoch=0;
+const btn=(id,text,cls='',press)=>`<button type="button" id="${id}" class="${cls}"${press===undefined?'':` aria-pressed="${press}"`}>${text}</button>`;
+const row=(...items)=>`<div class="row">${items.join('')}</div>`;
+const tag=(id,s,cls='')=>`<p id="${id}" class="${cls}">${s}</p>`;
+const title=(s,stamp='一封信　/　北渡')=>`<header class="bind"><h1 tabindex="-1" id="title">${s}</h1><span class="folio">${stamp}</span></header>`;
+const where=()=>`北渡 · 初遇 · ${names[at]}｜阿芜 · 旅客`;
+const ticket=()=>({rev,epoch,role:'traveller',line:'first',from:1,until:2});
+const valid=t=>readable&&t&&t.rev===rev&&t.epoch===epoch&&t.role==='traveller'&&t.line==='first'&&t.from===1&&t.until===2;
+const live=(t,i)=>valid(t)&&i>=t.from&&i<t.until;
+// No historical transcript, world-book text, draft or author's notes enter this projection.
+function project(i,t,other=''){
+ if(!readable)return null;
+ const source=other?side[other][2]:i===2?'拆读 · 亲见信文'+(valid(t)?'。水痕这笔已到期。':''):live(t,i)?`等灯 · 本人采用的第 ${rev} 版`:'递信 · 亲见信封'+(valid(t)?'。还没到水痕这笔。':'');
+ const unit=other||i===2?letter:live(t,i)?mark:seen;
+ const fit=[...unit].length<=(small?7:64);
+ const line=!fit?'不试排。没有容得下的完整摘句。':other?side[other][3]:unit===letter?'初八。我还能赶上渡船。':unit===mark?'慢些，别碰湿了的那道封口。':'这是谁捎来的信？';
+ return {source,unit,offer:fit?unit:'无 · 整条放不下',line,fit};
+}
+function output(x){return `<section class="output stack tight" id="output"><h2>这一拍，接一句</h2>${tag('source',x.source,'small')}${tag('eligible','可用依据｜'+x.unit)}${tag('offer','拟给助手｜'+x.offer,'label')}${tag('sample','纸上试句｜'+x.line,'serif spot')}${tag('limits',`只试这一条，限 ${small?7:64} 字。不含旧戏和私稿，不是完整请求，未发送。`,'small')}</section>`;}
+function art(i){return `<svg class="art" viewBox="0 0 360 126" aria-hidden="true" focusable="false">
+<path fill="currentColor" opacity=".17" d="M0 72L63 45 90 52 149 32 235 69 301 43 360 60V84H0Z"/>
+<g stroke="currentColor" fill="none"><path d="M0 78h360M0 98h120m124 0h116M20 108h60m145 3h125M14 87h36m188 0h74M48 118h224"/>
+<path d="M289 79V25l31 4v7m-45 43h32m-6-1V36" stroke-width="3"/><path d="M314 34h12v19h-12zM320 53v7" fill="var(--red)"/><path d="M307 86h23m-16 6h12m-8 13h14" stroke="var(--red)" stroke-width="2"/></g>
+<g transform="rotate(-6 146 70)" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.7">
+${i===2?'<path d="M78 49l62-37 68 37v51H78Z"/><path d="M95 86V24h92v62Z"/><path d="M78 49l65 30 65-30v51H78Z"/>':'<rect x="78" y="38" width="130" height="62"/><path d="M78 38l65 38 65-38M78 100l49-33m81 33-50-33"/><circle cx="143" cy="71" r="10" fill="var(--red)"/>'}
+${i===1?'<path class="watermark" d="M129 53q12 2 8 11t3 19q10 8 26 6" stroke="var(--water)" fill="none" stroke-width="5" opacity=".68"/>':''}</g></svg>`;}
+function page(){
+ const stage=['风停了。她接过一封信，只见信封。','灯还没亮。水从她袖口落下来，在封口洇开一道痕。','灯亮了。她拆开信，读到「我初八归。」'];
+ return title('初遇 · '+names[at],`北渡　/　0${at+1}`)+`<section class="mast">${art(at)}<div class="stack tight">${tag('beat',stage[at],'serif spot')}${at===1?`<div class="saying"><span class="read">旧戏 · 阿芜 · 北渡旅客</span><blockquote class="voice" id="old">${record}</blockquote></div>`:tag('actor','阿芜 · 北渡旅客','label')}</div></section>`+
+ row(btn('event',at===1?'沿戏查这句':'沿戏看经历'),btn('person','查阿芜所知'))+
+ (status?tag('status',status,'warning'):'')+
+ `<div class="paper"><label for="draft" id="draftLabel">初遇 · ${names[writing]}　我的草稿</label><textarea id="draft" rows="2" autocomplete="off" spellcheck="false"></textarea></div>`+
+ row(...names.map((n,i)=>i===at?'':btn('write'+i,`写${n}`,'quiet')))+tag('help','分拍留稿。只在本页，刷新清空，未发送。','small');
+}
+function timeline(){return `<section class="stack tight" id="timeline"><h2>沿着信走</h2><div class="path">${[seen,'封口添了水痕，仍未拆。','读到信文，才有信上归期的依据。'].map((text,i)=>`<div class="step ${i===at?'here':''}">${btn('t'+i,(look==='press'?'0'+(i+1)+' ':'')+names[i],'',at===i)}${tag('beat'+i,(at===i?'此拍｜':'')+text+(i===1&&valid(accepted)?' 已留一笔。':''))}</div>`).join('')}</div></section>`;}
+function people(){return `<section class="stack tight" id="people"><h2>谁读过这一封</h2><div class="stack tight cast"><div class="person"><h3>阿芜 · 北渡旅客</h3>${tag('who','初遇 · '+names[at]+'｜'+['只见信封。','没拆，归期未证。','已读正本。'][at])}</div>${Object.entries(side).map(([key,[name,person]])=>`<div class="person"><h3>${person}</h3>${tag('other'+key,name+'｜'+(key==='meet'?'另线已读。':'已读副本。'))}${row(btn(key,'查'+name.split(' · ')[1],'quiet'))}</div>`).join('')}</div></section>`;}
+function origin(){return row(btn('toDraft',`回${names[writing]}原稿`),at!==writing?btn('writeHere','接写'+names[at],'quiet'):'');}
+function study(){
+ const event=lens==='event';
+ const action=at===1?row(valid(accepted)?btn('remove','试撤下水痕'):btn('try','试留这道水痕','primary')):'';
+ const primary=(event?timeline():people())+action+output(project(at,accepted));
+ const cross=event?people():timeline();
+ return title(event?'戏到哪一拍':'阿芜亲见了什么',look==='night'?`第 ${at+1} 拍 / 共 3 拍`:`初遇　/　${names[at]}`)+tag('focus',where(),'label')+
+ (status?tag('status',status,'warning'):'')+
+ `<div class="stack tight">${at===1?tag('played','旧戏｜'+record,'saying'):''}${tag('why',['信封在手。这里没有她听说归期的记录。','信还没拆。这一拍没有归期的依据；她为何说中，未记。','她亲自读到了归期。这不证明拆信前就知道。'][at],'spot')}${row(btn('clue','核旧话出处','quiet'),btn('swap',event?'改从人查':'改沿戏查','quiet'))}</div>`+
+ `<div class="lines"><div class="stack">${primary}</div>${cross}</div>`+origin();
+}
+function clue(){return title('说中过，不等于读过','初遇 / 等灯 · 旧话')+
+ tag('signed','阿芜 · 北渡旅客，旧戏有署名。','label')+tag('played',record,'saying voice')+
+ tag('why','等灯时她没拆信。此前是否另听过，未记。没留下完整请求，不能断定这句怎么来的。','spot')+
+ tag('notes','作者手记｜'+letter+' 没告诉人物。')+tag('rule','世界书《归帆》｜因「信」入选「'+letter+'」；是否交给助手，未记。')+
+ tag('retired','从台词摘出｜'+(small?'篇幅不足，整条不列。':invalid)+' 不作依据。','warning')+
+ tag('history','旧话仍在历史里。只改这一笔，不能保证助手看不到旧话。')+
+ tag('name','旅客后来叫青禾。更早那句「天亮再走。」没记署名，不拿现在的名字补。','small')+row(btn('back','回'+names[at]+'核对'),btn('toDraft','回'+names[writing]+'原稿','quiet'));}
+function other(){const [place,who,experience]=side[aside];return title(place,'只读对照')+tag('identity',who,'label')+tag('otherFact',experience+'信上写着「'+letter+'」')+tag('untouched','这里不采用初遇的水痕。初遇还停在'+names[at]+'，没换稿。')+output(project(at,null,aside))+row(btn('back','回初遇 · '+names[at]),btn('toDraft','回'+names[writing]+'原稿','quiet'));}
+function review(){
+ const remove=trial.remove,before=project(at,accepted),after=project(at,remove?null:trial);
+ return title(remove?'撤下后怎么写':'先试下一句','第 '+rev+' 版 · 未采用这次改动')+
+ `<section class="stack tight hinge" id="decision">${tag('scope','只改北渡 · 初遇的旅客阿芜，从等灯起，到拆读前。','label')}
+ ${tag('change',(remove?'撤下｜':'留作依据｜')+mark,'spot')}${tag('before','现在拟给｜'+before.offer)}${tag('nowLine','现在试句｜'+before.line,'serif')}${tag('after','改后拟给｜'+after.offer,'label')}${tag('then','改后试句｜'+after.line,'serif')}
+ ${tag('except','递信只见信封。拆读后、重逢线和南市渡工仍有读信依据。旧戏、手记、世界书和草稿不改。')}${tag('warn','旧摘录仍撤回。只试这一条，不是完整请求，不能保证助手看不见旧话。','small')}</section>`+
+ tag('effects',`只在本页${remove?'撤下':'采用'}，不发送。`,'read')+row(btn('cancel','取消回原稿'),btn('apply',remove?'确认撤下':'采用到拆读前','primary'));
+}
+function controls(){
+ const options=view==='plain'?row(btn('return',readable?'回原稿':'回不可读页')):
+  readable?row(btn('short',small?'恢复 64 字':'只容 7 字','',small),btn('revision','换一版同文依据'),btn('lock','收回查阅权'),
+   btn('plain',view==='review'?'取消预览，试普通问答':view==='write'?'试普通问答':'结束查阅，试普通问答')):
+  row(btn('restore','恢复查阅权'),btn('plain','试普通问答'));
+ return `<p>离线排演 · 只用虚构文字。请勿填写真实资料。</p>${row(...['day','night','press'].map((k,i)=>btn(k,['晴昼','蓝夜','画报'][i],'',look===k)))}${options}`;
+}
+function paint(focus='title'){
+ const text=view==='plain'?title('普通问答','离线例题')+tag('question','八点入场，几点开场？','voice')+tag('answer','只知道八点入场。几点开场，没给出。'):!readable?title('此处不可读','离线演练')+tag('closed','已收起相关内容。本页试留和预览作废，私稿暂不显示。'):({write:page,study,clue,other,review})[view]();
+ $('main').innerHTML=`<div class="stack">${text}</div>`;$('lab').innerHTML=controls();
+ if($('draft')){
+  const box=$('draft'),d=drafts[writing];box.value=d.v;box.setSelectionRange(d.a,d.b,d.dir||'forward');
+  const save=()=>{if(box.isConnected)Object.assign(d,{v:box.value,a:box.selectionStart,b:box.selectionEnd,dir:box.selectionDirection});};
+  for(const e of ['input','blur','select','keyup','pointerup'])box.addEventListener(e,save);
+ }
+ const node=$(focus)||$('title');node.focus({preventScroll:true});
+ if(focus==='title')scrollTo(0,0);else node.scrollIntoView({block:'nearest'});
+}
+function home(i=writing){writing=at=i;view='write';trial=null;aside='';paint('draft');}
+function act(id){
+ if(['day','night','press'].includes(id)){look=id;document.body.dataset.look=id;paint(id);return;}
+ if(id==='plain'){trial=null;aside='';view='plain';at=writing;status='';paint();return;}
+ if(id==='return'){if(readable)home();else{view='closed';paint();}return;}
+ if(id==='lock'||id==='restore'){
+  readable=id==='restore';epoch++;trial=accepted=null;aside='';status=readable?'重新查阅。旧决定作废，须另核。':'';at=writing;view=readable?'write':'closed';paint();return;
+ }
+ if(!readable||view==='plain')return;
+ status='';
+ if(id==='revision'||id==='short'){
+  if(id==='revision'){rev++;accepted=null;status=`依据改为第 ${rev} 版。字相同，旧试留和预览仍作废。`;}
+  else{small=!small;status=`现在限 ${small?7:64} 字。只放整条；试看的改动已取消。`;}
+  trial=null;aside='';view='study';paint();return;
+ }
+ if(id==='event'||id==='person'){lens=id;view='study';}
+ else if(id==='swap'){lens=lens==='event'?'person':'event';}
+ else if(id==='clue'){view='clue';}
+ else if(id==='meet'||id==='south'){aside=id;view='other';}
+ else if(id==='back'){const target=aside||'clue';aside='';view='study';paint(target);return;}
+ else if(/^t[012]$/.test(id)){at=Number(id[1]);}
+ else if(id==='toDraft'||id==='cancel'){home();return;}
+ else if(id==='writeHere'){home(at);return;}
+ else if(/^write[012]$/.test(id)){home(Number(id[5]));return;}
+ else if((id==='try'||id==='remove')&&view==='study'&&at===1){trial={...ticket(),remove:id==='remove'};view='review';}
+ else if(id==='apply'&&view==='review'&&at===1&&valid(trial)){
+  accepted=trial.remove?null:ticket();trial=null;view='study';status=accepted?'水痕已留到拆读前。只在本页。':'水痕已撤下，旧摘录仍撤回。';
+ }else return;
+ paint();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.isConnected)act(b.id);});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.isComposing||e.repeat)return;
+ const key={review:'cancel',study:'toDraft',clue:'back',other:'back',plain:'return'}[view];if(key){e.preventDefault();act(key);}});
+paint();
+</script>
+</body>
+</html>
