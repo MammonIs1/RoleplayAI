@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>少了三度，真的更省吗？ · 剧场联排</title>
+<style>
+*{box-sizing:border-box}html{font:18px/1.52 system-ui,sans-serif}body{--bg:#f2f6ef;--ink:#132c31;--sub:#435b5c;--hot:#006851;--sun:#ffc844;--wash:#daebe3;--wire:#8aa69e;--on:#fff;--art:#83cdad;--sea:#093945;margin:0;background:var(--bg);color:var(--ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;accent-color:var(--hot)}
+body[data-skin=night]{--bg:#0d1a30;--ink:#e8f3ff;--sub:#b6cade;--hot:#ffd689;--sun:#fff2cd;--wash:#183556;--wire:#6283a8;--on:#102136;--art:#3d77b1;--sea:#89bdff;color-scheme:dark}
+body[data-skin=press]{--bg:#fff4dc;--ink:#291e18;--sub:#6b4832;--hot:#a42b17;--sun:#f55b30;--wash:#f7e2be;--wire:#b78f62;--on:#fff9eb;--art:#e69845;--sea:#31211a}
+h1,h2,h3,p,blockquote,figure{margin:0}h1,h2,h3{line-height:1.22;text-wrap:balance}h1{font-size:1.76rem;letter-spacing:-.03em}h2{font-size:1.28rem}h3{font-size:1.05rem}small,.sub,figcaption{font-size:.88rem;color:var(--sub)}b,strong{font-weight:740}em{font-style:normal;font-weight:740;color:var(--hot)}
+button,textarea,input{font:inherit;color:inherit;background:transparent;border:1px solid var(--wire);border-radius:0;min-width:min(48px,100%);min-height:48px;max-width:100%;overflow-wrap:anywhere}button{cursor:pointer;padding:.35rem .58rem;font-weight:640;line-height:1.36;touch-action:manipulation}button[aria-pressed=true]{color:var(--hot);box-shadow:inset 0 -3px var(--hot);font-weight:800}button.primary{background:var(--hot);border-color:var(--hot);color:var(--on)}button.plain{border-color:transparent;color:var(--hot);text-decoration:underline;text-underline-offset:.22em}button:hover{outline:1px solid currentColor;outline-offset:-3px}button:active{transform:translateY(1px)}:focus-visible{outline:3px solid var(--hot);outline-offset:2px}button:disabled{border-style:dashed;background:transparent;color:var(--sub);cursor:default}textarea,input{padding:.6rem;background:var(--bg);width:100%;display:block;margin:.38rem 0}textarea{resize:vertical}input{max-width:14rem}
+.bar,.action,.nav,.line{display:flex;gap:.42rem;align-items:center;flex-wrap:wrap}.line{justify-content:space-between}.line>*,.bar>*,.action>*{min-width:0}.action button{min-width:min(48px,100%)}.bar{gap:.1rem;font-size:.87rem}.bar button{border:none;padding:.26rem .48rem}.wrap{max-width:49rem;margin:auto;padding:0 clamp(12px,4vw,32px)}.nav{justify-content:space-between;border-bottom:1px solid var(--wire);padding:.28rem 0}.brand{display:flex;align-items:center;gap:.44rem;font-weight:770;font-size:.86rem;letter-spacing:.08em}.mark{display:inline-block;width:1.25em;height:1em;background:linear-gradient(to right, var(--hot) 32%,transparent 32% 46%,var(--hot) 46% 100%);transform:skewX(-16deg);margin-left:.1rem}
+main{padding-bottom:1.2rem}.stack>*+*{margin-top:.8rem}.lead{display:grid;align-items:center;padding:1rem 0 .9rem;grid-template-columns:minmax(0,1fr) min(27%,9rem);gap:3%}.lead svg{width:100%;display:block}.lead .folio{color:var(--hot);font-size:.86rem;letter-spacing:.12em;font-weight:730;margin-bottom:.35rem}.lead h1 span{display:block}.quote{border-left:3px solid var(--wire);padding-left:.66rem}.quote p{margin-top:.2rem}.work{border-top:2px solid var(--ink);padding-top:.55rem}.switch{display:flex;flex-wrap:wrap;gap:.15rem}.switch button{border:none;min-width:min(48px,100%)}.note{padding:.55rem .7rem;border-inline-start:.21rem solid var(--hot);background:var(--wash)}.summary small{display:block;margin-top:.2rem}.toolbar{display:flex;gap:.45rem;align-items:center;justify-content:space-between;flex-wrap:wrap}.fine{color:var(--sub);font-size:.86rem}.minor{font-size:.89rem}.venue{padding:.55rem 0 .7rem;border-top:1px solid var(--wire)}.head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}.head h3{font-size:1.07rem}.head .go{min-height:48px;border:0;padding:0;text-align:left;text-decoration:underline;text-underline-offset:.25em;color:var(--hot)}.ordinal{display:none}.judgment{font-size:.92rem;margin-top:.16rem}.compare{container-type:inline-size}.caption{margin:.3rem 0 .5rem}.measure{width:100%;border-collapse:collapse;table-layout:fixed;text-align:right}.measure td,.measure th{padding:.14rem 0 .14rem .22rem}.measure th{font-size:.88rem;color:var(--sub);font-weight:570}.measure th:first-child{width:19%;padding-left:0;text-align:left}.measure th:nth-child(2){width:21%}.measure th:nth-child(3){width:22%}.measure tr:last-child td{font-weight:730}.measure thead{border-bottom:1px dotted var(--wire)}.measure tbody tr:last-child{background:var(--wash)}.measure td[data-empty]{font-weight:500!important;color:var(--sub)}.tiny{display:none}
+.plot{display:grid;grid-template-columns:1fr 1fr;gap:.72rem}.axis{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.24rem;align-items:baseline}.axis small{font-size:.82rem}.lane{min-width:0}.ruler{margin:.28rem .42rem .1rem;position:relative;height:1.42rem;border-inline:1px solid var(--wire);background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--wire) calc(25% - 1px) 25%)}.ruler i{position:absolute;left:0;width:var(--x);border-top:2px solid var(--sub);top:.3rem}.ruler i:after{content:'';display:block;position:absolute;border:2px solid var(--sub);height:.38rem;width:.38rem;box-sizing:border-box;right:-.19rem;top:0;transform:translateY(-63%);border-radius:50%;background:var(--bg)}.ruler i.now{top:1rem;border-top:4px solid var(--hot)}.ruler i.now:after{width:.48rem;height:.48rem;right:-.24rem;background:var(--hot);border:none;border-radius:0;transform:translateY(-72%) rotate(45deg)}.ruler .blank{display:block;border-top:1px dashed var(--sub);position:absolute;top:1rem;width:100%}.numbers{font-size:1rem}.span{margin-top:.1rem;font-size:.92rem}.foot{border-top:2px solid var(--ink);padding-top:.75rem}.navback{padding-top:.65rem}.calc{border-top:2px solid var(--ink);padding:.62rem 0;border-bottom:1px solid var(--wire)}.calc p+p{margin-top:.35rem}.guide{position:relative;margin:.55rem 0 .35rem;display:grid;grid-template-columns:1fr auto 1fr;align-items:start;gap:.3rem;text-align:center;line-height:1.32}.guide span{padding-top:.48rem;border-top:3px solid var(--wire)}.guide span:first-child{border-color:var(--hot)}.guide b{padding:.13rem .25rem;border:2px solid var(--hot)}.stub{border-block:1px dashed var(--wire);padding:.78rem 0}.clip{white-space:pre-line;user-select:text}.pad{border-top:1px solid var(--wire);padding:.9rem 0 2.4rem}.pad label{font-weight:760}.pad .fine{margin:.7rem 0}.rail{border-top:2px solid var(--ink);padding-top:.72rem}.list{border-top:1px solid var(--wire);padding:.6rem 0}.list button{text-align:left}.alert{font-weight:700;color:var(--hot)}#announce{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+[data-skin=night] .lead{grid-template-columns:min(26%,9rem) minmax(0,1fr);background:radial-gradient(ellipse at 10% 60%,#193e62 0%,transparent 63%)}[data-skin=night] .lead svg{order:-1}[data-skin=night] .head{justify-content:flex-start}[data-skin=night] .venue{padding-inline-start:.72rem;border-inline-start:2px solid var(--wire)}[data-skin=night] .venue[data-choice=rise],[data-skin=night] .venue[data-choice=need]{border-inline-start:4px solid var(--hot)}[data-skin=night] .ordinal{display:inline-block;letter-spacing:.05em;font:700 .85rem/1.5 monospace;color:var(--sub);margin-inline-end:.5rem}[data-skin=night] .quote{border-left:0;border-right:3px solid var(--wire);padding:0 .65rem 0 0;text-align:right}[data-skin=night] .measure tbody tr:last-child{background:none}[data-skin=night] .measure tr:last-child td{color:var(--hot)}[data-skin=night] .calc{border-top:1px solid var(--hot);background:var(--wash);padding-inline:.55rem}
+[data-skin=press] h1,[data-skin=press] h2,[data-skin=press] h3,[data-skin=press] blockquote{font-family:serif}[data-skin=press] .lead{text-align:center;border-bottom:4px double;border-top:1px solid;padding-block:.7rem;grid-template-columns:min(32%,11rem) minmax(0,1fr)}[data-skin=press] .lead svg{order:-1}[data-skin=press] .folio{letter-spacing:.15em;font-weight:820}[data-skin=press] .quote{padding:0;text-align:center;border:0}[data-skin=press] .venue{border-top:1px solid var(--ink)}[data-skin=press] .venue:nth-child(odd){border-top:3px double var(--ink)}[data-skin=press] .ordinal{display:inline-block;padding-right:.4rem;color:var(--hot);font:italic 700 1.28rem/1 serif}[data-skin=press] .measure tbody tr:last-child{background:none;border-bottom:1px solid var(--wire)}[data-skin=press] .measure td{border-inline-start:1px dotted var(--wire);padding-inline-end:.16rem}[data-skin=press] .note{border:0;padding:.42rem 0;border-block:1px solid var(--ink);background:none}[data-skin=press] .calc p{padding-left:.45rem;border-left:2px solid var(--ink)}
+@media(min-width:42rem){.venue{display:grid;grid-template-columns:9rem minmax(0,1fr);column-gap:1.4rem;align-items:center}.head{flex-direction:column;align-items:start;gap:0}.venue .judgment{grid-column:2}.venue .head{grid-row:1/3}.lead h1 span{display:inline}.lead{grid-template-columns:minmax(0,1fr) min(25%,8rem)}[data-skin=press] .lead,[data-skin=night] .lead{grid-template-columns:min(22%,8rem) minmax(0,1fr)}[data-skin=press] .head{border-right:1px solid var(--ink)}[data-skin=night] .venue{grid-template-columns:10rem minmax(0,1fr)}}
+@container (max-width:15rem){.plot{grid-template-columns:1fr}.measure{display:none}.tiny{display:block}.tiny p{padding:.18rem 0}.tiny p:last-child{border-top:1px dotted var(--wire)}.guide{display:flex;flex-direction:column;text-align:left}.guide span{border-top:none;padding:0}.guide b{padding:.1rem .36rem}}
+@media(max-width:310px){.lead svg{display:none}body[data-skin] .lead{display:block}}@media(forced-colors:active){button[aria-pressed=true]{text-decoration:underline;border:2px solid Highlight}button.primary{border:2px solid ButtonText}.ruler i.now:after{border:2px solid CanvasText}.ruler{border:1px solid CanvasText}body[data-skin] .lead{background:Canvas}.mark{border:2px solid CanvasText}}
+/* The numbers are not decoration: keep their type size when the chart stacks. */
+.span{font-size:1rem}.axis b{font-size:.88rem}.head .go{min-width:48px}.venue[data-choice=scope] .ruler{background:none;border-block:1px dashed var(--wire)}
+#preview>*+*{margin-top:.36rem}#preview .calc{padding-block:.32rem}#preview .calc p+p{margin-top:.1rem}#preview h2{font-size:1.1rem}.stack .choices{margin-top:.46rem}.choices button{flex:auto}.choices .primary{flex:3 1 auto}
+@media(max-height:430px){body[data-skin] .lead{display:block;text-align:left;padding:.44rem 0}.lead svg,.lead .folio{display:none}.lead h1{font-size:1.2rem}.lead h1 span{display:inline}}
+@media(forced-colors:active){.ruler i.now:after{background:CanvasText;forced-color-adjust:none}}
+</style></head>
+<body data-skin="day">
+<div class="wrap">
+<header class="nav"><span class="brand"><i class="mark" aria-hidden="true"></i>剧场联排</span><nav aria-label="版式" class="bar"><button id="day" aria-pressed="true">晴昼</button><button id="night" aria-pressed="false">蓝夜</button><button id="press" aria-pressed="false">画报</button></nav></header>
+<main id="sheet"></main>
+<footer class="pad"><label for="draft">下一句 · 未发</label><textarea id="draft" rows="2" autocomplete="off" placeholder="只在这页试写，不会发送"></textarea><p class="fine">合成试页 · 仅本页内存，刷新即清空。勿填真实资料。</p><button id="up" class="plain">回到上面</button></footer>
+<div role="status" id="announce"></div>
+</div>
+<script>
+'use strict';
+(() => {
+const $=id=>document.getElementById(id);
+const source=Object.freeze([
+  ['hall','礼堂','东 1',12,120,9,null], ['small','小厅','东 2',12,120,9,120],
+  ['studio','排练厅','西 1',8,120,6,60], ['gate','门厅','西 2',4,60,0,60],
+  ['light','灯桥','西 3',0,60,3,60], ['wing','侧台','南 1 → 南 1 加走廊，范围变',12,120,9,60]
+].map(([id,name,meter,a,t,b,u])=>Object.freeze({id,name,meter,a,t,b,u})));
+const ticket=Object.freeze({old:'礼堂 · 东 1 · 上周五 · 14:00 至 16:00，全程连续。',current:'礼堂 · 东 1 · 本周五 · 14:00 至 15:00，全程连续。'});
+const skins=['day','night','press'];
+let skin='day',mode='table',page='all',filtered=false,pick='hall',rev=0,work=null,trial=null,raw='',proofs=[],proofIndex=0,backTo='all',stamp=0;
+const rate=(q,m)=>m===null?null:q*60/m;
+const exact=x=>Number(x.toFixed(3))===x;
+const n=x=>x===null?'缺时':exact(x)?String(x):'约'+Number(x.toFixed(3));
+const period=x=>x===null?'未记':String(x);
+const who=w=>!w?'原表未记时长':w.kind==='slip'?'本周单':'手填假设';
+function rows(w=work){return source.map(r=>{
+  const u=r.id==='hall'&&w?w.min:r.u,p=rate(r.a,r.t),q=rate(r.b,u);
+  const diff=u===null?null:r.b*r.t-r.a*u;
+  const status=r.id==='wing'?'scope':diff===null?'need':r.b<r.a&&diff>0?'rise':'other';
+  const tag=r.id==='hall'&&w?who(w)+' · ':r.id==='gate'?'本周实读 0 · ':r.id==='light'?'上周实读 0 · ':'';
+  const say=tag+(status==='scope'?'范围变，不可比':status==='need'?'总量少，缺本周时长':
+      (r.a>r.b?'总量少':'总量多')+'，每小时'+(diff>0?'多':diff<0?'少':'持平'));
+  return {...r,u,p,q,status,say};
+});}
+function summary(list){
+  const names=s=>list.filter(r=>r.status===s).map(r=>r.name+(r.id==='hall'?'（'+who(work)+'）':'')).join('、');
+  return `<section class="summary note" id="summary"><b>总量少，每小时多</b><p id="found">${names('rise')}</p><small id="except">${names('need')?'缺时：礼堂。':''}范围变：${names('scope')}。其余 ${list.filter(r=>r.status==='other').length} 处不符合。</small>${work?`<small id="basis">礼堂按${who(work)} ${work.min} 分钟${work.kind==='manual'?'，仅作假设':''}。</small>`:''}</section>`;
+}
+function header(){
+  const art={
+    day:'<circle fill="var(--sun)" cx="69" cy="35" r="24"/><path fill="var(--art)" d="M4 13h45v73H4zM60 57h34v29H60z"/><path fill="var(--sea)" d="M4 13l45 12v61H4zm49 51h18v22H53zm22-8h19v30H75z"/><path stroke="var(--bg)" stroke-width="2" d="M15 28v47m10-43v43m10-40v40"/><path stroke="var(--ink)" stroke-width="2" d="M0 91h99M55 8h42"/>',
+    night:'<path fill="var(--art)" d="M8 85L68 9l6 5-20 71zm78 0L34 10l-7 5 17 70z"/><path fill="var(--sea)" d="M17 14h13v9H17zm49-5h18v9H66zM2 85h96v4H2z"/><path stroke="var(--sun)" stroke-width="2" d="M21 7v7m56-9v12M14 94h73"/><ellipse cx="49" cy="79" rx="28" ry="5" fill="var(--sun)"/><path fill="var(--bg)" d="M49 45l9 32H38z"/><circle cx="49" cy="42" r="5" fill="var(--bg)"/>',
+    press:'<path d="M0 3h100v92H0z" fill="var(--sea)"/><circle cx="50" cy="45" r="31" fill="var(--sun)"/><path d="M3 9q33 16 9 52l12 22H3zm94 0Q64 25 88 61L76 83h21z" fill="var(--art)"/><path d="M0 74q47-24 100 0v21H0z" fill="var(--sea)"/><path d="M6 89h88M24 82h52M41 75h18" fill="none" stroke="var(--bg)" stroke-width="3"/>'
+  };
+  return `<div class="lead"><div><p class="folio">${{day:'周五 / 六处电表',night:'周五 / 场灯落下',press:'剧场便笺 · 周五'}[skin]}</p><h1>少了三度，<span>真的更省吗？</span></h1></div><svg viewBox="0 0 100 100" aria-hidden="true">${art[skin]}</svg></div>`;
+}
+function table(r){
+  const pair=(when,q,m,v)=>`<tr><th scope="row">${when}</th><td>${q}</td><td>${period(m)}</td><td${m===null?' data-empty':''}>${n(v)}</td></tr>`;
+  const phrase=(w,q,m,v)=>`<p>${w}：${q} 度，${m===null?'分钟未记，每小时缺时':m+' 分钟，每小时 '+n(v)+' 度'}</p>`;
+  return `<div class="numbers"><table class="measure" aria-label="${r.name} 两个周五"><thead><tr><th scope="col">周五</th><th scope="col">度</th><th scope="col">分钟</th><th scope="col">度/时</th></tr></thead><tbody>${pair('上周',r.a,r.t,r.p)}${pair('本周',r.b,r.u,r.q)}</tbody></table><div class="tiny">${phrase('上周',r.a,r.t,r.p)}${phrase('本周',r.b,r.u,r.q)}</div></div>`;
+}
+function chart(r,cap){
+  function lane(title,a,b,max){
+    const mark=(x,c)=>x===null?'<span class="blank"></span>':`<i class="${c}" style="--x:${100*x/max}%"></i>`;
+    return `<div class="lane"><div class="axis"><b>${title}</b><small>0–${max}</small></div><div class="ruler" aria-hidden="true">${mark(a,'was')}${mark(b,'now')}</div><p class="numbers">上 ${n(a)}　<b>本 ${n(b)}</b></p></div>`;
+  }
+  return `<div><div class="plot">${lane('度',r.a,r.b,12)}${lane('度/时',r.p,r.q,cap)}</div><p class="span">分钟：上 ${r.t}　<b>本 ${period(r.u)}</b></p></div>`;
+}
+function readout(r,cap){return mode==='table'?table(r):chart(r,cap);}
+const scale=list=>Math.ceil(Math.max(12,...list.flatMap(r=>[r.p,r.q??0]))/6)*6;
+const legend=()=>mode==='table'?'上周、本周均为周五。度＝kWh，度/时为每小时用电。':'上＝上周五（上轨圆点），本＝本周五（下轨菱形）。度＝kWh；度/时另用一尺，按六处定标。缺时不画点。';
+function venue(r,cap){
+  const no=String(source.findIndex(x=>x.id===r.id)+1).padStart(2,'0');
+  return `<article id="row-${r.id}" class="venue" data-choice="${r.status}"><div class="head"><h3><span aria-hidden="true" class="ordinal">${no}</span><button class="go" id="go-${r.id}" aria-label="核算${r.name}">${r.name} ↗</button></h3><small>${r.meter}</small></div><div class="compare">${readout(r,cap)}</div><p class="judgment">${r.say}</p></article>`;
+}
+const swap=()=>`<nav class="switch" aria-label="比较方式"><button id="table" aria-pressed="${mode==='table'}">数表</button><button id="plot" aria-pressed="${mode==='plot'}">量图</button></nav>`;
+function all(){
+  const list=rows(),cap=scale(list);
+  return `<div class="stack">${header()}<blockquote class="quote"><small>旧答 · 待核</small><p>礼堂从 12 度降到 9 度，平均每小时也少了。</p></blockquote>
+    <h2>这周五，哪些地方总量少了，平均每小时反而多了？</h2>
+    <div class="work toolbar"><b id="rev" tabindex="-1">本页第 ${rev+1} 版</b>${swap()}</div>${filtered?summary(list):''}
+    <div class="action"><button class="primary" id="inspect">查礼堂时长</button><button id="filter" aria-pressed="${filtered}">${filtered?'看全六处':'只看符合'}</button><button id="proofs">清样 ${proofs.length}</button></div>
+    <section id="overview" tabindex="-1"><h2 class="minor">${filtered?'只列符合项':'六处抄表'} · 点场所核算</h2><p class="caption fine">${legend()}</p><div id="items">${list.filter(r=>!filtered||r.status==='rise').map(r=>venue(r,cap)).join('')}</div></section>
+    ${filtered?'':summary(list)}<div class="action foot"><button id="first">回到比较</button><button id="again">核礼堂</button><button id="write">续写下一句</button></div></div>`;
+}
+function explanation(r){
+  const steps=(w,q,m,x)=>`${w}：${m===null?`${q} 度，时长未记，不能相除。`:`${q} × 60 ÷ ${m} ${exact(x)?'=':'≈'} ${n(x).replace('约','')} 度/时`}`;
+  return `<div class="calc"><p>${steps('上周',r.a,r.t,r.p)}</p><p>${steps('本周',r.b,r.u,r.q)}</p><p><em>${r.say}</em></p></div>`;
+}
+function notes(){return `<button id="proofs">清样 ${proofs.length}</button>`;}
+const previous=()=>`<div class="navback line"><button id="back">← 回六处</button>${swap()}</div>`;
+function detail(){
+  const list=rows(),r=list.find(x=>x.id===pick);
+  return `<div class="stack">${previous()}<section id="audit" class="stack" tabindex="-1"><h1>${r.name} <small>· ${r.meter}</small></h1><p>本页第 ${rev+1} 版 · ${pick==='hall'?who(work):'原表'} · 两个周五</p>
+    <div class="compare"><p class="fine caption">${legend()}</p>${readout(r,scale(list))}</div>${explanation(r)}</section>
+    ${pick==='hall'?`<p class="fine">原表：本周 9 度，时长未记。${work?.kind==='slip'?ticket.current:'不凭单就只能作假设。'}${r.q!==null&&!exact(r.q)?'显示约数，比较用未舍入值。':''}</p>
+    <div class="action"><button class="primary" id="slips">查两张单</button><button id="manual">手填试算</button>${work?'<button id="reset">试回原表</button>':''}</div>
+    <section class="note compare"><h2 class="minor">礼堂的分界</h2><p>本周 9 度，要与上周每小时 6 度持平，用时是 9 × 60 ÷ 6。</p><div class="guide"><span>不足 90 分<br>每小时多</span><b>90 分<br>持平</b><span>超过 90 分<br>每小时少</span></div><small>这是条件，不是实测时长。</small></section>
+    <div class="action"><button id="keep">${proofs.some(v=>v.rev===rev)?'重看本版清样':'留礼堂文字清样'}</button>${notes()}</div><p class="fine">仅存本页，改数不改旧清样。清样不是可编辑表格。</p>`:
+    `<p>${r.id==='wing'?'两个读数各自可算，范围不同，不能据此比较。':r.id==='light'?'上周实读为零，不报增长百分比。':r.id==='gate'?'本周实读为零，不是漏记。':'两周均按相同表计与范围核算。'}</p>`}
+    <button id="done">回六处</button></div>`;
+}
+function proofText(){
+  const r=rows().find(v=>v.id==='hall');
+  return `礼堂 · 东 1 · 本页第 ${rev+1} 版\n留样时：${$(skin).textContent} · ${$(mode).textContent}。\n同一表计与范围，按各次联排全程核算。度＝kWh。\n上周五：12 度，120 分钟，12 × 60 ÷ 120 = 6 度/时。\n本周五：原表 9 度，时长未记。${!work?'每小时无法判断。':`\n${work.kind==='slip'?ticket.current:'手填假设，非单据。'}按 ${r.u} 分钟，9 × 60 ÷ ${r.u} ${exact(r.q)?'=':'≈'} ${n(r.q).replace('约','')} 度/时。`}\n${r.say}。`;
+}
+function paper(){
+  const v=proofs[proofIndex];
+  return `<div class="stack"><div class="navback"><button id="fromProof">← 回${backTo==='detail'?'礼堂':'六处'}</button></div><h1>礼堂 · 文字清样</h1>
+    <p>当前工作数是第 ${rev+1} 版。${v?'这里只读，不会替换。':'还没留下清样。进礼堂，核对后可留一份。'}</p>
+    ${v?`<section class="rail stack"><h2 id="age" tabindex="-1">${v.rev===rev?'与本页同版':'旧清样 · 不是现算'}</h2><p class="clip" id="paper">${v.text}</p></section><nav aria-label="清样版本" class="action">${proofs.map((x,i)=>`<button id="read-${i}" aria-pressed="${i===proofIndex}">第 ${x.rev+1} 版</button>`).join('')}</nav>`:''}
+    <p class="fine">只留文字和来处，不留交互；刷新即清空。</p><button id="returnWork">核当前礼堂</button></div>`;
+}
+function edit(){
+  return `<div class="stack"><div class="navback"><button id="cancel">← 取消，回礼堂</button></div><h2>礼堂 · 东 1 · 本周五</h2>
+  <p>本页第 ${rev+1} 版：${who(work)}${work?' '+work.min+' 分钟':''}。原表 9 度。</p>
+  ${page==='slips'?`<h3>哪张单能补本周？</h3><section class="stub stack"><p>${ticket.old}</p><button id="old">试用上周单</button></section><section class="stub stack"><p>${ticket.current}</p><button id="current">试用本周单</button></section>`:
+    page==='manual'?`<div><label for="minutes">手填假设 · 整数 1–480 分钟</label><input inputmode="numeric" autocomplete="off" id="minutes" aria-describedby="tip preview"><p id="tip" class="fine">只收半角数字，不加前导零。相同分钟也不算凭单。</p></div><button id="try">预览假设</button>`:'<p>撤下本人补的时长，恢复原表未记；旧清样不变。</p><button id="renew">预览恢复</button>'}
+    <section id="preview" class="stack" tabindex="-1" aria-live="polite"></section><div class="action choices"><button id="discard">放弃试算</button></div></div>`;
+}
+function preview(candidate){
+  const r=rows(candidate).find(v=>v.id==='hall');
+  trial=Object.freeze({candidate,rev,stamp,raw});
+  $('preview').innerHTML=`<h2>预览 · 还没采用</h2><p id="before" class="fine">原用第 ${rev+1} 版：${who(work)}${work?' '+work.min+' 分钟':''}。</p><p>${candidate?.kind==='slip'?ticket.current:'礼堂 · 东 1 · 本周五：'+(candidate?'假设 '+candidate.min+' 分钟，非单据。':'回到时长未知。')}</p>${explanation(r)}`;
+  $('use')?.remove();
+  $('discard').insertAdjacentHTML('afterend',`<button class="primary" id="use">${candidate?`采用${candidate.kind==='slip'?'本周单':'假设'} ${candidate.min} 分钟`:'采用原表未记'}</button>`);
+  goto('preview');
+}
+function drop(reason){trial=null;$('use')?.remove();if($('preview'))$('preview').textContent=reason;}
+function goto(id){const e=$(id);if(!e)return;e.focus({preventScroll:true});e.scrollIntoView({block:'start'});}
+function render(anchor){
+  stamp++;trial=null;document.body.dataset.skin=skin;
+  skins.forEach(id=>$(id).setAttribute('aria-pressed',id===skin));
+  $('sheet').innerHTML=page==='all'?all():page==='detail'?detail():page==='proof'?paper():edit();
+  if($('minutes'))$('minutes').value=raw;
+  if(anchor&&$(anchor))goto(anchor);else{window.scrollTo(0,0);$('sheet').tabIndex=-1;$('sheet').focus({preventScroll:true});}
+}
+function leave(){
+  if(page==='proof'){page=backTo;render('proofs');}
+  else if(page==='detail'){page='all';render(filtered&&rows().find(r=>r.id===pick).status!=='rise'?'filter':'go-'+pick);}
+  else if(page!=='all'){const at=page;page='detail';raw='';render(at);}
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing&&page!=='all'){e.preventDefault();leave();}});
+document.addEventListener('input',e=>{if(e.target===$('minutes')){raw=e.target.value;drop(trial?'已改字，请重新预览。':'');}});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||!b.isConnected||b.disabled)return;const id=b.id;
+  if(skins.includes(id)){
+    const changing=skin!==id;if(!changing)return;const lost=!!trial;skin=id;render();if(lost)drop('切版已撤下候选，请重新预览。');return;
+  }
+  if(id==='up'){goto('sheet');return;}
+  if(id==='write'){goto('draft');return;}
+  if(id==='first'){goto('overview');return;}
+  if(id==='filter'){filtered=!filtered;render('rev');return;}
+  if(id==='plot'||id==='table'){mode=id;render(page==='detail'?'audit':id);return;}
+  if(['back','done','cancel','discard','fromProof'].includes(id)){leave();return;}
+  if(id.startsWith('go-')||['inspect','again','returnWork'].includes(id)){
+    pick=id.startsWith('go-')?id.slice(3):'hall';page='detail';render();return;
+  }
+  if(id==='proofs'||id==='keep'){
+    if(id==='keep'&&!proofs.some(v=>v.rev===rev))proofs.push(Object.freeze({rev,text:proofText()}));
+    proofIndex=Math.max(0,proofs.length-1);backTo=page;page='proof';render();return;
+  }
+  if(id.startsWith('read-')){proofIndex=Number(id.slice(5));render('age');return;}
+  if(['slips','manual','reset'].includes(id)){
+    page=id;raw='';render();if(id==='reset')preview(null);return;
+  }
+  if(id==='renew'){preview(null);return;}
+  if(id==='old'){drop('上周单不能补本周，未采用。');goto('preview');return;}
+  if(id==='current'){preview({min:60,kind:'slip'});return;}
+  if(id==='try'){
+    raw=$('minutes').value;
+    if(!/^[1-9][0-9]{0,2}$/.test(raw)||Number(raw)>480){drop('请填 1–480 的整数分钟，不能用 0 或空白代替缺时。');goto('minutes');return;}
+    preview({min:Number(raw),kind:'manual'});return;
+  }
+  if(id==='use'&&trial&&trial.stamp===stamp&&trial.rev===rev&&($('minutes')===null||trial.raw===$('minutes').value)){
+    work=trial.candidate;rev++;page='detail';raw='';render('audit');$('announce').textContent=`已采用，本页第 ${rev+1} 版。`;
+  }
+});
+window.addEventListener('pagehide',()=>{
+  page='all';skin='day';mode='table';filtered=false;rev=0;work=null;proofs=[];raw='';pick='hall';$('draft').value='';$('announce').textContent='';render();
+});
+render();
+})();
+</script></body></html>
