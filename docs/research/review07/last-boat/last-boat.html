@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>昨晚的末班船 · 鹭津</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+html{font:18px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;--print:'Noto Serif CJK SC','Songti SC',serif}
+body{margin:0;--page:#fbf8ef;--ink:#142f34;--soft:#405d60;--hair:#899b90;--spot:#9c3020;--on:#fff9ed;--tint:#efeadd;--face:var(--print);--water:#94b9af;--sky:#ece6cd;background:var(--page);color:var(--ink);height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr)}
+body[data-look=night]{--page:#091d31;--ink:#ecf5f4;--soft:#b2cbdf;--hair:#527385;--spot:#ffc17e;--on:#172733;--tint:#102e46;--face:inherit;--water:#336887;--sky:#102c4b;color-scheme:dark}
+body[data-look=press]{--page:#f4e9ce;--ink:#241d24;--soft:#544533;--hair:#897256;--spot:#95250f;--on:#fff4d7;--tint:#e9dcbd;--water:#b89972;--sky:#f2e2bb}
+h1,h2,h3,p,blockquote,figure{margin:0}h1,h2,h3{line-height:1.26;font-family:var(--face)}
+h1{font-size:1.42rem}h2{font-size:1.14rem}h3{font-size:1rem}small,.fine{display:block;font-size:.84rem;line-height:1.45;color:var(--soft)}
+strong{font-weight:720}em{color:var(--spot);font-style:normal;font-weight:700}bdi{white-space:nowrap}
+button,textarea,select{font:inherit;color:inherit;max-width:100%;margin:0;background:var(--page);line-height:1.4;border:1px solid var(--hair);border-radius:2px}
+button,select{min-height:48px;min-width:48px;cursor:pointer;padding:.4em .56em}button{font-weight:600}
+button.primary{background:var(--ink);border-color:var(--ink);color:var(--page)}button.warm{color:var(--on);background:var(--spot);border-color:var(--spot)}
+button.underline{border:0;text-decoration:underline;text-decoration-thickness:.1em;text-decoration-color:var(--spot);text-underline-offset:.22em;padding-inline:0}
+button:active{outline:3px double var(--spot);outline-offset:1px}button:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--spot);outline-offset:1px}
+[tabindex='-1']:focus{outline:0}small b,.fine b{color:var(--ink)}
+#strip{display:flex;gap:4px;align-items:center;padding-inline:max(8px,calc((100% - 940px)/2));border-bottom:1px solid var(--hair);font-size:.84rem}
+#strip svg{width:1.5rem;height:1.5rem;flex:none;color:var(--spot)}#strip strong{margin-right:auto;line-height:1.2}#strip select{border:0;max-width:36%;padding:0 3px;font-weight:650}
+#page{overflow:auto;overscroll-behavior:contain}#leaf{padding:clamp(12px,3.6vw,32px);padding-bottom:3rem;max-width:940px;margin:auto}
+.short{max-width:34rem;margin-inline:auto}.actions,.line{display:flex;align-items:center;flex-wrap:wrap;gap:7px}.line{justify-content:space-between}.actions{margin-top:.65rem}.actions button{flex:1 1 auto}
+.rule{margin-block:.82rem;border-top:1px solid var(--hair)}.kicker{font-size:.84rem;font-weight:680;letter-spacing:.07em;color:var(--soft);line-height:1.45}
+.mast{border-bottom:1px solid var(--ink);padding-bottom:.42rem;margin-bottom:.52rem}.lead{margin:.4rem 0 1rem}
+.view{width:100%;max-height:14rem;display:block;border-bottom:1px solid var(--ink)}.title{margin:.25rem 0 .5rem;font-size:clamp(1.82rem,7.4vw,3.7rem);letter-spacing:.04em}
+.writ{margin:.72rem 0;padding-left:.62rem;border-left:3px solid var(--spot);font-family:var(--print);font-size:1.15rem;line-height:1.5}
+label{display:block;font-weight:650;margin:.52rem 0 .25rem}#story{width:100%;font-size:.95rem}textarea{width:100%;display:block;min-height:4.2em;line-height:1.48;padding:.51em .6em;resize:vertical;border-color:var(--ink);margin:.25rem 0}
+.help{margin-top:1rem}.eid{display:inline-block;margin-right:.4em;font:italic 1.13rem Georgia,serif;color:var(--spot);letter-spacing:.05em}
+.dock{margin:.45rem 0 .65rem;border-block:1px solid var(--ink);padding:.48rem 0}.dock p+p{margin-top:.34rem}
+.depart{background:var(--tint);padding:.65rem}.depart .writ{font-size:1rem;margin-block:.35rem}
+.ribbon{margin-top:.5rem;padding:.35rem 0;border-top:1px dashed var(--hair)}.ribbon span{display:block;font-size:.89rem}
+.door{display:grid;gap:0;margin-top:.72rem;border-top:1px solid var(--ink)}.door button,.entry{display:block;width:100%;border:0;border-radius:0;border-bottom:1px solid var(--hair);text-align:left;padding:.65rem .25rem}
+.door small,.entry small{font-weight:450}.door button strong,.entry .name{display:flex;justify-content:space-between;align-items:baseline;gap:.25rem;font-size:1.09rem;font-family:var(--face);line-height:1.36}
+.door strong:after,.entry .name:after{content:'›';font:1.4em/1 Georgia,serif;color:var(--spot)}.entry .topic{display:block;margin-block:.18rem;font-weight:500;line-height:1.42}
+.entry b{font-weight:750}.entry .right{float:right}.entry .seal{display:inline-block;font-weight:720;color:var(--spot)}
+#directory{border-top:1px solid var(--ink)}.letters .entry{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.56rem;align-items:start}
+.letters .origin{padding-top:.13rem;font-family:var(--face);border-top:3px solid var(--spot);font-weight:700;line-height:1.35;font-size:1.14rem}
+.letters .entry .name{font-size:.95rem}.letters .entry .topic{font-size:.91rem}
+.date{letter-spacing:.025em;font-size:.86rem;color:var(--soft)}.where{font-weight:690;font-size:1.13rem;line-height:1.34}.where strong{color:var(--spot);text-decoration:underline;text-underline-offset:.15em}
+.arrival{padding-bottom:.36rem;border-bottom:1px solid var(--ink)}.arrival .kicker{letter-spacing:.02em}
+.originText{margin:.55rem 0;padding-left:.5rem;border-left:3px solid var(--hair)}.originText p{font:1rem/1.5 var(--print)}
+.fact{color:var(--soft);font-size:.88rem;line-height:1.45;margin:.35rem 0}.fact b{color:var(--ink)}
+.readBack{margin-block:.42rem;line-height:1.45}.readBack b,.verdict b{display:block;font-size:.84rem;letter-spacing:.045em;margin-bottom:.09rem}
+.readBack blockquote{font:1.06rem/1.48 var(--print)}.readBack .cut{border-bottom:2px dashed var(--spot);display:inline-block}
+.verdict{padding:.42rem .56rem;background:var(--tint);line-height:1.45;margin:.45rem 0}.verdict b{color:var(--spot)}.verdict .now{margin-top:.23rem;font-size:.9rem;color:var(--soft)}
+.board{border-block:1px solid var(--ink);margin-block:.55rem;padding:.3rem 0}.board small{color:var(--ink)}
+.sailing{display:grid;grid-template-columns:minmax(3.6em,1fr) 2fr;align-items:baseline;padding:.23rem 0;border-top:1px dotted var(--hair);margin-top:.16rem}.sailing time{font-weight:720;font-size:1.12rem;line-height:1.22}
+.recheck{margin:.62rem 0}.recheck span{display:block}.recheck b{color:var(--spot)}.tag{display:inline-block;font-size:.86rem;font-weight:650;padding-right:.4rem}
+.stamp{border-top:1px dashed var(--hair);padding-top:.52rem;margin-top:.65rem}.stamp .fine{margin-top:.4rem}.stamp p{margin-top:.25rem}
+.vessel{color:var(--ink)}.nightOnly,.pressOnly{display:none}
+.ledger .arrival{border-block:3px double var(--ink);padding-block:.24rem}.ledger .readBack{padding:.42rem 0 .42rem .62rem;border-left:2px solid var(--hair)}
+.ledger .originText{border-left:0;border-top:1px dashed var(--hair);padding:.3rem 0 0}
+.ledger .board{background:var(--tint);padding-inline:.5rem}.ledger .fact{letter-spacing:.01em}
+body[data-look=press] .ledger .arrival{text-align:right}body[data-look=press] .ledger .readBack{border-left:0;padding-left:0}
+body[data-look=night] .ledger .arrival{border-top:2px solid var(--hair);padding-top:.3rem}
+body[data-look=night] .nightOnly,body[data-look=press] .pressOnly{display:initial}body:not([data-look=day]) .dayOnly{display:none}
+body[data-look=night] .vessel{color:#071829}body[data-look=night] .title,body[data-look=night] .mast{text-align:center}
+body[data-look=night] .writ{border:0;padding:0;text-align:center;font-family:inherit}body[data-look=night] .entry .name{font-family:inherit}
+body[data-look=night] .entry{padding-inline:.44rem;border-left:2px solid var(--hair)}body[data-look=night] .entry:nth-child(even){border-left-style:dotted}
+body[data-look=night] .arrival{text-align:center;border:0}body[data-look=night] .verdict{background:linear-gradient(90deg,var(--tint),var(--page));border-left:3px solid var(--spot)}
+body[data-look=night] .readBack{padding-left:.5rem;border-left:1px solid var(--hair)}body[data-look=night] .readBack blockquote{font-family:inherit}
+body[data-look=night] .sailing time{justify-self:end;padding-right:.4rem}body[data-look=night] .originText{border-left:0;text-align:right;padding-left:0}
+body[data-look=press] .mast,body[data-look=press] .arrival{border-bottom:4px double var(--ink)}body[data-look=press] .title{letter-spacing:.1em}
+body[data-look=press] .writ{border:0;padding:0;font-weight:700}body[data-look=press] .entry .topic{font-family:var(--print);padding-left:.5em}
+body[data-look=press] .letters .origin,body[data-look=press] .tag{color:var(--page);background:var(--ink);padding:.18em .25em;border:0}
+body[data-look=press] .verdict{border-block:1px solid var(--spot);padding-inline:0;background:transparent}
+body[data-look=press] .readBack blockquote{font-weight:620}body[data-look=press] .board{border-block:3px double var(--ink)}body[data-look=press] .entry{padding-block:.52rem}
+@media(min-width:760px){.cover{display:grid;grid-template-columns:1fr 1fr;gap:1.45rem;align-items:center}.cover .view{max-height:none}.cover .title{font-size:2.25rem}
+ .records{display:grid;grid-template-columns:1fr 1fr;gap:1.12rem}.records .tail{border-left:1px solid var(--hair);padding-left:1.12rem}
+ body[data-look=night] .records{grid-template-columns:6fr 5fr}body[data-look=press] .records{grid-template-columns:7fr 5fr}
+ body[data-look=press] .cover{grid-template-columns:1.1fr 1fr}body[data-look=press] .letters .entry{grid-template-columns:4rem 1fr}
+}
+.entry .seal{font-size:.86rem}.compactMeta{display:flex;gap:.12rem .45rem;flex-wrap:wrap;align-items:baseline;justify-content:space-between}
+.notice{margin-top:.5rem}.preview .writ{margin:.35rem 0 0;font-size:1rem}.preview .dock{margin:.4rem 0}
+@media(max-width:355px),(max-height:420px){
+ #leaf{padding:9px 11px 2rem}.entry{padding-block:.46rem}.mast{margin-bottom:.4rem}.actions button{padding-inline:.4em}.letters .entry{column-gap:.32rem}.title{letter-spacing:0!important}.verdict{padding-inline:.38rem}
+ .records .where{font-size:1rem}.arrival{padding-bottom:.12rem}.records .date{letter-spacing:0}.records .fact{margin:.22rem 0;letter-spacing:0}
+ .records .originText{margin:.25rem 0}.records .originText p{line-height:1.4}.records .verdict{margin:.22rem 0;padding-block:.24rem}.records .verdict b{letter-spacing:0}
+ .records .verdict .now{margin-top:.1rem}.preview .mast h1{font-size:1.08rem}.preview .dock{padding:.26rem 0}.preview .actions{margin-top:.35rem}
+ .preview .notice{margin-top:.22rem}.ledger .readBack,.records .readBack{margin:.22rem 0;padding-block:.1rem}
+}
+@media(min-width:615px) and (max-width:759px) and (max-height:460px){
+ .inThread,.previewSet{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem}
+ .inThread .tail{border-left:1px solid var(--hair);padding-left:.75rem}.preview .notice{margin:0}.preview .dock{margin-bottom:0}
+ .recheck{display:grid;grid-template-columns:1fr 1fr;gap:.34rem .75rem}.recheck :is(h2,p,small){grid-column:1/-1}.recheck .dock{margin:0}
+ .talks .entry{padding-block:.35rem}.talks .topic{margin:.1rem 0}
+}
+@media(max-width:355px){.preview .writ,.preview .dock{margin-block:.24rem}.preview .actions button{padding-inline:.24rem}.preview .notice{line-height:1.38}}
+@media(forced-colors:active){.verdict,.letters .origin{border:2px solid CanvasText}.entry{border-bottom:1px solid CanvasText}button{border:1px solid ButtonText}.view{display:none}}
+</style>
+</head>
+<body data-look="day">
+<header id="strip">
+ <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 24h24M8 28h16M6 17h20l-5 4H10ZM15 15V4L6 14Zm4-9 7 8h-7Z"/></svg>
+ <strong>离线试读</strong>
+ <select id="look" aria-label="版式"><option value="day">晴昼</option><option value="night">蓝夜</option><option value="press">画报</option></select>
+ <select id="size" aria-label="字号"><option value="18">标准字</option><option value="20">大字</option><option value="24">特大字</option></select>
+</header>
+<main id="page"><article id="leaf"><noscript>请在允许本地脚本的浏览器打开。虚构渡口，不会联网。</noscript></article></main>
+<template id="print">
+<svg class="view" role="img" aria-label="鹭津渡口插画，灯塔对岸有一艘渡船。" viewBox="0 0 560 224" xmlns="http://www.w3.org/2000/svg">
+ <defs><pattern id="wave" width="53" height="11" patternUnits="userSpaceOnUse"><path d="M0 7h15m4 0h5M29 3h24" fill="none" stroke="var(--page)" opacity=".62" stroke-width="1.3"/></pattern>
+ <pattern id="lines" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path d="M1 0v6" stroke="var(--ink)" stroke-width="1.6"/></pattern></defs>
+ <rect width="560" height="224" fill="var(--sky)"/>
+ <g class="dayOnly"><circle cx="362" cy="71" r="37" fill="var(--spot)"/><path d="M30 53h151m-53-12h60m-71 23h135m220 11h65" stroke="var(--page)" stroke-width="3"/></g>
+ <g class="nightOnly" fill="var(--spot)"><circle cx="362" cy="57" r="31"/><circle cx="376" cy="49" r="30" fill="var(--sky)"/><path d="M113 15v12m-6-6h12M26 52h6m-3-3v6m449 12h10m-5-5v10M204 37h5m-2-3v6M414 19h8m-4-4v8" stroke="currentColor" stroke-width="2"/></g>
+ <g class="pressOnly"><circle cx="345" cy="79" r="61" fill="url(#lines)"/><circle cx="345" cy="79" r="43" fill="var(--spot)"/><path d="M0 8h560M0 2h560" stroke="var(--ink)" stroke-width="2"/></g>
+ <path fill="var(--water)" d="M0 100 57 72 95 93 154 78 231 111 291 95 336 110 415 82 461 95 544 51 560 55V224H0Z"/>
+ <path d="M0 114 89 96 144 107 211 127H363L470 99 485 104 560 78v64H0Z" class="vessel" fill="currentColor"/>
+ <path d="M0 142h560v82H0z" fill="url(#wave)"/><path d="M150 157h93m132 19h62m-82 19h101m-72 9h48M36 175h60" stroke="var(--page)" stroke-width="3"/>
+ <g fill="currentColor" class="vessel"><path d="m54 128 12-68h26l11 68ZM62 51l17-11 18 11v4H62ZM58 59h41v5H58Z"/><path d="M68 57V44h21v13Z" fill="var(--spot)"/><path d="M79 50 289 88 287 54Z" opacity=".24" fill="var(--spot)"/>
+ <path d="M168 148h151l-19 17H193Zm17-3v-24h85l15 24M209 117V98h31v19Zm38-7-5-24h9l6 24Z"/>
+ <path d="M196 130h63m-43-23h17" stroke="var(--page)" stroke-width="7" stroke-dasharray="9 5"/><path d="M27 224v-31h11v31m17 0v-38h9v38m418 0v-50h11v50m28 0v-60h13v60M0 207l132 17H0Zm402 17 158-36v36Z"/></g>
+ <path d="M113 33q8-4 16 3 5-8 14-9m126 10q10-4 14 2 5-6 10-6m-45-7q6-4 11 1 5-6 11-6" fill="none" stroke="var(--ink)" stroke-width="2.6"/>
+</svg>
+</template>
+<script>
+'use strict';
+// An in-page fixture, with one named office. No contact with an actual service.
+const pier='鹭津渡务 · 北埠', question='今晚去灯岛，末班船几点？', date='6 月 18 日';
+const visibleOffer=Object.freeze({question,date,from:'北埠',to:'灯岛'});
+const oldLetter=Object.freeze({words:'今晚 21:40 仍开，是末班。',whole:true,board:'北浦'});
+const answer='今晚 21:40 这班停开。20:10 仍开，是末班。';
+const editions={silent:null,cut:{words:'今晚 21:40',whole:false},match:{words:answer,whole:true,board:'北埠'},other:{words:answer,whole:true,board:'北浦'}};
+function makeOffice(sample){
+ return function enquire(office,content){
+  const entered=Object.freeze({office,content:Object.freeze({...content})});
+  return {entered,letter:sample};
+ };
+}
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),leaf=$('leaf'),page=$('page');
+const cases={
+ li:{name:'接阿黎',from:'北埠',time:'16:05',office:pier,word:'埠头的埠',draft:''},
+ yu:{name:'送阿榆',from:'北浦',time:'15:50',office:'鹭津渡务 · 北浦',word:'三点水的浦',draft:'我在岸边等你。',letter:oldLetter}
+};
+let current='li',mode='talk',scene='cover',sample='cut',locked=false,visit=0;
+const get=()=>cases[current],look=()=>document.body.dataset.look;
+const button=(id,text,css='')=>`<button type="button" id="${id}" class="${css}">${text}</button>`;
+const row=(...items)=>`<div class="actions">${items.join('')}</div>`;
+const label=(text)=>`<div class="kicker">${text}</div>`;
+const head=(name,sub)=>`<header class="mast"><h1 id="focus" tabindex="-1">${name}</h1>${sub?`<p class="fine">${sub}</p>`:''}</header>`;
+const print=()=>$('print').innerHTML;
+const now='6 月 19 日 09:10';
+function state(key){
+ if(key==='yu')return 'old';
+ const item=cases.li;
+ if(!item.entered)return 'none';
+ if(!item.letter)return 'silent';
+ if(!item.letter.whole)return 'cut';
+ return item.letter.board===item.from?'match':'other';
+}
+const status={none:'没去问',silent:'未见回音',cut:'只有半句',match:'答与北埠牌相符',other:'答附北浦牌，站不对',old:'旧答与北浦牌相符'};
+const verdict={
+ none:'没有交出，也没有答复。不会留待下次执行。',
+ silent:'没有可读答复。对方是否处理、结果如何，都不清楚。',
+ cut:'后文不明。21:40 开还是停、是不是末班，都不能确定。',
+ match:'北埠牌与答复相符。21:40 停开，末班是 20:10。',
+ other:'答称末班 20:10。附的是北浦牌，缺北埠牌，不能核定北埠末班。',
+ old:'北浦牌与旧答相符。21:40 仍开，是末班。'
+};
+function editor(key){
+ return `<div class="rule"></div><label for="draft">${cases[key].name} · 下一句</label><textarea id="draft" data-place="${key}" rows="2" autocomplete="off" placeholder="可以不写" aria-describedby="privacy"></textarea>
+ <small id="privacy">只留在此页，不随原问交出。请勿写真实资料。</small>`;
+}
+function capture(){
+ const d=$('draft');if(!d)return;
+ const item=cases[d.dataset.place];item.draft=d.value;item.pos=[d.selectionStart,d.selectionEnd,d.selectionDirection];item.scroll=d.scrollTop;
+}
+function home(){
+ return `<div class="cover"><div>${print()}<div class="line ribbon">${label('鹭津 · 6 月 18 日')}<span class="fine">虚构班表</span></div><h1 class="title" tabindex="-1" id="focus">昨晚的末班船</h1>
+ <p class="lead">隔了一夜，你再读到「今晚」。<br>先看清，它说的是哪一晚。</p></div>
+ <div>${label('接阿黎　16:05')}<p class="writ">${question}</p><p>从<em>北埠</em>去灯岛。另有一问，出发地只差一个字。</p>
+ <label for="story">试哪一种回音？</label><select id="story"><option value="cut">只到半句</option><option value="match">整句和船牌</option><option value="other">整句，另一张牌</option><option value="silent">没见回音</option></select>
+ ${row(button('review','先看交给谁','primary'))}${editor('li')}
+ <small class="help">一次离线试读，不联网。也可以看过后不查。刷新会清空本页，再试另一种。</small></div></div>`;
+}
+function preview(){
+ return `<div class="short preview">${head('只问这一句','接阿黎 · 6 月 18 日 16:05')}
+ <div class="previewSet"><div id="scope"><p>给 <strong>${pier}</strong></p><div class="dock"><p class="writ">${visibleOffer.question}</p><p>「今晚」指 <b>${visibleOffer.date}</b> 晚</p><p>${visibleOffer.from} → ${visibleOffer.to}</p></div></div>
+ <div><p class="notice" id="limits">不带下一句、会话名或其他聊天。只试一次，不换站，不能撤回。</p>
+ <small id="fake">本页模拟，不联网，不订票。</small></div></div>
+ ${row(button('give','只问北埠一次','warm'),button('decline','不查这次'))}${row(button('revise','还没决定，回去看原问','underline'))}</div>`;
+}
+function leaving(){
+ const item=cases.li;
+ return `<div class="short">${head('接阿黎','6 月 18 日 · 16:05')}
+ <p class="writ">${question}</p><p>北埠 → 灯岛</p>
+ <div class="dock" id="stub">${item.entered?`<h2>已试一次</h2><p>${item.entered.office} · 本页模拟</p><p class="fine">这是尝试记录，不是对方收讫。不再试，也不能撤回。</p>`:
+ '<h2>没有去问</h2><p>没交出，没答复，也没有排队。</p>'}</div>
+ ${row(button('away','离开这里','primary'))}${editor('li')}<p class="fine help">可以先写几个字，改天回来接着写。</p></div>`;
+}
+function outside(){
+ return `<div class="short">${print()}<div class="ribbon">${label('鹭津　·　岸上')}</div>
+ <h1 id="focus" tabindex="-1">${visit?'又走开了一会儿':'一夜过去了'}</h1>
+ <p class="lead">${visit?'再回来，试从另一个地方找。':'渡口的钟翻过了午夜。'}</p>
+ ${row(button('return',visit?'再回来看':'次日回来','primary'))}<small class="help">这里只切换故事场景，不会在后台查船。</small></div>`;
+}
+function lobby(){
+ return `<div class="short">${head(now,'鹭津 · 本地回看')}<p>你记得的是哪一头？</p>
+ <div class="door">${button('talk','<strong>会话</strong><small>按和谁说过、当时问了什么找。</small>')}
+ ${button('mail','<strong>来信与查问记录</strong><small>按渡口和留下的材料找。没回音、没去问也在这里。</small>')}</div>
+ <p class="help fine">两边看的是同样的旧事。没有查今天的船。</p>${row(button('away','先走开','underline'))}</div>`;
+}
+function indexEntry(key){
+ const a=cases[key],place=`${a.from} → 灯岛`,mark=`<span class="seal">${status[state(key)]}</span>`;
+ const name=`${a.name} · ${a.time}`,sub=`<small>${a.office} · 去灯岛</small>`;
+ const info=mode==='talk'?`<span class="name">${name}</span><span class="topic">${question}</span><span class="compactMeta">${sub}<small>${mark}</small></span>`:
+ `<span class="origin">${a.from}</span><span><span class="name">${name}</span>${sub}<span class="topic">${mark}</span></span>`;
+ return `<button class="entry" id="open-${key}" type="button" aria-label="${a.name}，6 月 18 日 ${a.time}，${a.office}，${a.word}，${place}，${mode==='talk'?question:''}${status[state(key)]}">${info}</button>`;
+}
+const indexName=()=>mode==='talk'?'会话':'来信与查问记录';
+function directory(){
+ const title=mode==='talk'?'会话':look()==='press'?'往返簿 · 来信与查问记录':'来信与查问记录';
+ return `<div class="short">${head(title,'6 月 18 日两件 · 6 月 19 日回看')}
+ <div id="directory" class="${mode==='talk'?'talks':'letters'}">${indexEntry('li')}${indexEntry('yu')}</div>
+ <p class="fine help">北埠，埠头的埠。北浦，三点水的浦。这里的「今晚」都是 18 日晚。</p>
+ ${row(button('across',mode==='talk'?'换去来信与查问记录':'换去会话'),button('home','回岸上'))}</div>`;
+}
+function identity(){
+ const a=get();
+ return `<header class="arrival" id="who"><h1 id="focus" tabindex="-1" class="where">${a.name}　<strong>${a.from}</strong> → 灯岛</h1><div class="date">6 月 18 日 ${a.time} · ${mode==='talk'?'原问':'查问记录'}</div></header>`;
+}
+function original(){
+ return `<div class="originText" id="original" tabindex="-1"><h2 class="fine">${get().name} · 我的原问</h2><p>${question}</p></div>`;
+}
+function fact(){
+ const a=get();
+ const text=current==='yu'?`旧件 · ${a.office}。不计这一次。`:a.entered?`本页试过一次 · ${a.entered.office}`:'本页没有尝试 · 鹭津渡务 · 北埠';
+ return `<p id="fact" class="fact">${text}</p>`;
+}
+function words(){
+ const letter=get().letter;
+ return `<div id="reply" class="readBack">${letter?`<b>${letter.whole?'答复原文':'只收到这些 · 后文不明'}</b><blockquote id="words" class="${letter.whole?'':'cut'}">${letter.words}</blockquote>`:
+  `<b>${state(current)==='none'?'没去问，没有答复':'没有可读答复'}</b>`}</div>`;
+}
+function advice(){
+ const s=state(current);
+ return `<div id="advice" class="verdict"><b>${status[s]}</b><p>${verdict[s]}</p><p class="now" id="when">「今晚」指 18 日。6 月 19 日未查。</p></div>`;
+}
+function schedule(){
+ const station=get().letter?.board;
+ if(!station)return '';
+ const sat=station==='北埠';
+ return `<section class="board" id="board"><h2 class="fine">本件附牌 · 6 月 18 日</h2>
+ <strong>${station} → 灯岛</strong>${station!==get().from?' <em>非北埠</em>':''}
+ ${sat?'<div class="sailing"><time>20:10</time><span>开 · 末班</span></div>':''}
+ <div class="sailing"><time>21:40</time><span>${sat?'停开':'开 · 末班'}</span></div></section>`;
+}
+function contrast(){
+ const a=get(),station=a.letter?.board,s=state(current),sent=a.entered?.content;
+ const lines=s==='none'?'没有交出，不是等待回音。':s==='silent'?'无可读回音，对方结果未知。':s==='cut'?'半句里只有时刻，不知开停。':
+ s==='other'?'同日、同终点，出发地却不同。北埠缺牌。':`与这份答复相符，${a.from}末班 ${s==='old'?'21:40':'20:10'}。`;
+ return `<section class="recheck" id="check" tabindex="-1"><h2>把两头对一对</h2>
+ <div id="passage" class="dock">${sent?`<span>试问 · ${sent.date}</span><span><b>${sent.from}</b> → ${sent.to}</span><small>${sent.question}</small>`:`<span>原问 · 6 月 18 日</span><span><b>${a.from}</b> → 灯岛</span>`}</div>
+ <div class="dock">${station?`<span>附牌 · 6 月 18 日</span><span><b>${station}</b> → 灯岛</span>`:'<span>本件没有船牌</span>'}</div>
+ <p>${lines}</p><small>今天是 6 月 19 日。要知道今天的，得另问；这里没有再问。</small></section>`;
+}
+function record(){
+ const a=get(),s=state(current),talk=mode==='talk';
+ // The original question stays with its conversation. The receipt keeps its own route back.
+ const chronological=look()==='press'&&!matchMedia('(max-width:355px),(max-height:420px)').matches;
+ const primary=talk?original()+fact()+(chronological?words():advice()):
+  look()==='night'?advice()+fact()+words():fact()+words()+advice();
+ const other=talk?(chronological?advice():words()):original();
+ const body=look()==='night'&&talk?advice()+original()+fact():primary;
+ return `<div class="records ${talk?'inThread':'ledger'}"><div>${identity()}${body}</div><div class="tail">${other}${schedule()}
+ ${row(button('compare',a.letter?.board?'对照原问与船牌':'对照原问与现有材料'),button('at',`回${a.name}原问`,talk?'':'primary'))}
+ </div></div><div id="extra" class="short"></div>
+ ${talk?`<div class="short">${row(button('write','接着写下一句','primary'))}${editor(current)}</div>`:''}
+ <div class="short stamp"><p class="fine">回看于 ${now}。${s==='none'?'没交出，不排队。':s==='old'?'这是旧件。':'收起记录不会撤回已做的尝试。'}</p>
+ ${row(button('put','先收起记录'),button('list',`回${indexName()}`))}${row(button('away','离开这里','underline'))}</div>`;
+}
+function thread(){
+ const a=get();
+ return `<div class="short">${head(`${a.name} · 6 月 18 日`,`${a.time}　${a.office}　去灯岛`)}
+ ${original()}<p class="fine">指 6 月 18 日晚，不是今天。</p>
+ <div class="dock"><b>${status[state(current)]}</b>${row(button('read','看这次记录','underline'))}</div>
+ ${editor(current)}${row(button('write','继续写下一句','primary'))}
+ ${row(button('list',`回${indexName()}`),button('away','离开这里'))}</div>`;
+}
+function resting(){
+ return `<div class="short">${head(get().name+' · 已收起','6 月 18 日 · '+get().time+' · '+get().from+'去灯岛')}${fact()}
+ <p>这里只收起显示。${current==='yu'?'旧件保留。':get().entered?'已做的尝试不能撤回。':'没有待办。'}</p>
+ ${row(button('undo','撤销收起'),button('home','回岸上','primary'))}</div>`;
+}
+const screens={cover:home,preview,leaving,outside,lobby,directory,record,thread,resting};
+function show(next,focus='focus'){
+ capture();scene=next;leaf.innerHTML=screens[scene]();leaf.dataset.screen=scene;
+ if($('story'))$('story').value=sample;
+ const d=$('draft');if(d){const item=cases[d.dataset.place];d.value=item.draft;d.setSelectionRange(...(item.pos||[d.value.length,d.value.length,'none']));d.scrollTop=item.scroll||0}
+ page.scrollTop=0;
+ const el=$(focus);if(el){el.focus({preventScroll:true});if(focus!=='focus')el.scrollIntoView({block:'nearest'})}
+}
+function commit(yes){
+ if(locked||scene!=='preview')return;
+ locked=true;
+ if(yes){
+  window.pierOffice=makeOffice(editions[sample]);
+  Object.assign(cases.li,window.pierOffice(pier,visibleOffer));
+ }
+ show('leaving');
+}
+leaf.addEventListener('click',event=>{
+ const el=event.target.closest('button');if(!el||!leaf.contains(el))return;
+ switch(el.id){
+ case 'review':sample=$('story').value;show('preview');break;
+ case 'revise':show('cover','review');break;
+ case 'give':case 'decline':commit(el.id==='give');break;
+ case 'away':show('outside');break;
+ case 'return':visit++;show('lobby');break;
+ case 'talk':case 'mail':mode=el.id;show('directory');break;
+ case 'home':show('lobby');break;
+ case 'across':mode=mode==='talk'?'mail':'talk';show('directory');break;
+ case 'open-li':case 'open-yu':current=el.id.slice(5);show('record');break;
+ case 'at':show('thread','original');break;
+ case 'list':show('directory','open-'+current);break;
+ case 'write':{
+  const d=$('draft'),pos=[d.selectionStart,d.selectionEnd,d.selectionDirection];d.focus();d.setSelectionRange(...pos);d.scrollIntoView({block:'nearest'});break;
+ }
+ case 'read':case 'undo':show('record');break;
+ case 'compare':$('extra').innerHTML=contrast()+row(button('fold','收起对照'));$('check').focus({preventScroll:true});$('check').scrollIntoView({block:'start'});break;
+ case 'fold':$('extra').replaceChildren();$('compare').focus();break;
+ case 'put':show('resting');break;
+ }
+});
+$('look').onchange=e=>{
+ document.body.dataset.look=e.target.value;
+ if(scene==='record'){const opened=!!$('check');show(scene);if(opened)$('compare').click()}
+ if(scene==='directory')show(scene);
+};
+$('size').onchange=e=>document.documentElement.style.fontSize=e.target.value+'px';
+show('cover');
+</script>
+</body>
+</html>
