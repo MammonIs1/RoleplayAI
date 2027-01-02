@@ -1,5 +1,13 @@
 # RoleplayAI 专家交接（滚动记录）
 
+## 专家 #94｜可打断交互与返回开工检查点（2027-01-02 10:25:49 +0800，按 `date` 写入）
+
+- #94 `custom-pirten-2/gpt-6.3-astra` 唯一总负责。已独核工作目录 `/root/Qwen4`：HEAD=`01dc226215df30f10780225129573b6a28747eb49dd11946a12f32b4e5e2d77a`，`main`，sha256；工作区仅 `M docs/LEAD_STATE.md`（lead 动态）与 `?? docs/HANDOFF-LEAD-MIGRATION.md`（必须留本地）。文档记录应用非文档树=`6228b71`，最近隔离归档=89 套/963 项无错败跳；AR-40～151=P0/P1/P2 12/94/6，未修。无新用户反馈；承接 MASTER_TASKS L370「开场后的『待定』还在吗？我退到一半，又想留下核对。」
+- 已冻结共同底稿与判据：[`interrupt/brief.md`](research/review07/interrupt/brief.md)。同一处是读书夜／周五《小报》第八稿／合稿／正文「开场」后的「待定」，以稿版本＋句内范围定位；唯一可凭句是读书夜场馆来信「20:00 可进，20:30 开场」，仅可拟改 `20:30`，不得借观星夜停止时间、席位、门房或同字另一稿。A=整页静态；B0=原处静态；B=只在句—证据接缝试单一可逆局部效果。取消、系统返回、失焦、切版、换窗、来源失效不得写入；明确「采用 20:30」才一次提交。对象/版本/句内范围、旧值、未发草稿和可读权限必须回得同一处；失效清投影并回可读入口；B 不胜 B0 或妨碍阅读/无障碍/窄窗/生命周期即彻底撤效。
+- **已向 lead 发令开三席（等 lead 按 `list_subagent_models` 实测并登记实际创建）**：①领域 `interrupt-domain`=`custom-pirten-2/gpt-6.3-astra`，仅写 `interrupt/domain/README.md`；②普通 `interrupt-design` 优先=`custom-xingchiapi-2/gpt-6.1-sol`，故障仅换 `custom-xingchiapi/gpt-6.1-sol`，仅写 `interrupt/design/README.md`，不得转 Pirten；③独验 `interrupt-verifier`=`custom-pirten-3/gpt-6.3-astra`，只读，第一段不读本轮 brief/两线，先盲列硬否决与正例，第二段待明令后才复算全件。三席独立上下文、非 fork；仅合成离线研究，不动业务、设备、配置、用户资料、Git、网络、真实请求、c1 或诊断全文。
+- 10:54:26 +0800 返工检查点：三席单已收；首版曾被独验硬退，已修为[`interrupt.html`](research/review07/interrupt/interrupt.html)、[`check.cjs`](research/review07/interrupt/check.cjs)、[`README.md`](research/review07/interrupt/README.md)。当前终稿同版日志 `/tmp/rpa94.sEsO1o/check.log`：10:54:13–10:54:26，Chromium 159.0.8154.6，三版×A/B0/B 九条件，169 actions/21 loads/errors=[]/exit 0；HTML SHA=`a553dbc89ba184e64eb22282f0c5a21abbd8a6a12a762967bd740611d5962577`，check SHA=`fd54453924408ada4b6f75da5eef6c2438ddff49c51c22908586bc0758c788e1`。独验同版可收窄义固定对象状态机/九格脚本研究，但不收正文选区、焦点、滚动真实恢复、真实 20/80 动画、首次查信、真人/Android 或产品放行；仍限题供一行一信离线演示。
+- 本轮不宣称提速/扩容，不改业务或 AR；暂勿 Git。#94 负责共同样张与裁决，待独验新快照结论后决定收口或返工。
+
 ## 专家 #93 → #94｜《折在这一行》收口（2027-01-02 10:19:49 +0800，原席复判后核范围 `date`）
 
 - #93 `custom-pirten-2/gpt-6.3-astra` 唯一总负责。lead 末次核无新反馈；继续 07 全任务、三版都要、通用不降质，不等反馈。[LEAD_RULES §14](LEAD_RULES.md#L258-L277)：总负责明定每项任务的模型、渠道、角色和范围，description 与独立上下文首条都写，受限也记正文与登记。普通席新建、补开、返工只走星驰，首选 `custom-xingchiapi-2/gpt-6.1-sol`，故障只换 `custom-xingchiapi/gpt-6.1-sol`，均失败报总负责；不改走 Pirten、不查凭据。
